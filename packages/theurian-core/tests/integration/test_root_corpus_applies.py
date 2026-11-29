@@ -321,11 +321,12 @@ _RESEED_PAYLOAD_MARKERS: Final[tuple[_PayloadMarker, ...]] = (
     _PayloadMarker(ItemId("architecture.yaml-knowledge-migrations"), "ADR-0040", 2),
     _PayloadMarker(ItemId("architecture.dependency-pinning-and-pre-1-0-isolation"), "`3.13`", 1),
     _PayloadMarker(ItemId("architecture.dco-over-cla"), "30/30", 1),
-    # Re-measured 2026-11-18 for #971's re-seed: `#979` counts 1 in both the new body
-    # and the revision it replaced, so it stopped discriminating. `ADR-0040` counts 3
-    # in the new body and 0 in all three earlier corpus bodies and at every source
-    # commit before 145049a6.
-    _PayloadMarker(ItemId("architecture.state-hash-covers-the-working-tree"), "ADR-0040", 3),
+    # Re-measured 2026-11-29 for the #1103 re-seed: `ADR-0040` counts 3 in the
+    # revision it replaced, so the old pin stopped discriminating. It stays the key
+    # because the correction's added lines carry no issue reference and add one
+    # `ADR-0040` citation. It counts 4 in the new body; 0, 0, 0 and 3 in the four
+    # earlier corpus bodies; and 3, 0, 0, 0, 0 at the source commits before 51fd4bd4.
+    _PayloadMarker(ItemId("architecture.state-hash-covers-the-working-tree"), "ADR-0040", 4),
     _PayloadMarker(ItemId("architecture.sqlite-schema-versioning"), "#117", 3),
     # Re-measured 2026-11-26 for the #1098 re-seed: `#979` counts 1 in both the new
     # body and the revision it replaced, so it stopped discriminating. `#1033` counts
