@@ -1,0 +1,17 @@
+{
+  "proposalId": "01M8K6ACYMDYGRHFRM9BTD9EGY",
+  "migrationId": "01M8K6ACYNGZDYENZMT28X4HGH",
+  "itemId": "architecture.state-hash-covers-the-working-tree",
+  "agentId": "claude-code-theurian-tests",
+  "taskId": "1103-reseed-adr-0016",
+  "model": "claude-sonnet-5-5",
+  "reasoning": "the revision this supersedes pins the body as it stood at 145049a6, and 51fd4bd4 (#1105, #1103) moved the source since",
+  "sourceAnchors": [
+    {
+      "provider": "git",
+      "sourceUri": "https://github.com/theurian/theurian.git",
+      "commitSha": "51fd4bd436da2870b387caf15150663fe5392296",
+      "filePath": "docs/adr/0016-state-hash-covers-the-working-tree.md"
+    }
+  ]
+}
