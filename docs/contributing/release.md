@@ -598,7 +598,7 @@ history while their version is still the current one: the
 
 | Plugin | Core | Protocol |
 | :-- | :-- | :-- |
-| 0.1.x | ≥ 0.1.0-dev.0, < 0.6.0 | theurian/v1 |
+| 0.1.x | ≥ 0.1.0-dev.0, < 0.7.0 | theurian/v1 |
 
 ## Release checklist
 
