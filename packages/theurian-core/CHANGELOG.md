@@ -39,16 +39,21 @@ Nothing yet.
   and url reads, where it reached an accepted finding's commit sha and the recorded head, branch
   and url and made the verdicts refuse.
 - **The `[telemetry]` and `[all]` extras declare OpenTelemetry 1.45.2**
-  ([#1089](https://github.com/theurian/theurian/pull/1089)). Core 0.5.3
-  declared `opentelemetry-sdk==1.44.0`, which requires
+  ([#1089](https://github.com/theurian/theurian/pull/1089)). Core 0.5.3, like
+  every earlier release, declared `opentelemetry-sdk==1.44.0`, which requires
   `opentelemetry-api==1.44.0`, inside the affected range of two advisories,
   both rated medium: GHSA-xcq7-p3pf-p88h (unbounded `tracestate` parsing, fixed
   in 1.45.1) and GHSA-mf5v-w3w3-f6cg (quadratic-time `traceparent` parsing,
-  fixed in 1.45.2). Upgrade to 0.6.0: 0.5.3's exact pin refuses a newer SDK
-  beside it. Core does not pin `opentelemetry-api` for `[daemon]` alone, where
-  it comes through `mcp`'s `opentelemetry-api>=1.28.0`; an environment that
-  resolved it before 1.45.2 was published may hold an affected version, which
-  upgrading `opentelemetry-api` to 1.45.2 or later cures.
+  fixed in 1.45.2). The daemon of a `[daemon]` or `[all]` install reaches the
+  API's trace-context parsing from request input: the MCP SDK's server runs
+  `OpenTelemetryMiddleware` by default, which passes a request's
+  `params._meta` to `opentelemetry.propagate.extract`. Upgrade to 0.6.0: in
+  those releases the exact SDK pin refuses `opentelemetry-api>=1.45.2` beside
+  `[telemetry]` or `[all]`. Core does not pin `opentelemetry-api` for
+  `[daemon]` alone, where it comes through `mcp`'s `opentelemetry-api>=1.28.0`;
+  an environment that resolved it before 1.45.2 was published may hold an
+  affected version, which upgrading `opentelemetry-api` to 1.45.2 or later
+  cures.
 
 ### Added
 

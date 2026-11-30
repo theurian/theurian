@@ -75,7 +75,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   proposal directory is deleted. Core 0.5.1 to 0.5.3 print the
   `theurian propose` remedy for every proposal a floor refuses.
 - **`/theurian:propose` offers the redraft a removal cure names** for a
-  removed content update, as unreleased Core prints it
+  removed content update, as Core 0.6.0 prints it
   ([#937](https://github.com/theurian/theurian/issues/937)).
 
 ### Added
