@@ -11,8 +11,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The compatibility declaration's Core ceiling is raised to `< 0.6.0`: Core
-  0.2.0, 0.3.0, 0.4.0 and 0.5.0 all shipped with `protocolVersion` unchanged
+- The compatibility declaration's Core ceiling is raised to `< 0.7.0`: Core
+  0.2.0, 0.3.0, 0.4.0, 0.5.0 and 0.6.0 all shipped with `protocolVersion` unchanged
   (`theurian/v1`), and this plugin is exercised against that Core by the
   repository's own suite (`compatibility.yaml` is the one file that changes
   when Core ships a compatible release — its own recorded design).
@@ -59,7 +59,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   defaults.
 
   These three describe Core 0.5.1. The declared range,
-  `>= 0.1.0-dev.0, < 0.6.0`, still admits Core 0.5.0 and earlier, where those
+  `>= 0.1.0-dev.0, < 0.7.0`, still admits Core 0.5.0 and earlier, where those
   refusals do not happen and `permissiveMoves` is absent.
 - **`/theurian:migrate` defines `kind: reorders`**, the `permissiveMoves` row
   Core 0.5.2 adds for GHSA-wwq9-p8wq-5m68; when a row arises is stated in

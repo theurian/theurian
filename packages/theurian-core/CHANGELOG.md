@@ -12,6 +12,10 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [0.6.0] - 2026-11-30
+
 ### Security
 
 - **A `fixCommit` whose commit touched its thread's NFD path is no longer
@@ -34,6 +38,17 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   config) no longer writes into the captured output of these reads and of the CLI's head, branch
   and url reads, where it reached an accepted finding's commit sha and the recorded head, branch
   and url and made the verdicts refuse.
+- **The `[telemetry]` and `[all]` extras declare OpenTelemetry 1.45.2**
+  ([#1089](https://github.com/theurian/theurian/pull/1089)). Core 0.5.3
+  declared `opentelemetry-sdk==1.44.0`, which requires
+  `opentelemetry-api==1.44.0`, inside the affected range of two advisories,
+  both rated medium: GHSA-xcq7-p3pf-p88h (unbounded `tracestate` parsing, fixed
+  in 1.45.1) and GHSA-mf5v-w3w3-f6cg (quadratic-time `traceparent` parsing,
+  fixed in 1.45.2). Upgrade to 0.6.0: 0.5.3's exact pin refuses a newer SDK
+  beside it. Core does not pin `opentelemetry-api` for `[daemon]` alone, where
+  it comes through `mcp`'s `opentelemetry-api>=1.28.0`; an environment that
+  resolved it before 1.45.2 was published may hold an affected version, which
+  upgrading `opentelemetry-api` to 1.45.2 or later cures.
 
 ### Added
 
@@ -11385,7 +11400,8 @@ error is the one reading the release notes to decide whether to upgrade.
 - Migration `contentFile` paths are rejected at both schema and runtime level if
   they escape the project root.
 
-[Unreleased]: https://github.com/theurian/theurian/compare/core-v0.5.3...main
+[Unreleased]: https://github.com/theurian/theurian/compare/core-v0.6.0...main
+[0.6.0]: https://github.com/theurian/theurian/compare/core-v0.5.3...core-v0.6.0
 [0.5.3]: https://github.com/theurian/theurian/compare/core-v0.5.2...core-v0.5.3
 [0.5.2]: https://github.com/theurian/theurian/compare/core-v0.5.1...core-v0.5.2
 [0.5.1]: https://github.com/theurian/theurian/compare/core-v0.5.0...core-v0.5.1

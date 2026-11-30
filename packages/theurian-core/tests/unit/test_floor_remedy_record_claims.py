@@ -269,12 +269,13 @@ def test_a_body_path_past_the_cut_length_gets_the_delete_only_cure() -> None:
 _CHANGELOG = "packages/theurian-core/CHANGELOG.md"
 
 
-def _unreleased_915_entry() -> str:
-    """The `[Unreleased]` `### Fixed` bullet naming issue 915, whitespace-flattened."""
+def _the_915_fixed_entry() -> str:
+    """The one `### Fixed` bullet, in any release section, citing issue 915, whitespace-flat."""
     text = (REPO_ROOT / _CHANGELOG).read_text(encoding="utf-8")
-    fixed = text.split("## [Unreleased]", 1)[1].split("\n## [", 1)[0].split("### Fixed", 1)[1]
-    bullets = [b for b in re.split(r"(?m)^- ", fixed) if "/issues/915)" in b]
-    assert len(bullets) == 1, f"{len(bullets)} Unreleased Fixed bullets cite #915"
+    sections = re.split(r"(?m)^(?=##+ )", text)
+    fixed = [s.split("\n", 1)[1] for s in sections if s.startswith("### Fixed")]
+    bullets = [b for f in fixed for b in re.split(r"(?m)^- ", f) if "/issues/915)" in b]
+    assert len(bullets) == 1, f"{len(bullets)} Fixed bullets cite #915"
     return re.sub(r"\s+", " ", bullets[0])
 
 
@@ -283,7 +284,7 @@ def test_the_changelog_entry_states_which_body_files_the_cure_names_and_its_fall
     those operations drafted" is what keeps a shared body out of the deletion, and the redact-or-cut
     fallback and the containment fallback (a body path that is not a plain path inside the
     proposal directory) are the two cases where the cure names no file."""
-    entry = _unreleased_915_entry()
+    entry = _the_915_fixed_entry()
 
     assert "delete the body files only those operations drafted" in entry
     assert re.search(
