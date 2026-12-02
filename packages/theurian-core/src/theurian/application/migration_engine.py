@@ -175,6 +175,9 @@ class ApplyReport:
     overwrites: list[Overwrite] = field(default_factory=list)
     #: Set by ``cli/migration_pipeline.py``'s collector; the engine leaves it ``None``.
     traceability: EdgeCollection | None = None
+    #: The stored walk commit an apply kept instead of collecting, ``traceability`` then
+    #: ``None`` (#1101). Set beside it, by the same module.
+    kept_walk: str | None = None
 
     @property
     def changed(self) -> bool:
