@@ -613,8 +613,10 @@ def test_the_engine_version_is_written_at_create_and_never_selected() -> None:
     ]
 
     assert [text for _, text in statements if "schema_metadata" in text and "SELECT" in text] == [
-        "SELECT schema_version FROM schema_metadata WHERE id = 1"
-    ], "positive control: the one read at open"
+        "SELECT schema_version FROM schema_metadata WHERE id = 1",
+        "SELECT walk_commit, walk_shallow_digest, walk_depth_bounded, walk_budget_bounded, "
+        "walk_capped_digest FROM schema_metadata WHERE id = 1",
+    ], "positive control: the one read at open, and #1101's walk-record read"
     assert [path for path, text in statements if "INSERT INTO schema_metadata" in text] == [
         "infrastructure/sqlite/connection.py"
     ]

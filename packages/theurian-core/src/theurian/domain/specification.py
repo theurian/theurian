@@ -150,6 +150,30 @@ class EdgeCollection:
     commits: tuple[FlaggedCommit, ...]
 
 
+_SHA256: Final = re.compile(r"[0-9a-f]{64}")
+
+
+@dataclass(frozen=True, slots=True)
+class WalkRecord:
+    """``schema_metadata``'s ``walk_*`` columns, as stored: null throughout with no walk.
+
+    A commit or digest no apply writes is refused rather than carried to a caller.
+    """
+
+    walk_commit: str | None
+    shallow_digest: str | None
+    depth_bounded: bool | None
+    budget_bounded: bool | None
+    capped_digest: str | None
+
+    def __post_init__(self) -> None:
+        if self.walk_commit is not None and _COMMIT_OID.fullmatch(self.walk_commit) is None:
+            raise InvariantViolationError("WalkRecord.walk_commit must be a full lowercase hex id")
+        for digest in (self.shallow_digest, self.capped_digest):
+            if digest is not None and _SHA256.fullmatch(digest) is None:
+                raise InvariantViolationError("A WalkRecord digest must be lowercase SHA-256 hex")
+
+
 @dataclass(frozen=True, slots=True)
 class TraceabilityRule:
     """What a given change type must be able to prove (§22 of the brief)."""
