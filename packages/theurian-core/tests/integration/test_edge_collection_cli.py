@@ -346,6 +346,18 @@ def _digests(state: Path) -> dict[Path, str]:
     }
 
 
+def _digests_less_read_only_sidecars(state: Path, before: dict[Path, str]) -> dict[Path, str]:
+    """What a read-only open of a database present before the run leaves is ``-shm`` and an
+    empty ``-wal``: no state. A non-empty ``-wal`` is a write and stays compared."""
+    databases = [path for path in before if path.suffix == ".sqlite"]
+    ignored = {Path(f"{db}-shm") for db in databases}
+    for db in databases:
+        wal = state / f"{db}-wal"
+        if wal.exists() and not wal.stat().st_size:
+            ignored.add(Path(f"{db}-wal"))
+    return {p: d for p, d in _digests(state).items() if p in before or p not in ignored}
+
+
 @pytest.mark.parametrize("populated", [False, True], ids=["fresh", "populated"])
 @pytest.mark.parametrize("kind", sorted(_REFUSALS))
 def test_a_refusing_walk_prints_its_own_remedy_and_writes_no_state(
@@ -353,7 +365,9 @@ def test_a_refusing_walk_prints_its_own_remedy_and_writes_no_state(
 ) -> None:
     """ADR-0040 decision 2 (D12): the walk refuses before the lock, so nothing is written, and
     the caller gets its text and remedy and never its cause, which can name a path (#1092 R1
-    LOW-1). A populated state is compared by content, ``active.json`` included (A-M4).
+    LOW-1). A populated state is compared by content, ``active.json`` included (A-M4). Nothing
+    is written to state: a read-only open may leave an empty ``-wal`` and a ``-shm``, as every
+    read-only reader does (#1101).
     """
     fragment, plant = _REFUSALS[kind]
     caught: list[GitWalkRefusedError] = []
@@ -383,7 +397,7 @@ def test_a_refusing_walk_prints_its_own_remedy_and_writes_no_state(
     assert (result.exit_code, plain.exit_code) == (4, 4)
     assert payload == {"error": str(first), "remedy": first.remedy}
     assert plain.stderr == f"error: {second}\n{second.remedy}\n"
-    assert _digests(state) == before
+    assert _digests_less_read_only_sidecars(state, before) == before
     assert ("active.json" in {p.name for p in before}) == populated
     causes = [str(exc.__cause__) for exc in caught if exc.__cause__ is not None]
     assert len(causes) == (2 if kind in {"shallow-unreadable", "stage"} else 0)
