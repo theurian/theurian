@@ -483,3 +483,8 @@ Still owed, with the issue or slice that will satisfy it:
 > `test_the_traceability_edge_methods_are_referenced_by_the_collector_and_tests_alone`:
 > it holds the same two sets for the port's methods, and admits
 > `cli/migration_pipeline.py` and one named test file for each new one.
+>
+> *Amended 2026-12-02:* "every `migrate apply` writes the project's edges"
+> excepts an apply that keeps a concurrent apply's walk
+> ([ADR-0040](0040-traceability-representation-and-edge-sources.md), "Amended
+> 2026-12-02", item 1).
