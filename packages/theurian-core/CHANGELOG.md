@@ -14,7 +14,7 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
 
 Nothing yet.
 
-## [0.6.0] - 2026-11-30
+## [0.6.0] - 2026-12-02
 
 ### Security
 
@@ -85,8 +85,8 @@ Nothing yet.
     extrapolation. Above about 740k edges another writer waiting on the lock,
     such as a second apply, gets `WriteLockTimeoutError` after 30 s; its remedy
     is to wait and retry.
-  - `MIGRATION_ENGINE_VERSION` does not move: no released Core collected edges,
-    and `SCHEMA_VERSION` 5, below, already rebuilds every state.
+  - `MIGRATION_ENGINE_VERSION` does not move: no Core before 0.6.0 collected
+    edges, and `SCHEMA_VERSION` 5, below, already rebuilds every state.
 
 - **A generated candidate's proposal records where it came from**
   ([#754](https://github.com/theurian/theurian/issues/754)). `evidence.json`
