@@ -593,12 +593,12 @@ added as releases accumulate, and nothing holds them. The per-release
 snapshots that nothing compares with `compatibility.yaml`, and they are not
 history while their version is still the current one: the
 `[0.1.1] - 2026-08-09` block reads `>= 0.1.0-dev.0, < 0.2.0` while the in-tree
-`0.1.1` declares `< 0.6.0`, because the ceiling moved without a version bump
+`0.1.1` declares `< 0.7.0`, because the ceiling moved without a version bump
 ([#46](https://github.com/theurian/theurian/issues/46)).
 
 | Plugin | Core | Protocol |
 | :-- | :-- | :-- |
-| 0.1.x | ≥ 0.1.0-dev.0, < 0.6.0 | theurian/v1 |
+| 0.1.x | ≥ 0.1.0-dev.0, < 0.7.0 | theurian/v1 |
 
 ## Release checklist
 

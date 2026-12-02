@@ -172,7 +172,7 @@ Apache-2.0, DCO, maintainer-led governance.
 
 | Plugin | Core | Protocol |
 | :-- | :-- | :-- |
-| 0.1.x | ≥ 0.1.0-dev.0, < 0.6.0 | `theurian/v1` |
+| 0.1.x | ≥ 0.1.0-dev.0, < 0.7.0 | `theurian/v1` |
 
 The row for the plugin series `plugins/claude-code/compatibility.yaml` declares —
 the `<MAJOR>.<MINOR>.x` of its `pluginVersion` — is derived from that file and
