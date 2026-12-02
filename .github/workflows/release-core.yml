@@ -144,6 +144,7 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
+          python-version: "3.13"
       - run: uv sync --frozen
       - run: uv run ruff format --check packages tests
       - run: uv run ruff check --output-format=github packages tests
@@ -168,6 +169,7 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
+          python-version: "3.13"
 
       - name: Resolve the version, and refuse a tag that disagrees with it
         id: resolve
