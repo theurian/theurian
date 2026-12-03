@@ -126,6 +126,7 @@ jobs:
         with:
           version: "0.7.2"
           enable-cache: true
+          python-version: "3.13"
       - run: uv sync --frozen
       - run: uv run pytest packages/theurian-core/tests/unit/test_schemas.py -v
 
@@ -145,6 +146,7 @@ jobs:
         with:
           version: "0.7.2"
           enable-cache: true
+          python-version: "3.13"
       - run: uv sync --frozen
       - name: Contract tests against the installed CLI
         run: uv run pytest -m contract -v
@@ -417,6 +419,7 @@ jobs:
         with:
           version: "0.7.2"
           enable-cache: true
+          python-version: "3.13"
       # Needed because the checker imports `ContentHash` from the product rather
       # than reimplementing SHA-256 over the body: a second implementation of
       # the digest is a second thing that can disagree with what `propose`

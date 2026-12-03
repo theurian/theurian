@@ -100,6 +100,26 @@ def test_no_job_currently_calls_a_reusable_workflow() -> None:
     assert reusable_callers == []
 
 
+@pytest.mark.parametrize("workflow", _workflow_files(), ids=lambda p: p.name)
+def test_every_setup_uv_step_carries_python_version(workflow: pathlib.Path) -> None:
+    """A `setup-uv` step without `python-version` takes the runner's system
+    interpreter (CPython 3.14.4 on ubuntu-26.04), which broke every PR (#1043)
+    and the core-v0.6.0 release gate (#1121). Any value passes.
+    """
+    unpinned = [
+        f"{job_id} step[{index}]" + (f" ({step['name']})" if "name" in step else "")
+        for job_id, job in _jobs(workflow).items()
+        for index, step in enumerate(job.get("steps") or [])
+        if str(step.get("uses", "")).startswith("astral-sh/setup-uv@")
+        and "python-version" not in (step.get("with") or {})
+    ]
+
+    assert unpinned == [], (
+        f"{workflow.name}: setup-uv step(s) with no `python-version`, so uv uses "
+        f"the runner's interpreter: {unpinned}"
+    )
+
+
 #: Checkout/setup overhead the job ceiling must leave above the step budgets:
 #: measured <= 0.35 min (core.yml's `offline` comment) and <= 0.23 min over nine
 #: runs (#906), rounded up to a whole minute.
