@@ -32,12 +32,13 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   and under the lock keeps the stored walk, recording none of its own, when
   that commit changed since the read and is not one its own walk read. The text
   output then prints ``traceability: not recorded: walk <sha>, recorded by a
-  concurrent apply and not on this walk's first-parent chain, is kept. Run
-  `theurian migrate apply` again to record HEAD's walk.`` This is not a total
-  order: when the concurrent apply read `HEAD` first and `HEAD` then moved by
-  checkout, reset or rebase, or by more commits than the walk reaches, the
-  apply keeps that older walk until the next apply replaces it. The read opens
-  the state database read-only, so a refusing walk can now leave SQLite's `-shm`
+  concurrent apply and not among the commits this walk read, is kept. Run
+  `theurian migrate apply` again to record HEAD's walk.`` The guard does not
+  order applies by when they read `HEAD`, so which walk a race leaves stored
+  is not guaranteed: an apply can keep a walk read before its own, or, after
+  `HEAD` moved backward, replace one read after it. The next apply with no
+  concurrent apply running records `HEAD`'s walk. The read opens the state
+  database read-only, so a refusing walk can now leave SQLite's `-shm`
   and an empty `-wal` beside an existing one; the database and `active.json`
   are unchanged.
 

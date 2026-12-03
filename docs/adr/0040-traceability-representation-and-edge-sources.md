@@ -1260,7 +1260,7 @@ gate decides (row 9).
 >    | no token | — | replaces | `test_an_unreadable_token_replaces_rather_than_keeps` |
 >    | null | — | replaces | `test_no_stored_walk_is_replaced_whatever_the_token` |
 >    | unchanged | either | replaces, so a reset or a branch switch with no concurrent apply is recorded at once | `test_a_reset_with_no_concurrent_apply_is_never_stuck_on_the_newer_walk`, off the list |
->    | changed | yes, or it is the walk's own commit | replaces: a concurrent apply recorded an ancestor | `test_a_concurrent_apply_that_recorded_an_ancestor_is_replaced`; `test_a_depth_one_walk_whose_commits_omit_its_own_commit_replaces_its_own_record` |
+>    | changed | yes, or it is the walk's own commit | replaces: the stored commit is one this walk read; an ancestor of this walk's commit is the earlier `HEAD` read's walk unless `HEAD` moved backward between the two reads, when it is the later one's (A-H1, below) | `test_a_concurrent_apply_that_recorded_an_ancestor_is_replaced`; `test_a_depth_one_walk_whose_commits_omit_its_own_commit_replaces_its_own_record` |
 >    | changed | no | **keeps**: #1101 | `test_a_walk_recorded_meanwhile_by_a_newer_apply_is_not_replaced_by_an_older_one`, `test_a_first_apply_that_a_concurrent_first_apply_beats_keeps_the_winners_walk`; `test_an_off_chain_stored_walk_that_changed_is_the_one_case_kept` |
 >
 >    The `null` row and the names after a semicolon call `_kept_walk` on an
@@ -1280,11 +1280,51 @@ gate decides (row 9).
 >    request, a new duration and resource face on a disclosure response
 >    (decision 9, families 3 and 6).
 >
->    **Residual, recorded:** when the concurrent apply's `HEAD` read was the
->    earlier one and `HEAD` then moved by checkout, reset or rebase, or by more
->    commits than this walk reaches, that apply's commit is not in
->    `walk.commits` either, and this apply keeps that older walk until the
->    next apply replaces it. No test drives this case.
+>    **Recorded design decision** (the `watchdog` agent's ruling of
+>    2026-12-03, converting three HIGHs of #1119's light review pass, C-H1,
+>    C-H2 and A-H1). The guard decides from three facts it has under the
+>    lock — the token, the stored walk commit and the commits this walk
+>    read — and does not order applies by when they read `HEAD`. Ordering
+>    them would need git under the lock, which NFR-8 forbids, or a recorded
+>    read order, a DDL change ruled out for this fix. It is built for
+>    #1101's forward case, commits made between two `HEAD` reads, which the
+>    later walk reads: whenever the earlier apply read a token, the later
+>    walk is kept. Where the three facts and the read order disagree, a race
+>    can leave stored a walk other than the later `HEAD` read's:
+>
+>    - a commit in `HEAD`'s first-parent history that this walk did not
+>      read — the shallow boundary of a depth-1 clone, or one past the
+>      walk's depth, budget or tree bound — is kept (C-H1: in a depth-1
+>      clone with one commit added, an apply kept `HEAD^1`, which a
+>      concurrent apply had recorded);
+>    - a concurrent apply that committed its walk before this apply's token
+>      read, but had not yet recorded its build provenance, gives the empty
+>      token, so its walk counts as changed (C-H2);
+>    - when `HEAD` moves between the two `HEAD` reads, backward to a commit
+>      the earlier walk read or to the commit the earlier apply's token
+>      names, the earlier apply replaces the later read's walk (A-H1: two
+>      real processes ended with `HEAD` at h1 and the stored walk at h2);
+>    - the walk of a concurrent apply that read `HEAD` first is kept when
+>      `HEAD` then moved off its commit by checkout, reset or rebase, so
+>      this walk did not read it.
+>
+>    C-H1, C-H2 and A-H1 were reproduced by review scripts, not pinned.
+>    `test_a_concurrent_apply_that_recorded_an_ancestor_is_replaced` drives
+>    A-H1's decision, a concurrent apply walking h1 after this one read h2,
+>    but resets `HEAD` to h2 before the lock, so its apply ends at `HEAD`.
+>    No test builds the other three faces.
+>
+>    **Liveness, the invariant that holds:** the next apply with no
+>    concurrent apply between its token read and its lock replaces,
+>    whichever walk is stored: its token equals the stored walk commit, or
+>    is unreadable, or names no walk because the database was not built
+>    here, which the lock section discards, leaving no stored walk.
+>    `test_a_reset_with_no_concurrent_apply_is_never_stuck_on_the_newer_walk`
+>    drives the first, with a stored walk this walk did not read; the *no
+>    token* and *null* rows above hold the rule's answer to the other two.
+>    Both A-H1 races ended with the next uncontended apply recording `HEAD`.
+>    Rejected: a boundary-sha field in the walk record, which closes one
+>    face of several.
 > 2. **What a refusing walk leaves** (the 2026-11-24 amendment, item 1: "A
 >    refusing walk exits 4 with its own remedy before the lock is taken, and
 >    nothing is written"). Nothing is written to state, but the token read
