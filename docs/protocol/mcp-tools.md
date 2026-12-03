@@ -346,7 +346,9 @@ against a record of what it should be.**
 | Surfaceable items | this project's `knowledge_items` whose status is `approved`, `draft` or `proposed` | `project_integrity.expected_surfaceable_count`, written by `theurian migrate apply` inside its own write transaction |
 
 Either pair disagreeing sets the key. An apply with nothing pending replaces a
-built state's traceability edges and walk record and no row either count reads,
+built state's traceability edges and walk record, or keeps a concurrent apply's
+([ADR-0040](../adr/0040-traceability-representation-and-edge-sources.md),
+"Amended 2026-12-02"), and no row either count reads,
 so both pairs agree on a healthy project and a difference in *either* direction is
 damage: fewer when a row is lost or falls out of a `WHERE` (a sentinel in `migration_history.project_id`, `knowledge_items.project_id` or
 `knowledge_items.status`), more when another project's rows reach this one. This

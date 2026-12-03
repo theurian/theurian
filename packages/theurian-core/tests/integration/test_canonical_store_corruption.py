@@ -1554,6 +1554,13 @@ WRITER_READS: Final = (
         "item_id",
         lambda writer: writer.list_project_aliases(PROJECT_ID),
     ),
+    (
+        # `migrate apply` reads the stored walk record in its transaction (#1101).
+        "read_walk_record",
+        "schema_metadata",
+        "walk_commit",
+        lambda writer: writer.walk_record(),
+    ),
 )
 
 #: The other half of the partition: every read :class:`SqliteWriter` performs that

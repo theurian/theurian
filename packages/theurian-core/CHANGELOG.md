@@ -12,7 +12,35 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+
+- **BREAKING — `migrate apply --json` can publish `traceability: null` on a
+  successful apply** ([#1101](https://github.com/theurian/theurian/issues/1101)).
+  Old shape: in 0.6.0, `traceability` was an object on every successful apply.
+  New shape: it is `null` when the apply kept a walk a concurrent apply
+  recorded (*Fixed*, below). An apply that records its own walk publishes the
+  same keys as before.
+
+### Fixed
+
+- **In #1101's race, a `migrate apply` that walked an older `HEAD` no longer
+  replaces the newer walk a concurrent apply recorded, when its read of the
+  stored walk succeeded** ([#1101](https://github.com/theurian/theurian/issues/1101);
+  ADR-0040, "Amended 2026-12-02"). The walk runs before the write lock, so one
+  apply could walk `HEAD`, wait on the lock while a second walked a newer `HEAD`
+  and finished, and then replace the second's edges and walk record with its
+  own older ones. An apply now reads the stored walk commit before its walk,
+  and under the lock keeps the stored walk, recording none of its own, when
+  that commit changed since the read and is not one its own walk read. The text
+  output then prints ``traceability: not recorded: walk <sha>, recorded by a
+  concurrent apply and not among the commits this walk read, is kept. Run
+  `theurian migrate apply` again to record HEAD's walk.`` The guard does not
+  order applies by when they read `HEAD`, so which walk a race leaves stored
+  is not guaranteed; ADR-0040's 2026-12-02 amendment, item 1, states the two
+  outcomes. The next apply with no concurrent apply running records `HEAD`'s walk. The
+  read opens the state database read-only, so a refusing walk can now leave
+  SQLite's `-shm` and an empty `-wal` beside an existing one; the database and
+  `active.json` are unchanged.
 
 ## [0.6.0] - 2026-12-02
 

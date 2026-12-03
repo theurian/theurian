@@ -9,22 +9,29 @@ from __future__ import annotations
 
 import fcntl
 import hashlib
-import json
 import os
 import sqlite3
 import subprocess
 import tempfile
 from collections.abc import Callable, Sequence
-from contextlib import closing
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
 import pytest
-from git_isolation_fixtures import clone, git, new_repo
-from label_inheritance_support import BODY, ROOT_MIGRATION_ID, ROOT_REVISION_ID, root_migration
-from typer.testing import CliRunner, Result
+from edge_collection_support import (
+    _DATED,
+    EDGES,
+    ITEM,
+    _apply,
+    _commit,
+    _project,
+    _rows,
+    committed_project,
+    runner,
+)
+from git_isolation_fixtures import clone, git
 
 from theurian.cli import commands
 from theurian.cli.main import app
@@ -35,14 +42,8 @@ from theurian.infrastructure.sqlite.store import SqliteWriter
 
 pytestmark = pytest.mark.integration
 
-runner = CliRunner()
 
-ITEM: Final = "architecture.auth-policy"
 NEVER: Final = "architecture.never-held"
-EDGES: Final = (
-    "SELECT source_commit, source_type, source_id, target_type, target_id "
-    "FROM traceability_edges ORDER BY 1, 3, 5"
-)
 _RECORD: Final = (
     "SELECT walk_commit, walk_shallow_digest, walk_depth_bounded, walk_budget_bounded, "
     "walk_capped_digest FROM schema_metadata"
@@ -59,57 +60,15 @@ _REFUSED: Final = (
     _MARK.upper(),
     "z" * 201,
 )
-#: Commits are dated so two repositories given the same history hold the same shas.
-_DATED: Final = {"GIT_AUTHOR_DATE": "1700000000 +0000", "GIT_COMMITTER_DATE": "1700000000 +0000"}
-
-
-def _project(
-    base: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    *,
-    sensitivity: str | None = None,
-    item: bool = True,
-) -> Path:
-    """An initialised project; its migration, uncommitted, creates :data:`ITEM` if ``item``."""
-    root = new_repo(base / "demo")
-    monkeypatch.setenv("HOME", str(base))
-    monkeypatch.setenv("THEURIAN_DATA_DIR", str(base / "data"))
-    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(base))
-    monkeypatch.chdir(root)
-    assert runner.invoke(app, ["init", "--json"]).exit_code == 0
-    if not item:
-        return root
-    (root / ".theurian/knowledge/architecture/auth-policy.md").write_text(BODY)
-    (root / f".theurian/migrations/{ROOT_MIGRATION_ID}-auth.yaml").write_text(
-        root_migration(
-            item_id=ITEM,
-            revision_id=ROOT_REVISION_ID,
-            namespace="backend",
-            sensitivity=sensitivity,
-            trust_level="reviewed",
-            status="approved",
-        )
-    )
-    return root
 
 
 @pytest.fixture
 def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    root = _project(tmp_path, monkeypatch)
-    git(root, "add", "-A")
-    git(root, "commit", "-q", "-m", "add the migration", extra_env=_DATED)
-    return root
+    return committed_project(tmp_path, monkeypatch)
 
 
 def _refs(ids: Sequence[str]) -> bytes:
     return "".join(f"Refs: {i}\n" for i in ids).encode()
-
-
-def _commit(root: Path, path: str, message: str) -> str:
-    (root / path).write_text(message)
-    git(root, "add", path)
-    git(root, "commit", "-q", "-m", message, extra_env=_DATED)
-    return git(root, "rev-parse", "HEAD").strip()
 
 
 def _commit_raw(root: Path, path: str, message: bytes) -> str:
@@ -144,17 +103,6 @@ def _fail_after_the_walk_record(monkeypatch: pytest.MonkeyPatch) -> None:
         raise sqlite3.OperationalError("planted")
 
     monkeypatch.setattr(SqliteWriter, "record_walk", failing)
-
-
-def _apply(*flags: str) -> tuple[Result, dict[str, Any]]:
-    result = runner.invoke(app, ["migrate", "apply", "--json", *flags])
-    return result, json.loads(result.stdout if result.exit_code == 0 else result.stderr)
-
-
-def _rows(root: Path, sql: str) -> list[tuple[Any, ...]]:
-    [database] = (root / ".theurian/state").glob("theurian-state-*.sqlite")
-    with closing(sqlite3.connect(f"file:{database}?mode=ro", uri=True)) as connection:
-        return connection.execute(sql).fetchall()
 
 
 def _held(lock: Path) -> bool:
@@ -346,14 +294,28 @@ def _digests(state: Path) -> dict[Path, str]:
     }
 
 
+def _digests_less_read_only_sidecars(state: Path, before: dict[Path, str]) -> dict[Path, str]:
+    """What a read-only open of a database present before the run leaves is ``-shm`` and an
+    empty ``-wal``: no state. A non-empty ``-wal`` is a write and stays compared."""
+    databases = [path for path in before if path.suffix == ".sqlite"]
+    ignored = {Path(f"{db}-shm") for db in databases}
+    for db in databases:
+        wal = state / f"{db}-wal"
+        if wal.exists() and not wal.stat().st_size:
+            ignored.add(Path(f"{db}-wal"))
+    return {p: d for p, d in _digests(state).items() if p in before or p not in ignored}
+
+
 @pytest.mark.parametrize("populated", [False, True], ids=["fresh", "populated"])
 @pytest.mark.parametrize("kind", sorted(_REFUSALS))
 def test_a_refusing_walk_prints_its_own_remedy_and_writes_no_state(
     project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str, populated: bool
 ) -> None:
-    """ADR-0040 decision 2 (D12): the walk refuses before the lock, so nothing is written, and
+    """ADR-0040 decision 2 (D12): the walk refuses before the lock, so no state is written, and
     the caller gets its text and remedy and never its cause, which can name a path (#1092 R1
-    LOW-1). A populated state is compared by content, ``active.json`` included (A-M4).
+    LOW-1). A populated state is compared by content, ``active.json`` included (A-M4). A
+    read-only open may leave an empty ``-wal`` and a ``-shm``, as every read-only reader does
+    (#1101).
     """
     fragment, plant = _REFUSALS[kind]
     caught: list[GitWalkRefusedError] = []
@@ -383,7 +345,7 @@ def test_a_refusing_walk_prints_its_own_remedy_and_writes_no_state(
     assert (result.exit_code, plain.exit_code) == (4, 4)
     assert payload == {"error": str(first), "remedy": first.remedy}
     assert plain.stderr == f"error: {second}\n{second.remedy}\n"
-    assert _digests(state) == before
+    assert _digests_less_read_only_sidecars(state, before) == before
     assert ("active.json" in {p.name for p in before}) == populated
     causes = [str(exc.__cause__) for exc in caught if exc.__cause__ is not None]
     assert len(causes) == (2 if kind in {"shallow-unreadable", "stage"} else 0)

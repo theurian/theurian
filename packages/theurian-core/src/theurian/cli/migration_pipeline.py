@@ -60,7 +60,12 @@ from theurian.domain.migration import (
 from theurian.domain.ports import Clock
 from theurian.domain.project import Project
 from theurian.domain.refs_trailer import CommitRefs, capped_digest, edges_from_commit
-from theurian.domain.specification import EdgeCollection, FlaggedCommit, TraceabilityEdge
+from theurian.domain.specification import (
+    EdgeCollection,
+    FlaggedCommit,
+    TraceabilityEdge,
+    WalkRecord,
+)
 from theurian.infrastructure.filesystem.migration_loader import load_migrations
 from theurian.infrastructure.git.first_parent_walk import FirstParentWalk
 from theurian.infrastructure.sqlite.connection import create_database, write_transaction
@@ -81,6 +86,27 @@ if TYPE_CHECKING:
 _REHEARSAL_BRANCH = "main"
 
 _NO_WALK = FirstParentWalk(None, (), None, depth_bounded=False, budget_bounded=False)
+_NO_WALK_RECORD = WalkRecord(None, None, None, None, None)
+
+
+def walk_recorded_in(database: Path, *, built_here: bool) -> WalkRecord | None:
+    """#1101's ordering token: ``database``'s walk record, read-only and unlocked.
+
+    A database that does not exist, or that this installation has no provenance record for
+    when this reads, holds the empty record; ``migrate apply``'s lock section discards the
+    latter unless a concurrent apply has recorded its provenance by then. ``None`` is a
+    record that could not be read, or a database with no ``schema_metadata`` row;
+    :func:`_kept_walk` replaces on it.
+    """
+    if not built_here:
+        return _NO_WALK_RECORD
+    try:
+        with SqliteCanonicalStore(database) as store:
+            return store.walk_record()
+    except FileNotFoundError:
+        return _NO_WALK_RECORD
+    except (TheurianError, OSError, sqlite3.Error):
+        return None
 
 
 def apply_migration_set(  # noqa: PLR0913 -- everything that differs between a real apply and a replay, all keyword-only
@@ -93,6 +119,7 @@ def apply_migration_set(  # noqa: PLR0913 -- everything that differs between a r
     database_created: bool,
     already_locked: bool = False,
     walk: FirstParentWalk | None = None,
+    recorded_before: WalkRecord | None = None,
 ) -> ApplyReport:
     """Apply ``loaded`` into ``database``, inside one write transaction.
 
@@ -119,9 +146,12 @@ def apply_migration_set(  # noqa: PLR0913 -- everything that differs between a r
     process can contend for.
 
     ``walk`` is the first-parent walk ``migrate apply`` ran before taking the
-    lock (NFR-8), or ``None`` at a replay. Either way the transaction replaces the
-    whole edge set and the walk record on every call, nothing pending included
-    (ADR-0040 decision 2), and the report carries what it recorded.
+    lock (NFR-8), and ``recorded_before`` the walk record it read before that
+    walk's HEAD read; a replay passes neither. The transaction replaces the whole
+    edge set and the walk record, nothing pending included (ADR-0040 decision 2),
+    unless :func:`_kept_walk` finds that the stored walk commit changed since
+    ``recorded_before`` to one this walk did not read (#1101); the
+    report carries what it recorded, or the commit it kept.
 
     Raises:
         MigrationChecksumMismatchError: If an applied migration's file changed.
@@ -165,7 +195,7 @@ def apply_migration_set(  # noqa: PLR0913 -- everything that differs between a r
             # **Not on every apply, and the condition is the honest half.**
             # `migrate apply` is step one of the remedy those tools publish. An
             # apply with nothing pending leaves the knowledge rows as they were --
-            # the edge set and walk record below are replaced on every apply -- so
+            # the edge set and walk record below are another matter -- so
             # re-recording there would take the count *from the damaged state*
             # and clear the signal while the damage stands -- the remedy would
             # manufacture the all-clear it was run to earn. Recording only when
@@ -186,8 +216,48 @@ def apply_migration_set(  # noqa: PLR0913 -- everything that differs between a r
             # record what it can read. Curing it needs an expectation that does
             # not live in the file it describes.
             writer.record_expected_surfaceable_count(project.project_id)
-        collected = _collect_edges(writer, project.project_id, walk or _NO_WALK)
-    return replace(report, traceability=collected)
+        walked = walk or _NO_WALK
+        kept = _kept_walk(writer, walked, recorded_before)
+        collected = None if kept is not None else _collect_edges(writer, project.project_id, walked)
+    return replace(report, traceability=collected, kept_walk=kept)
+
+
+def _kept_walk(
+    writer: SqliteWriter, walk: FirstParentWalk, recorded_before: WalkRecord | None
+) -> str | None:
+    """The stored walk commit this apply keeps instead of collecting ``walk``, or ``None``.
+
+    The rule (#1101): keep the stored walk, skipping both the edge replace and
+    ``record_walk``, if and only if ``recorded_before`` was read, the stored
+    ``walk_commit`` is non-null, it differs from ``recorded_before``'s, and it is
+    neither ``walk.walk_commit`` nor the sha of any commit in ``walk.commits``.
+    Asking git whether the stored commit descends from this walk's would spawn
+    under the lock (NFR-8), so the commits this walk read are the evidence.
+
+    Recorded decision: the rule decides from the token, the stored commit and the
+    commits this walk read, not from which apply read HEAD first -- knowing that
+    needs git under the lock (NFR-8) or a recorded read order (DDL, ruled out).
+    Where that order and the rule disagree, the outcome is one of two, each
+    condition the other's negation: the earlier HEAD read's walk is kept if and
+    only if the token was read and the stored walk names a commit that is neither
+    the token's nor one this walk read; the later HEAD read's walk is replaced if
+    and only if no token was read, or the stored walk names no commit, or its
+    commit is the token's or one this walk read. For example, kept: a commit past
+    a shallow boundary or the walk's depth, budget or tree bound, one HEAD left by
+    checkout, reset or rebase, or a walk committed before the token read whose
+    provenance was not yet on record, which the token reads as the empty record;
+    replaced: HEAD moved backward, or sideways back to the token's commit, or the
+    token read failed. An apply with no concurrent apply between its token read
+    and the lock always replaces
+    (``test_a_reset_with_no_concurrent_apply_is_never_stuck_on_the_newer_walk``).
+    """
+    if recorded_before is None:
+        return None
+    stored = writer.walk_record()
+    kept = None if stored is None else stored.walk_commit
+    if kept in (None, recorded_before.walk_commit, walk.walk_commit):
+        return None
+    return None if any(commit.sha == kept for commit in walk.commits) else kept
 
 
 def _collect_edges(
@@ -203,7 +273,7 @@ def _collect_edges(
     where they are the same edge and are kept once. It omits the project id, and a
     state database can hold more than one project (a project-id change registers a
     second row), so the replace is whole-table: the edge set, like the walk record,
-    is the walk of the last apply to commit in this checkout.
+    is the walk of the last apply to collect in this checkout.
     """
     walked: list[CommitRefs] = []
 

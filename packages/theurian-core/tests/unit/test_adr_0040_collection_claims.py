@@ -190,8 +190,8 @@ AMENDED: Final[dict[str, tuple[str, str]]] = {
     ),
     "the last apply to commit": (
         "ADR-0040",
-        "The edge set is the walk of the last apply to commit in this checkout, as the walk "
-        "record in `schema_metadata` is.",
+        "The edge set is the walk of the last apply in this checkout to commit a collection, as "
+        'the walk record in `schema_metadata` is ("Amended 2026-12-02", item 4).',
     ),
 }
 

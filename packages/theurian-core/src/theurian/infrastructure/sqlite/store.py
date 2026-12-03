@@ -72,7 +72,12 @@ from theurian.domain.knowledge import (
     served_content_hash,
 )
 from theurian.domain.project import Project
-from theurian.domain.specification import Specification, TraceabilityEdge, TraceNode
+from theurian.domain.specification import (
+    Specification,
+    TraceabilityEdge,
+    TraceNode,
+    WalkRecord,
+)
 from theurian.domain.values import (
     AclGroup,
     ContentHash,
@@ -1056,6 +1061,11 @@ class SqliteCanonicalStore:
             parameters += (target.node_type.value, target.node_id)
         return self._read_all(sql + " ORDER BY edge_id", parameters, _edge_from_row)
 
+    def walk_record(self) -> WalkRecord | None:
+        """The stored walk record, or ``None`` without a ``schema_metadata`` row."""
+        with _reading():
+            return SqliteWriter.read_walk_record(self._conn())
+
     # -- Migration history ------------------------------------------------
 
     def applied_migrations(self, project_id: ProjectId) -> tuple[tuple[MigrationId, str], ...]:
@@ -1495,6 +1505,24 @@ class SqliteWriter:
             (walk_commit, shallow_digest, depth_bounded, budget_bounded, capped_digest),
         )
 
+    def walk_record(self) -> WalkRecord | None:
+        """The stored walk record, in this transaction, or ``None`` without a row."""
+        return self.read_walk_record(self._conn)
+
+    @staticmethod
+    def read_walk_record(connection: sqlite3.Connection) -> WalkRecord | None:
+        """The one walk-record read, which :meth:`SqliteCanonicalStore.walk_record` shares (#1101).
+
+        Here rather than at module level so the writer-read partition in
+        ``test_canonical_store_corruption.py`` sees the ``SELECT`` literal.
+        """
+        with _reading():
+            row = connection.execute(
+                "SELECT walk_commit, walk_shallow_digest, walk_depth_bounded, "
+                "walk_budget_bounded, walk_capped_digest FROM schema_metadata WHERE id = 1"
+            ).fetchone()
+            return None if row is None else _walk_record_from_row(row)
+
     def count_edges_naming_no_item(self, project_id: ProjectId) -> Mapping[str, int]:
         """Per source commit, the edges whose knowledge endpoint names no item (ADR-0040 3(b)).
 
@@ -1672,8 +1700,8 @@ class SqliteWriter:
 # module-level rather than inlined as lambdas so that the guard's coverage is a
 # property of *where they are called* -- a set small enough to read through,
 # but not the "one place each" this comment used to claim:
-# `grep -E '_from_row' store.py | grep -v '^#' | grep -vc '^def '` is 26 over
-# eleven mappers, and nine of the eleven are reached from more than one place
+# `grep -E '_from_row' store.py | grep -v '^#' | grep -vc '^def '` is 27 over
+# twelve mappers, and nine of the twelve are reached from more than one place
 # (`grep -v '^#' store.py | grep -oE '_[a-z_]+_from_row' | sort | uniq -c`,
 # where a mapper reached once shows 2 -- its own `def` line and that one
 # reference). `_item_from_row` is reached from `get_item`, `list_items` and
@@ -1937,6 +1965,17 @@ def _edge_from_row(row: sqlite3.Row) -> TraceabilityEdge:
         confidence=float(row["confidence"]),
         created_at=_dt(row["created_at"]),
         source_commit=row["source_commit"],
+    )
+
+
+def _walk_record_from_row(row: sqlite3.Row) -> WalkRecord:
+    depth, budget = row["walk_depth_bounded"], row["walk_budget_bounded"]
+    return WalkRecord(
+        walk_commit=row["walk_commit"],
+        shallow_digest=row["walk_shallow_digest"],
+        depth_bounded=None if depth is None else bool(depth),
+        budget_bounded=None if budget is None else bool(budget),
+        capped_digest=row["walk_capped_digest"],
     )
 
 

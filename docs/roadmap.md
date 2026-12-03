@@ -303,7 +303,7 @@ not; **absent** — effectively nothing.
   non-foreign-key `TraceNode` references, per-edge evidence and confidence, drift
   conditions D1–D7, five edge sources. **What is missing is the query surface**
   (`traceability: false`). Since [#1097](https://github.com/theurian/theurian/pull/1097)
-  every `theurian migrate apply` fills the table from `Refs:` commit trailers
+  `theurian migrate apply` fills the table from `Refs:` commit trailers
   ([ADR-0040](adr/0040-traceability-representation-and-edge-sources.md) decisions
   1–3), and the corruption test's `UNPOPULATED_TABLES` set is empty. No tool
   reads the table: the `system.capabilities` test states that
@@ -970,7 +970,7 @@ flowchart LR
    into an ADR (Phase C).
    **Recorded: [ADR-0040](adr/0040-traceability-representation-and-edge-sources.md)**:
    edges come from a `Refs: <item id>` commit trailer naming a literal item id,
-   collected at every `migrate apply` with its commit recorded, not hashed; every
+   collected by `migrate apply` with its commit recorded, not hashed; every
    hop is gated on the literally named row's metadata.
 5. **Governance of golden-query evaluation** — the standing of committed
    judgements, and the reconciliation with ADR-0021's rejection of labelled

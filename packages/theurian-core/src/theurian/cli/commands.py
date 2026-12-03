@@ -66,7 +66,11 @@ from theurian.cli.context import (
     resolve_context,
 )
 from theurian.cli.index_status_report import index_staleness
-from theurian.cli.migration_pipeline import apply_migration_set, permissive_moves_in
+from theurian.cli.migration_pipeline import (
+    apply_migration_set,
+    permissive_moves_in,
+    walk_recorded_in,
+)
 from theurian.cli.output import escape_terminal_controls
 from theurian.cli.permissive_move_report import permissive_move_rows
 from theurian.domain.errors import (
@@ -2517,7 +2521,7 @@ def _fail_the_state_publish(exc: OSError, paths: ProjectPaths, *, as_json: bool)
 
 
 @migrate_app.command("apply")
-def migrate_apply(  # noqa: PLR0911, PLR0912 -- one early return (and now one branch) per distinguishable failure shape, the uncommitted-migration refusal (ADR-0034, T-15) among them; the single critical section (#468) is kept as one function on purpose, so "does everything really sit under the one lock" stays answerable by reading top to bottom rather than by trusting a call graph
+def migrate_apply(  # noqa: PLR0911, PLR0912, PLR0915 -- one early return (and now one branch) per distinguishable failure shape, the uncommitted-migration refusal (ADR-0034, T-15) among them; the single critical section (#468) is kept as one function on purpose, so "does everything really sit under the one lock" stays answerable by reading top to bottom rather than by trusting a call graph
     as_json: JsonOption = False,
     allow_uncommitted: Annotated[
         bool,
@@ -2533,8 +2537,9 @@ def migrate_apply(  # noqa: PLR0911, PLR0912 -- one early return (and now one br
     """Apply pending migrations to the canonical store.
 
     Idempotent: applying an unchanged set again reports zero applied and leaves
-    knowledge unchanged (FR-K8), while every apply re-collects traceability edges
-    from first-parent history at HEAD.
+    knowledge unchanged (FR-K8), while each apply re-collects traceability edges
+    from first-parent history at HEAD -- unless a concurrent apply has recorded a
+    walk at a commit this one did not read, which it keeps and reports.
 
     Prints `permissiveMoves`, a report and never a refusal: outside `reorders`, one row per
     `upsertRevision` this run applied that loosened an item's `status` or
@@ -2638,6 +2643,12 @@ def migrate_apply(  # noqa: PLR0911, PLR0912 -- one early return (and now one br
 
     # Outside the lock for the same reason, and the one read of HEAD the edges rest on: they
     # are recorded at the walk's own commit, not at `last_seen_commit` (ADR-0040 decision 2).
+    # #1101's ordering token is read before it: a stored walk record that differs from the
+    # token under the lock was written by a concurrent apply -- one whose commit followed this
+    # read, or preceded it with its provenance not yet recorded.
+    recorded_before = walk_recorded_in(
+        database, built_here=provenance.has_state(context.paths.root, str(context.state_hash))
+    )
     try:
         walk = walk_first_parent(context.paths.root)
     except GitWalkRefusedError as exc:
@@ -2705,6 +2716,7 @@ def migrate_apply(  # noqa: PLR0911, PLR0912 -- one early return (and now one br
                     database_created=created,
                     already_locked=True,
                     walk=walk,
+                    recorded_before=recorded_before,
                 )
             except MigrationChecksumMismatchError as exc:
                 _fail(
@@ -2869,7 +2881,9 @@ def migrate_apply(  # noqa: PLR0911, PLR0912 -- one early return (and now one br
             "changed": report.changed,
             "indexPurge": _purge_fields(purge),
             "permissiveMoves": permissive_move_rows(report.permissive_moves, as_json=as_json),
-            "traceability": _traceability_fields(report.traceability, as_json=as_json),
+            "traceability": _traceability_fields(
+                report.traceability, report.kept_walk, as_json=as_json
+            ),
         },
         as_json=as_json,
     )
@@ -2975,17 +2989,24 @@ def _purge_fields(purge: WithdrawalPurge) -> dict[str, object]:
 
 # Adv L4: 523 stdout lines for 500 flagged commits; 20 keeps 10,000 on one screen.
 _TRACEABILITY_TEXT_COMMIT_CAP = 20
+_KEPT_WALK = (
+    "not recorded: walk {}, recorded by a concurrent apply and not among the commits this "
+    "walk read, is kept. Run `theurian migrate apply` again to record HEAD's walk."
+)
 
 
 def _traceability_fields(
-    collection: EdgeCollection | None, *, as_json: bool
-) -> dict[str, object] | None:
+    collection: EdgeCollection | None, kept_walk: str | None, *, as_json: bool
+) -> dict[str, object] | str | None:
     """The edge walk this apply recorded, for its payload: shas, counts and flags, no values.
 
     Only commits with a count or a flag are listed: every walked commit would put up to
     10,000 rows into every apply's output, and ADR-0040 3(a) and 3(c) ask only for those;
-    the text form lists the first 20 of them and counts the rest.
+    the text form lists the first 20 of them and counts the rest. An apply that kept a
+    concurrent apply's walk recorded none: ``null``, and one line naming the kept commit.
     """
+    if kept_walk is not None:
+        return None if as_json else _KEPT_WALK.format(kept_walk)
     if collection is None:
         return None
     commits = [_traceability_commit(commit, as_json=as_json) for commit in collection.commits]

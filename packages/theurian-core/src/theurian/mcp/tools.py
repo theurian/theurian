@@ -1037,8 +1037,8 @@ def _integrity_signal(
     claim, and a louder one than the count it would have tidied.
 
     Both use ``!=`` rather than ``<``. A later apply into a built state database
-    leaves its knowledge rows and migration history as they were (it replaces
-    the edge set and walk record), so a healthy project has each pair equal and
+    leaves its knowledge rows and migration history as they were (it may
+    replace the edge set and walk record), so a healthy project has each pair equal and
     a difference in *either* direction is damage -- rows lost, or another
     project's rows bleeding in.
 
@@ -2520,7 +2520,7 @@ def register(  # noqa: PLR0915 -- one registration per tool; splitting hides the
         # from the resolution that chose `database`, not `len(applied_migrations)`
         # read back from the store. On a healthy project the two are equal by
         # construction (a later apply into a built state database leaves its
-        # migration history as it was and replaces the edge set and walk
+        # migration history as it was and may replace the edge set and walk
         # record); they diverge only under damage, and there the pointer's count
         # is the authoritative one. Reporting the live read instead is precisely the #30 silent
         # under-report: a corrupt `migration_history.project_id` dropped every

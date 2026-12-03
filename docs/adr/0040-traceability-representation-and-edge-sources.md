@@ -274,10 +274,12 @@ against its first parent, and writes the edges into `traceability_edges`. *Amend
 
 **Every `migrate apply` collects, including one with nothing pending,** and
 replaces the whole edge set, the recorded walk commit and the boundary inside its
-write transaction. It is a full replace, not an incremental walk from the stored
-commit: after a rebase or a reset, the stored commit is not an ancestor of
-`HEAD`. The expected-count record keeps its condition
-(`cli/migration_pipeline.py:159`), because edges are not that record.
+write transaction. *Amended 2026-12-02: an apply can keep a walk a concurrent
+apply recorded instead ("Amended 2026-12-02", after decision 9).* It is a full
+replace, not an incremental walk from the stored commit: after a rebase or a
+reset, the stored commit is not an ancestor of `HEAD`. The expected-count
+record keeps its condition (`cli/migration_pipeline.py:159`), because edges
+are not that record.
 
 **The walk commit is recorded, not hashed.** It is §6 principle 2's "commit it
 was measured against", recorded in `schema_metadata` (decision 4) and published
@@ -811,7 +813,10 @@ gate decides (row 9).
 >    decision 2 left to #1033 now says. Inside the one transaction the apply
 >    derives the edges, replaces the edge set, writes the walk record and the
 >    boundary, and takes 3(b)'s count. A refusing walk exits 4 with its own
->    remedy before the lock is taken, and nothing is written. Measured in #1097:
+>    remedy before the lock is taken, and nothing is written. *Amended
+>    2026-12-02: an apply can keep a concurrent apply's walk instead, and a
+>    refusing walk can leave an empty `-wal` and a `-shm` ("Amended 2026-12-02",
+>    items 1 and 2).* Measured in #1097:
 >    10 git spawns before the lock and none under it. Rejected: amending NFR-8
 >    to admit the walk, which would add its duration, up to each of its four
 >    spawns' 30-second deadline, to the lock hold. The `watchdog` agent's ruling
@@ -834,6 +839,8 @@ gate decides (row 9).
 >    The edge set and the walk record are a function of the walk commit, the
 >    boundary and the collector's rules, replaced whole by every apply, and no
 >    migration writes them; `state_hash` names the canonical state alone.
+>    *Amended 2026-12-02: an apply can keep a concurrent apply's walk instead
+>    ("Amended 2026-12-02", item 1).*
 >    NFR-5, NFR-6 and ADR-0007 carry the same amendment. The `watchdog` agent's
 >    ruling of 2026-11-04.
 > 4. **One edge per `edge_id`** ("replaces the whole edge set"). An edge id is
@@ -849,8 +856,8 @@ gate decides (row 9).
 >    project's insert on `edge_id`'s primary key (C-H1, HIGH, in
 >    [#1097](https://github.com/theurian/theurian/pull/1097)'s round-one code
 >    review); the rows it inserts carry the applying project's id. The edge set
->    is the walk of the last apply to commit in this checkout, as the walk
->    record in `schema_metadata` is.
+>    is the walk of the last apply in this checkout to commit a collection, as
+>    the walk record in `schema_metadata` is ("Amended 2026-12-02", item 4).
 > 5. **The edge id and its evidence** ("An edge's id and `created_at` derive
 >    from its commit"). The id is the first 128 bits of
 >    SHA-256(sha ‖ 0x00 ‖ path ‖ 0x00 ‖ item id) over UTF-8, Crockford-base32
@@ -1169,7 +1176,9 @@ gate decides (row 9).
 >    reads the walk record back: the walk columns other than `walk_commit` are
 >    named there only by the DDL and `record_walk`'s `UPDATE`, and the one
 >    `SELECT` from `schema_metadata` reads `schema_version` (the second block
->    below). The first reader will be
+>    below). *Amended 2026-12-02: an apply can keep a concurrent apply's walk
+>    instead, and `migrate apply` reads the walk record back ("Amended
+>    2026-12-02", items 1 and 3).* The first reader will be
 >    [#1034](https://github.com/theurian/theurian/issues/1034)'s
 >    `knowledge.trace`, which must treat a depth-bounded identity as not naming
 >    its edge set, since every tree-bounded state has one. Recorded rather than
@@ -1196,12 +1205,197 @@ gate decides (row 9).
 > ```
 >
 > Item 6's keys, from the repository root. The first prints `record_walk`'s two
-> `UPDATE` lines, the second the one `schema_version` read:
+> `UPDATE` lines, the second the one `schema_version` read (at `0ac371bc`; since
+> then, "Amended 2026-12-02", item 3):
 >
 > ```sh
 > git grep -n -E 'walk_(shallow_digest|depth_bounded|budget_bounded|capped_digest)' -- packages/theurian-core/src ':!*/sqlite/schema.py'
 > git grep -n 'FROM schema_metadata' -- packages/theurian-core/src
 > ```
+
+### Amended 2026-12-02 — decision 2's ordering guard (#1101)
+
+> **Amended 2026-12-02, for [#1101](https://github.com/theurian/theurian/issues/1101)'s
+> fix as [#1119](https://github.com/theurian/theurian/pull/1119) built it, on
+> core-v0.6.0 (`0ac371bc`).** Each item names the sentence it amends, which
+> stays where it is with a pointer here, except item 4's, corrected in place.
+> Tests named without a file are in
+> `packages/theurian-core/tests/integration/test_walk_ordering_guard.py`.
+>
+> 1. **An apply can keep a walk a concurrent apply recorded** (decision 2's
+>    "Every `migrate apply` collects, including one with nothing pending, and
+>    replaces the whole edge set, the recorded walk commit and the boundary";
+>    item 3 of the 2026-11-24 amendment, "replaced whole by every apply"; item
+>    6 of the 2026-11-25 amendment, "Every apply re-collects the walk"; and
+>    *Negative*'s "Every apply pays the walk and a full replace"). The walk
+>    runs before the write lock (the 2026-11-24 amendment, item 1), so two
+>    applies can interleave: A walks h1, a commit moves `HEAD` to h2, B walks
+>    h2 and commits, then A takes the lock. A replaced B's edges and walk
+>    record with h1's, leaving a record naming h1 with `HEAD` at h2 (#1101,
+>    from [#1097](https://github.com/theurian/theurian/pull/1097)'s first
+>    review round). Nothing read the record back, so the defect was latent;
+>    [#1034](https://github.com/theurian/theurian/issues/1034)'s
+>    `knowledge.trace` is its first reader.
+>
+>    **The rule.** Before its walk reads `HEAD`, `migrate apply` reads the
+>    stored walk record, read-only and outside the lock, as an ordering token.
+>    A database that does not exist yet, or one this installation has no
+>    provenance record for, gives a token naming no walk commit; an
+>    unreadable record, or none, gives no token. In the transaction, `_kept_walk`
+>    (`cli/migration_pipeline.py`) keeps the stored walk, skipping both the
+>    edge replace and `record_walk`, if and only if a token was read, the
+>    stored walk commit is non-null, it differs from the token's, and it is
+>    neither this walk's commit (`walk.walk_commit`) nor the sha of any commit
+>    in the walk's commit list (`walk.commits`). Otherwise the apply replaces,
+>    as decision 2 says. The walk's own commit is named apart because the list
+>    can leave it out, as a depth-1 clone's walk does (the 2026-11-24
+>    amendment, item 7). A kept walk is reported, not recorded as this
+>    apply's: `migrate apply --json` publishes `traceability: null`, and the
+>    text form prints one line naming the kept commit and
+>    `theurian migrate apply` as the way to record `HEAD`'s walk
+>    (`test_the_text_form_names_the_kept_walk_and_the_remedy`). The cases:
+>
+>    | Stored walk commit, against the token | In this walk's commits | The apply | Held by |
+>    | :-- | :-- | :-- | :-- |
+>    | no token | — | replaces | `test_an_unreadable_token_replaces_rather_than_keeps` |
+>    | null | — | replaces | `test_no_stored_walk_is_replaced_whatever_the_token` |
+>    | unchanged | either | replaces, so a reset or a branch switch with no concurrent apply is recorded at once | `test_a_reset_with_no_concurrent_apply_is_never_stuck_on_the_newer_walk`, off the list |
+>    | changed | yes, or it is the walk's own commit | replaces: the stored commit is one this walk read; an ancestor of this walk's commit is the earlier `HEAD` read's walk unless `HEAD` moved backward between the two reads, when it is the later one's (A-H1, below) | `test_a_concurrent_apply_that_recorded_an_ancestor_is_replaced`; `test_a_depth_one_walk_whose_commits_omit_its_own_commit_replaces_its_own_record` |
+>    | changed | no | **keeps**: #1101 | `test_a_walk_recorded_meanwhile_by_a_newer_apply_is_not_replaced_by_an_older_one`, `test_a_first_apply_that_a_concurrent_first_apply_beats_keeps_the_winners_walk`; `test_an_off_chain_stored_walk_that_changed_is_the_one_case_kept` |
+>
+>    The `null` row and the names after a semicolon call `_kept_walk` on an
+>    in-memory database. The rest run `migrate apply`; where a concurrent
+>    apply takes part, it runs in full inside the other apply's walk, after
+>    that walk has read `HEAD`.
+>
+>    **Why this evidence, and not `HEAD`.** NFR-8 admits no git process inside
+>    the write transaction, so the check there neither re-reads `HEAD`
+>    (`git rev-parse`) nor asks whether the stored commit descends from this
+>    walk's (`git merge-base`). Without git it can read the stored commit,
+>    compare it with the token, and look for it in `walk.commits`, which is in
+>    memory. `test_no_git_process_starts_while_the_write_lock_is_held`
+>    (`test_edge_collection_cli.py`) is not edited by #1119. Rejected by the
+>    `watchdog` agent's ruling of 2026-12-02: a reader that compares the stored
+>    commit with `HEAD`, which would spawn git on every `knowledge.trace`
+>    request, a new duration and resource face on a disclosure response
+>    (decision 9, families 3 and 6).
+>
+>    **Recorded design decision** (the `watchdog` agent's ruling of
+>    2026-12-03, converting three HIGHs of #1119's light review pass, C-H1,
+>    C-H2 and A-H1). The guard decides from three facts it has under the
+>    lock — the token, the stored walk commit and the commits this walk
+>    read — and does not order applies by when they read `HEAD`. Ordering
+>    them would need git under the lock, which NFR-8 forbids, or a recorded
+>    read order, a DDL change ruled out for this fix. It is built for
+>    #1101's forward case, commits made between two `HEAD` reads, which the
+>    later walk reads: when the token was read, the later walk is kept
+>    (`test_a_walk_recorded_meanwhile_by_a_newer_apply_is_not_replaced_by_an_older_one`);
+>    when it was not, the later walk is replaced (C2-M1, below). Where the
+>    three facts and the read order disagree, a race ends in one of two
+>    outcomes, each condition the other's negation:
+>
+>    - **The earlier `HEAD` read's walk is kept** if and only if a token was
+>      read and the stored walk names a commit that is neither the token's
+>      nor one this walk read (`walk.walk_commit` or a sha in
+>      `walk.commits`). Examples, not the list: a commit in `HEAD`'s
+>      first-parent history that this walk did not read — the shallow
+>      boundary of a depth-1 clone, or one past the walk's depth, budget or
+>      tree bound (C-H1: in a depth-1 clone with one commit added, an apply
+>      kept `HEAD^1`, which a concurrent apply had recorded); a commit
+>      `HEAD` moved off by checkout, reset or rebase before this walk read
+>      it; and a walk a concurrent apply committed before this apply's token
+>      read, its build provenance not yet recorded, which the token reads as
+>      the empty record, so its commit is not the token's (C-H2).
+>    - **The later `HEAD` read's walk is replaced** if and only if no token
+>      was read, or the stored walk names no commit, or its commit is the
+>      token's or one this walk read. Examples, not the list: `HEAD` moved
+>      backward between the two reads to a commit this walk read (A-H1: two
+>      real processes ended with `HEAD` at h1 and the stored walk at h2);
+>      `HEAD` moved sideways, back to the token's commit, which is not an
+>      ancestor of this walk's commit (C2-H1, from #1119's second review
+>      pass: `HEAD` ended at the token's commit and the stored walk at the
+>      commit this apply walked); and a token read that failed (C2-M1, from
+>      the same pass).
+>
+>    C-H1, C-H2, A-H1 and C2-H1 were reproduced by review scripts, not
+>    pinned. No test builds a kept earlier walk: the `migrate apply` tests
+>    that keep run the concurrent apply after this apply's walk read
+>    `HEAD`, and `test_an_off_chain_stored_walk_that_changed_is_the_one_case_kept`
+>    calls `_kept_walk` with no read order at all. Two tests run a
+>    concurrent apply after this apply's walk read `HEAD` and assert that
+>    this apply's walk is recorded.
+>    `test_a_concurrent_apply_that_recorded_an_ancestor_is_replaced` holds
+>    the *one this walk read* condition: a concurrent apply walks h1 after
+>    this one read h2, but the test resets `HEAD` to h2 before the lock, so
+>    its apply ends at `HEAD`.
+>    `test_an_unreadable_token_replaces_rather_than_keeps` holds the *no
+>    token* condition: a concurrent apply walks h2 after this one read h1,
+>    and this one, its token read made to fail by the test, records h1. A
+>    failed read in the shipped default configuration is not demonstrated.
+>    No test builds the *names no commit* or *the token's* condition with a
+>    later walk.
+>
+>    **Liveness, the invariant that holds:** the next apply with no
+>    concurrent apply between its token read and its lock replaces,
+>    whichever walk is stored: its token equals the stored walk commit, or
+>    is unreadable, or names no walk because the database did not exist at
+>    the token read, which the lock section creates with no walk stored, or
+>    because this installation has no provenance record for it, which the
+>    lock section discards, leaving no stored walk.
+>    `test_a_reset_with_no_concurrent_apply_is_never_stuck_on_the_newer_walk`
+>    drives the first, with a stored walk this walk did not read; the *no
+>    token* and *null* rows above hold the rule's answer to the other three.
+>    Both A-H1 races ended with the next uncontended apply recording `HEAD`.
+>    Rejected: a boundary-sha field in the walk record, which closes one
+>    face of several.
+> 2. **What a refusing walk leaves** (the 2026-11-24 amendment, item 1: "A
+>    refusing walk exits 4 with its own remedy before the lock is taken, and
+>    nothing is written"). Nothing is written to state, but the token read
+>    opens an existing state database read-only before the walk, and that
+>    open can leave SQLite's `-shm` and an empty `-wal` beside it. Measured on
+>    #1119's branch: a `-shm` of 32,768 bytes and a 0-byte `-wal` after the
+>    token read, and the same pair after a `SqliteCanonicalStore`
+>    `list_projects` read. `test_a_refusing_walk_prints_its_own_remedy_and_writes_no_state`
+>    (`test_edge_collection_cli.py`) compares every file under `.theurian/state/` by content before and after
+>    two refusing applies, `active.json` included in its populated cases,
+>    except a `-shm` and a 0-byte `-wal` that appear beside a database present
+>    before; a `-wal` holding any byte fails it. The same item's "the apply
+>    derives the edges, replaces the edge set, writes the walk record and the
+>    boundary, and takes 3(b)'s count", and its ruling's "since every apply
+>    still collects", hold for every apply but one that keeps a walk (item 1).
+> 3. **The walk record is read back** (the 2026-11-25 amendment, item 6:
+>    "nothing under `src` reads the walk record back"). `migrate apply` reads
+>    it twice, for the token and in the transaction, through one `SELECT`
+>    returning every `walk_*` column (`SqliteWriter.read_walk_record`,
+>    `infrastructure/sqlite/store.py`); `_kept_walk` compares `walk_commit`
+>    alone. On #1119's branch item 6's first key prints seven lines,
+>    `record_walk`'s two, that `SELECT`'s two and three in
+>    `_walk_record_from_row`, and its second prints two, the `schema_version`
+>    read and that `SELECT`. Item 6's conclusion stands: nothing consumes
+>    identity equality, since no reader compares a boundary column and an
+>    apply whose walk commit equals the stored one replaces.
+>    [#1034](https://github.com/theurian/theurian/issues/1034)'s
+>    `knowledge.trace` is the first planned consumer of `walk_depth_bounded`.
+> 4. **Whose walk the edge set is** (the 2026-11-24 amendment, item 4). It
+>    said "The edge set is the walk of the last apply to commit in this
+>    checkout"; an apply that keeps a walk commits too, collecting nothing, so
+>    it now reads "the last apply in this checkout to commit a collection".
+>    `test_the_record_still_states_what_derived_edges_amended`
+>    (`packages/theurian-core/tests/unit/test_adr_0040_collection_claims.py`)
+>    holds the new wording.
+> 5. **Records outside this one.** NFR-5 and NFR-6
+>    ([`requirements-analysis.md`](../architecture/requirements-analysis.md)),
+>    [ADR-0038](0038-specification-folds-into-a-knowledge-kind.md) Amendment
+>    4, [`mcp-tools.md`](../protocol/mcp-tools.md)'s integrity paragraph and
+>    two sentences of [`roadmap.md`](../roadmap.md), and
+>    [`threat-model.md`](../security/threat-model.md)'s "An apply with nothing
+>    pending replaces its edges and walk record", carry pointers here or no
+>    longer say "every". Not changed by #1119: ADR-0007's and ADR-0018's
+>    2026-11-24 amendments and ADR-0016 Amendment 1 each say every apply
+>    replaces or writes the edges, and each is served as a twin that
+>    `tools/corpus_drift.py` holds equal to its source, so their pointers land
+>    with a re-seed of those twins
+>    ([#1120](https://github.com/theurian/theurian/issues/1120)).
 
 ## Consequences
 
@@ -1235,8 +1429,10 @@ gate decides (row 9).
   plus decision 4's `source_commit`, 62.6 s written fresh and 116.6 s as a
   replace, in a 2.71 GB database (git 2.56.0, SQLite 3.53.1; `python3 -I
   at_budget_read.py`, `python3 -I at_budget_write.py <schema.py> v5`, #1036's
-  round record). A commit larger than what remains of the budget stops every
-  walk there until 10,000 newer first-parent commits pass it.
+  round record). *Amended 2026-12-02: an apply that keeps a concurrent apply's
+  walk pays no replace ("Amended 2026-12-02", item 1).* A commit larger than
+  what remains of the budget stops every walk there until 10,000 newer
+  first-parent commits pass it.
 
   > **Re-measured 2026-11-24 through the adapter, in
   > [#1097](https://github.com/theurian/theurian/pull/1097)** (its description,
@@ -1445,7 +1641,8 @@ above still holds for the port's two methods, by the key
   and at no spawn;
 - **each refusal's own remedy, with no state written**:
   `test_a_refusing_walk_prints_its_own_remedy_and_writes_no_state`, nine plants
-  over eight remedies;
+  over eight remedies; *since 2026-12-02 it admits a read-only open's empty
+  `-wal` and `-shm` ("Amended 2026-12-02", item 2)*;
 - **a doubled path's one edge**: `test_a_path_listed_twice_in_one_commit_gives_one_edge`;
 - **3(b)'s count over two corpora, the collector's rules against the engine
   version, `UNPOPULATED_TABLES`, and *Negative*'s third item re-measured
