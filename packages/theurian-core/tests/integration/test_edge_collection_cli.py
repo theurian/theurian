@@ -311,11 +311,11 @@ def _digests_less_read_only_sidecars(state: Path, before: dict[Path, str]) -> di
 def test_a_refusing_walk_prints_its_own_remedy_and_writes_no_state(
     project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str, populated: bool
 ) -> None:
-    """ADR-0040 decision 2 (D12): the walk refuses before the lock, so nothing is written, and
+    """ADR-0040 decision 2 (D12): the walk refuses before the lock, so no state is written, and
     the caller gets its text and remedy and never its cause, which can name a path (#1092 R1
-    LOW-1). A populated state is compared by content, ``active.json`` included (A-M4). Nothing
-    is written to state: a read-only open may leave an empty ``-wal`` and a ``-shm``, as every
-    read-only reader does (#1101).
+    LOW-1). A populated state is compared by content, ``active.json`` included (A-M4). A
+    read-only open may leave an empty ``-wal`` and a ``-shm``, as every read-only reader does
+    (#1101).
     """
     fragment, plant = _REFUSALS[kind]
     caught: list[GitWalkRefusedError] = []

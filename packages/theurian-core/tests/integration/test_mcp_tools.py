@@ -7143,7 +7143,7 @@ async def test_an_unparseable_as_of_is_a_clean_tool_error(
 # -- #30 PR1: the present-only `integrity` damage signal --------------------
 #
 # The canonical store is derived (ADR-0004), and an apply into it leaves its
-# migration history as it was (it replaces only the edge set and walk record), so
+# migration history as it was, so
 # the active pointer that chose it records how many migrations it was built from --
 # `ActiveState.migration_count` -- and a healthy project's live
 # `migration_history` row count equals that number. PR1 discloses a difference

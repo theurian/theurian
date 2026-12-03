@@ -67,7 +67,7 @@ def test_a_walk_recorded_meanwhile_by_a_newer_apply_is_not_replaced_by_an_older_
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """#1101 AC1/AC5: the stored walk and edges end as the newer apply's, and the apply that
-    yielded recorded none, so ``knowledge.trace`` (#1034) never reads HEAD's walk as h1's."""
+    yielded recorded none, so the stored record names the newer walk and not h1's."""
     _commit(project, "h1.py", _ref("h1"))
     assert _apply()[0].exit_code == 0
     seen: list[Any] = []
