@@ -1240,8 +1240,8 @@ gate decides (row 9).
 >    **The rule.** Before its walk reads `HEAD`, `migrate apply` reads the
 >    stored walk record, read-only and outside the lock, as an ordering token.
 >    A database that does not exist yet, or that this installation did not
->    build, gives a token naming no walk commit; an unreadable record gives no
->    token. In the transaction, `_kept_walk`
+>    build, gives a token naming no walk commit; an unreadable record, or
+>    none, gives no token. In the transaction, `_kept_walk`
 >    (`cli/migration_pipeline.py`) keeps the stored walk, skipping both the
 >    edge replace and `record_walk`, if and only if a token was read, the
 >    stored walk commit is non-null, it differs from the token's, and it is
@@ -1288,9 +1288,10 @@ gate decides (row 9).
 >    them would need git under the lock, which NFR-8 forbids, or a recorded
 >    read order, a DDL change ruled out for this fix. It is built for
 >    #1101's forward case, commits made between two `HEAD` reads, which the
->    later walk reads: whenever the earlier apply read a token, the later
->    walk is kept. Where the three facts and the read order disagree, a race
->    can leave stored a walk other than the later `HEAD` read's:
+>    later walk reads: the later walk is kept
+>    (`test_a_walk_recorded_meanwhile_by_a_newer_apply_is_not_replaced_by_an_older_one`).
+>    Where the three facts and the read order disagree, a race can leave
+>    stored a walk other than the later `HEAD` read's:
 >
 >    - a commit in `HEAD`'s first-parent history that this walk did not
 >      read — the shallow boundary of a depth-1 clone, or one past the

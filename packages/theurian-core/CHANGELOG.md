@@ -23,8 +23,8 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
 
 ### Fixed
 
-- **A `migrate apply` that walked an older `HEAD` no longer replaces the walk a
-  concurrent apply recorded** ([#1101](https://github.com/theurian/theurian/issues/1101);
+- **In #1101's race, a `migrate apply` that walked an older `HEAD` no longer
+  replaces the newer walk a concurrent apply recorded** ([#1101](https://github.com/theurian/theurian/issues/1101);
   ADR-0040, "Amended 2026-12-02"). The walk runs before the write lock, so one
   apply could walk `HEAD`, wait on the lock while a second walked a newer `HEAD`
   and finished, and then replace the second's edges and walk record with its
