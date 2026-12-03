@@ -155,6 +155,15 @@ def test_an_unreadable_token_replaces_rather_than_keeps(
     assert _rows(project, _STORED) == [(h1,)]
 
 
+def test_a_database_that_does_not_exist_reads_as_the_empty_record_not_an_unreadable_one(
+    tmp_path: Path,
+) -> None:
+    """None means unreadable and makes the guard replace; a missing database holds nothing."""
+    record = pipeline.walk_recorded_in(tmp_path / "absent.db", built_here=True)
+
+    assert record == WalkRecord(None, None, None, None, None)
+
+
 def test_a_reset_with_no_concurrent_apply_is_never_stuck_on_the_newer_walk(project: Path) -> None:
     """AC2: a stored commit off HEAD's chain is not a concurrent apply when nothing changed it
     since the token read, so a reset or branch switch is recorded at once."""
