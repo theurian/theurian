@@ -92,9 +92,11 @@ _NO_WALK_RECORD = WalkRecord(None, None, None, None, None)
 def walk_recorded_in(database: Path, *, built_here: bool) -> WalkRecord | None:
     """#1101's ordering token: ``database``'s walk record, read-only and unlocked.
 
-    A database that does not exist, or that this installation did not build -- left
-    unopened, as ``migrate apply``'s lock section discards it -- holds the empty record.
-    ``None`` is a record that could not be read, on which :func:`_kept_walk` replaces.
+    A database that does not exist, or that this installation has no provenance record for
+    when this reads, holds the empty record; ``migrate apply``'s lock section discards the
+    latter unless a concurrent apply has recorded its provenance by then. ``None`` is a
+    record that could not be read, or a database with no ``schema_metadata`` row;
+    :func:`_kept_walk` replaces on it.
     """
     if not built_here:
         return _NO_WALK_RECORD
@@ -148,7 +150,7 @@ def apply_migration_set(  # noqa: PLR0913 -- everything that differs between a r
     walk's HEAD read; a replay passes neither. The transaction replaces the whole
     edge set and the walk record, nothing pending included (ADR-0040 decision 2),
     unless :func:`_kept_walk` finds that the stored walk commit changed since
-    ``recorded_before`` to one off this walk's first-parent chain (#1101); the
+    ``recorded_before`` to one this walk did not read (#1101); the
     report carries what it recorded, or the commit it kept.
 
     Raises:
@@ -230,12 +232,19 @@ def _kept_walk(
     ``walk_commit`` is non-null, it differs from ``recorded_before``'s, and it is
     neither ``walk.walk_commit`` nor the sha of any commit in ``walk.commits``.
     Asking git whether the stored commit descends from this walk's would spawn
-    under the lock (NFR-8), so this walk's own chain is the evidence.
+    under the lock (NFR-8), so the commits this walk read are the evidence.
 
-    Residual, recorded rather than closed: when the concurrent apply's HEAD read
-    was the earlier one and HEAD then moved by checkout, reset or rebase, or by
-    more commits than this walk reaches, its commit is off this chain too, and
-    this apply keeps that older walk until the next apply replaces it.
+    Recorded decision: the rule decides from the token, the stored commit and the
+    commits this walk read, not from which apply read HEAD first -- knowing that
+    needs git under the lock (NFR-8) or a recorded read order (DDL, ruled out).
+    Where the two disagree: a commit in HEAD's first-parent history that this walk
+    did not read (a shallow boundary, or past its depth, budget or tree bound) is
+    kept; a token read after a concurrent apply committed its walk but before its
+    provenance was on record is the empty record, so that walk counts as a change;
+    and when HEAD moved backward between the two applies' HEAD reads, the earlier
+    read can replace the newer walk. An apply with no concurrent apply between its
+    token read and the lock always replaces
+    (``test_a_reset_with_no_concurrent_apply_is_never_stuck_on_the_newer_walk``).
     """
     if recorded_before is None:
         return None

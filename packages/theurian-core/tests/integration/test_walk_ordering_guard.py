@@ -105,8 +105,8 @@ def test_the_text_form_names_the_kept_walk_and_the_remedy(
 
     assert result.exit_code == 0, result.stdout
     assert (
-        f"traceability: not recorded: walk {h2[0]}, recorded by a concurrent apply and not on "
-        "this walk's first-parent chain, is kept. Run `theurian migrate apply` again to "
+        f"traceability: not recorded: walk {h2[0]}, recorded by a concurrent apply and not "
+        "among the commits this walk read, is kept. Run `theurian migrate apply` again to "
         "record HEAD's walk." in result.stdout.splitlines()
     )
 

@@ -2539,7 +2539,7 @@ def migrate_apply(  # noqa: PLR0911, PLR0912, PLR0915 -- one early return (and n
     Idempotent: applying an unchanged set again reports zero applied and leaves
     knowledge unchanged (FR-K8), while each apply re-collects traceability edges
     from first-parent history at HEAD -- unless a concurrent apply has recorded a
-    walk off this one's first-parent chain, which it keeps and reports.
+    walk at a commit this one did not read, which it keeps and reports.
 
     Prints `permissiveMoves`, a report and never a refusal: outside `reorders`, one row per
     `upsertRevision` this run applied that loosened an item's `status` or
@@ -2644,7 +2644,8 @@ def migrate_apply(  # noqa: PLR0911, PLR0912, PLR0915 -- one early return (and n
     # Outside the lock for the same reason, and the one read of HEAD the edges rest on: they
     # are recorded at the walk's own commit, not at `last_seen_commit` (ADR-0040 decision 2).
     # #1101's ordering token is read before it: a stored walk record that differs from the
-    # token under the lock was written by an apply that committed after this read.
+    # token under the lock was written by a concurrent apply -- one whose commit followed this
+    # read, or preceded it with its provenance not yet recorded.
     recorded_before = walk_recorded_in(
         database, built_here=provenance.has_state(context.paths.root, str(context.state_hash))
     )
@@ -2989,8 +2990,8 @@ def _purge_fields(purge: WithdrawalPurge) -> dict[str, object]:
 # Adv L4: 523 stdout lines for 500 flagged commits; 20 keeps 10,000 on one screen.
 _TRACEABILITY_TEXT_COMMIT_CAP = 20
 _KEPT_WALK = (
-    "not recorded: walk {}, recorded by a concurrent apply and not on this walk's "
-    "first-parent chain, is kept. Run `theurian migrate apply` again to record HEAD's walk."
+    "not recorded: walk {}, recorded by a concurrent apply and not among the commits this "
+    "walk read, is kept. Run `theurian migrate apply` again to record HEAD's walk."
 )
 
 
