@@ -174,9 +174,9 @@ def test_the_token_never_takes_a_walk_from_a_state_database_this_installation_di
     stored = _rows(project, _STORED)
     assert stored != [(None,)]
     BuildProvenance.default().path.unlink()
-    tokens: list[WalkRecord] = []
+    tokens: list[WalkRecord | None] = []
 
-    def spy(database: Path, *, built_here: bool) -> WalkRecord:
+    def spy(database: Path, *, built_here: bool) -> WalkRecord | None:
         tokens.append(pipeline.walk_recorded_in(database, built_here=built_here))
         return tokens[-1]
 
