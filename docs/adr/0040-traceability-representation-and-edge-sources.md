@@ -1375,7 +1375,7 @@ gate decides (row 9).
 >    identity equality, since no reader compares a boundary column and an
 >    apply whose walk commit equals the stored one replaces.
 >    [#1034](https://github.com/theurian/theurian/issues/1034)'s
->    `knowledge.trace` will be the first to use `walk_depth_bounded`.
+>    `knowledge.trace` is the first planned consumer of `walk_depth_bounded`.
 > 4. **Whose walk the edge set is** (the 2026-11-24 amendment, item 4). It
 >    said "The edge set is the walk of the last apply to commit in this
 >    checkout"; an apply that keeps a walk commits too, collecting nothing, so
