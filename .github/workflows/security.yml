@@ -104,6 +104,7 @@ jobs:
         with:
           version: "0.7.2"
           enable-cache: true
+          python-version: "3.13"
       - run: uv sync --frozen
       - name: Generate a CycloneDX SBOM
         run: |
@@ -132,6 +133,7 @@ jobs:
         with:
           version: "0.7.2"
           enable-cache: true
+          python-version: "3.13"
       - run: uv sync --frozen
       - name: No copyleft dependencies
         run: |
