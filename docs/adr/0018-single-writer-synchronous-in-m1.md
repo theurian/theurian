@@ -36,6 +36,9 @@ Milestone 1. Only its enforcement mechanism changes.**
    concurrent `theurian migrate apply` invocations serialise: the loser waits
    for the lock, then finds the other's migrations already applied and becomes
    a no-op (idempotence, FR-K8). *(Amended 2026-11-24 under Compliance: it still replaces the traceability edges.)*
+   *Amended 2026-12-02: it can keep a concurrent apply's walk instead
+   ([ADR-0040](0040-traceability-representation-and-edge-sources.md),
+   "Amended 2026-12-02", item 1).*
 3. Milestone 3 replaces the lock with an in-process asyncio queue owned by the
    daemon, plus the same file lock for any CLI invocation running alongside it.
    **`transaction()` keeps its signature**, so no application code changes.
@@ -270,9 +273,12 @@ each call site cannot.
   > [#1097](https://github.com/theurian/theurian/pull/1097) every `migrate apply`,
   > the loser of point 2's race included, replaces the traceability edges and
   > walk record from a first-parent walk it ran before taking the lock
-  > (ADR-0040 decision 2). Both tests hold that the second apply applies nothing
-  > and reports `changed` false, and the engine's that the writer holds one
-  > revision; neither reads the edges.
+  > (ADR-0040 decision 2). *Amended 2026-12-02: an apply can keep the edges and
+  > walk record a concurrent apply wrote instead
+  > ([ADR-0040](0040-traceability-representation-and-edge-sources.md),
+  > "Amended 2026-12-02", item 1).* Both tests hold that the second apply
+  > applies nothing and reports `changed` false, and the engine's that the
+  > writer holds one revision; neither reads the edges.
 
 Still owed, with the issue or milestone that will satisfy it:
 
