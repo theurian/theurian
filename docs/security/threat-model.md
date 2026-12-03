@@ -1439,6 +1439,42 @@ that does fit is bounding the render at the point it is spent, inside
 `jsonschema`'s message construction rather than ahead of it, and it is filed
 separately as [#696](https://github.com/theurian/theurian/issues/696).
 
+**The MCP SDK parses each message's caller-supplied trace context before
+Theurian's input validation runs
+([#1117](https://github.com/theurian/theurian/issues/1117)).** mcp 2.3.0 seeds
+every server's middleware chain with `OpenTelemetryMiddleware`
+(`mcp/server/lowlevel/server.py:451`), which passes a non-empty `params._meta` to
+`opentelemetry.propagate.extract` (`mcp/shared/_otel.py:55`). No Theurian code
+chooses it, and the daemon keeps it outermost:
+`['OpenTelemetryMiddleware', 'RequestStateBoundary', 'InputValidationMiddleware']`,
+measured in process 2026-12-03. The carrier is the JSON body, which no HTTP header
+limit constrains (GHSA-mf5v-w3w3-f6cg says so); `MAX_REQUEST_BODY_BYTES` does.
+Only a bearer-token holder reaches it: `BearerAuthMiddleware` wraps the whole
+Starlette app (`daemon/server.py::build_app`) and exempts only `/health`, where
+POST, PUT and DELETE answer 404 with no `extract` call (measured 2026-12-03, not
+pinned). The `/mcp` side is pinned by
+`test_an_unauthenticated_request_never_reaches_the_sdk_trace_context_parse`
+(`tests/integration/test_daemon.py`): an `initialize` carrying `_meta` gets 401
+and zero `extract` calls with no token and with a wrong one, and 200 and one call,
+carrying the sent `traceparent`, with the valid one.
+
+What one parse costs is the installed `opentelemetry-api`'s. Two advisories cover
+it below 1.45.2: GHSA-xcq7-p3pf-p88h (unbounded `tracestate` parsing, fixed in
+1.45.1) and GHSA-mf5v-w3w3-f6cg (quadratic-time `traceparent` parsing, fixed in
+1.45.2), the second naming MCP request metadata (`params._meta`) as a relevant
+path. 1.45.2 drops a `traceparent` over 512 characters before matching it and a
+combined `tracestate` over 8,192 before parsing it. `[telemetry]` and `[all]` admit
+only that version, because `opentelemetry-sdk==1.45.2` requires
+`opentelemetry-api==1.45.2`: resolving either beside `opentelemetry-api==1.44.0`
+is unsatisfiable (`uv pip compile`, 2026-12-03). The release-side record is Core
+0.6.0's CHANGELOG `### Security` entry, "The `[telemetry]` and `[all]` extras
+declare OpenTelemetry 1.45.2". **Residual: `[daemon]` alone does not bound
+`opentelemetry-api` from below at 1.45.2.** Core does not pin it, mcp 2.3.0
+requires `opentelemetry-api>=1.28.0`, and `[daemon]` beside
+`opentelemetry-api==1.44.0` resolves in the same run, so an environment holding
+an older version keeps the cost of whichever advisories cover it; that entry's
+remedy is "upgrading `opentelemetry-api` to 1.45.2 or later".
+
 **Accepted design decision: the denial is per-daemon, not per-project.** Four
 concurrent searches on any *one* project refuse `knowledge.search` for every
 project this daemon serves, for as long as they are in flight — measured
