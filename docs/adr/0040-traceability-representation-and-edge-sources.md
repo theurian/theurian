@@ -1324,14 +1324,15 @@ gate decides (row 9).
 >    ([`requirements-analysis.md`](../architecture/requirements-analysis.md)),
 >    [ADR-0038](0038-specification-folds-into-a-knowledge-kind.md) Amendment
 >    4, [`mcp-tools.md`](../protocol/mcp-tools.md)'s integrity paragraph and
->    two sentences of [`roadmap.md`](../roadmap.md) carry pointers here or no
+>    two sentences of [`roadmap.md`](../roadmap.md), and
+>    [`threat-model.md`](../security/threat-model.md)'s "An apply with nothing
+>    pending replaces its edges and walk record", carry pointers here or no
 >    longer say "every". Not changed by #1119: ADR-0007's and ADR-0018's
 >    2026-11-24 amendments and ADR-0016 Amendment 1 each say every apply
 >    replaces or writes the edges, and each is served as a twin that
 >    `tools/corpus_drift.py` holds equal to its source, so their pointers land
->    with a re-seed of those twins; and
->    [`threat-model.md`](../security/threat-model.md)'s "An apply with nothing
->    pending replaces its edges and walk record", outside #1119's scope.
+>    with a re-seed of those twins
+>    ([#1120](https://github.com/theurian/theurian/issues/1120)).
 
 ## Consequences
 

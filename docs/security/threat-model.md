@@ -4779,7 +4779,9 @@ breakdown it had already read.
 **One apply re-records and another deliberately does not; the residual is the
 honest half of that choice.** `migrate apply` records only when it created the
 database or applied a migration (`created or report.changed`). An apply with
-nothing pending replaces its edges and walk record, re-registers the project, whose
+nothing pending replaces its edges and walk record, or keeps a concurrent apply's
+([ADR-0040](../adr/0040-traceability-representation-and-edge-sources.md),
+"Amended 2026-12-02"), re-registers the project, whose
 `last_seen_commit` follows `HEAD`, re-records the state hash in the build provenance,
 and rewrites the whole pointer from the migration set, so on a healthy pointer only
 `updatedAt` moves. For one project, both counts depend only on that pointer — its
