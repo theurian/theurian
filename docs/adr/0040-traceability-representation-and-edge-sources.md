@@ -1239,9 +1239,9 @@ gate decides (row 9).
 >
 >    **The rule.** Before its walk reads `HEAD`, `migrate apply` reads the
 >    stored walk record, read-only and outside the lock, as an ordering token.
->    A database that does not exist yet, or that this installation did not
->    build, gives a token naming no walk commit; an unreadable record, or
->    none, gives no token. In the transaction, `_kept_walk`
+>    A database that does not exist yet, or one this installation has no
+>    provenance record for, gives a token naming no walk commit; an
+>    unreadable record, or none, gives no token. In the transaction, `_kept_walk`
 >    (`cli/migration_pipeline.py`) keeps the stored walk, skipping both the
 >    edge replace and `record_walk`, if and only if a token was read, the
 >    stored walk commit is non-null, it differs from the token's, and it is
@@ -1288,41 +1288,63 @@ gate decides (row 9).
 >    them would need git under the lock, which NFR-8 forbids, or a recorded
 >    read order, a DDL change ruled out for this fix. It is built for
 >    #1101's forward case, commits made between two `HEAD` reads, which the
->    later walk reads: the later walk is kept
->    (`test_a_walk_recorded_meanwhile_by_a_newer_apply_is_not_replaced_by_an_older_one`).
->    Where the three facts and the read order disagree, a race can leave
->    stored a walk other than the later `HEAD` read's:
+>    later walk reads: when the token was read, the later walk is kept
+>    (`test_a_walk_recorded_meanwhile_by_a_newer_apply_is_not_replaced_by_an_older_one`);
+>    when it was not, the later walk is replaced (C2-M1, below). Where the
+>    three facts and the read order disagree, a race ends in one of two
+>    outcomes, each condition the other's negation:
 >
->    - a commit in `HEAD`'s first-parent history that this walk did not
->      read — the shallow boundary of a depth-1 clone, or one past the
->      walk's depth, budget or tree bound — is kept (C-H1: in a depth-1
->      clone with one commit added, an apply kept `HEAD^1`, which a
->      concurrent apply had recorded);
->    - a concurrent apply that committed its walk before this apply's token
->      read, but had not yet recorded its build provenance, gives the empty
->      token, so its walk counts as changed (C-H2);
->    - when `HEAD` moves between the two `HEAD` reads, backward to a commit
->      the earlier walk read or to the commit the earlier apply's token
->      names, the earlier apply replaces the later read's walk (A-H1: two
+>    - **The earlier `HEAD` read's walk is kept** if and only if a token was
+>      read and the stored walk names a commit that is neither the token's
+>      nor one this walk read (`walk.walk_commit` or a sha in
+>      `walk.commits`). Examples, not the list: a commit in `HEAD`'s
+>      first-parent history that this walk did not read — the shallow
+>      boundary of a depth-1 clone, or one past the walk's depth, budget or
+>      tree bound (C-H1: in a depth-1 clone with one commit added, an apply
+>      kept `HEAD^1`, which a concurrent apply had recorded); a commit
+>      `HEAD` moved off by checkout, reset or rebase before this walk read
+>      it; and a walk a concurrent apply committed before this apply's token
+>      read, its build provenance not yet recorded, which the token reads as
+>      the empty record, so its commit is not the token's (C-H2).
+>    - **The later `HEAD` read's walk is replaced** if and only if no token
+>      was read, or the stored walk names no commit, or its commit is the
+>      token's or one this walk read. Examples, not the list: `HEAD` moved
+>      backward between the two reads to a commit this walk read (A-H1: two
 >      real processes ended with `HEAD` at h1 and the stored walk at h2);
->    - the walk of a concurrent apply that read `HEAD` first is kept when
->      `HEAD` then moved off its commit by checkout, reset or rebase, so
->      this walk did not read it.
+>      `HEAD` moved sideways, back to the token's commit, which is not an
+>      ancestor of this walk's commit (C2-H1, from #1119's second review
+>      pass: `HEAD` ended at the token's commit and the stored walk at the
+>      commit this apply walked); and a token read that failed (C2-M1, from
+>      the same pass).
 >
->    C-H1, C-H2 and A-H1 were reproduced by review scripts, not pinned.
->    `test_a_concurrent_apply_that_recorded_an_ancestor_is_replaced` drives
->    A-H1's decision, a concurrent apply walking h1 after this one read h2,
->    but resets `HEAD` to h2 before the lock, so its apply ends at `HEAD`.
->    No test builds the other three faces.
+>    C-H1, C-H2, A-H1 and C2-H1 were reproduced by review scripts, not
+>    pinned. No test builds a kept earlier walk: the `migrate apply` tests
+>    that keep run the concurrent apply after this apply's walk read
+>    `HEAD`, and `test_an_off_chain_stored_walk_that_changed_is_the_one_case_kept`
+>    calls `_kept_walk` with no read order at all. Two tests run a
+>    concurrent apply after this apply's walk read `HEAD` and assert that
+>    this apply's walk is recorded.
+>    `test_a_concurrent_apply_that_recorded_an_ancestor_is_replaced` holds
+>    the *one this walk read* condition: a concurrent apply walks h1 after
+>    this one read h2, but the test resets `HEAD` to h2 before the lock, so
+>    its apply ends at `HEAD`.
+>    `test_an_unreadable_token_replaces_rather_than_keeps` holds the *no
+>    token* condition: a concurrent apply walks h2 after this one read h1,
+>    and this one, its token read made to fail by the test, records h1. A
+>    failed read in the shipped default configuration is not demonstrated.
+>    No test builds the *names no commit* or *the token's* condition with a
+>    later walk.
 >
 >    **Liveness, the invariant that holds:** the next apply with no
 >    concurrent apply between its token read and its lock replaces,
 >    whichever walk is stored: its token equals the stored walk commit, or
->    is unreadable, or names no walk because the database was not built
->    here, which the lock section discards, leaving no stored walk.
+>    is unreadable, or names no walk because the database did not exist at
+>    the token read, which the lock section creates with no walk stored, or
+>    because this installation has no provenance record for it, which the
+>    lock section discards, leaving no stored walk.
 >    `test_a_reset_with_no_concurrent_apply_is_never_stuck_on_the_newer_walk`
 >    drives the first, with a stored walk this walk did not read; the *no
->    token* and *null* rows above hold the rule's answer to the other two.
+>    token* and *null* rows above hold the rule's answer to the other three.
 >    Both A-H1 races ended with the next uncontended apply recording `HEAD`.
 >    Rejected: a boundary-sha field in the walk record, which closes one
 >    face of several.

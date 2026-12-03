@@ -237,13 +237,18 @@ def _kept_walk(
     Recorded decision: the rule decides from the token, the stored commit and the
     commits this walk read, not from which apply read HEAD first -- knowing that
     needs git under the lock (NFR-8) or a recorded read order (DDL, ruled out).
-    Where the two disagree: a commit in HEAD's first-parent history that this walk
-    did not read (a shallow boundary, or past its depth, budget or tree bound) is
-    kept; a token read after a concurrent apply committed its walk but before its
-    provenance was on record is the empty record, so that walk counts as a change;
-    and when HEAD moved backward between the two applies' HEAD reads, the earlier
-    read can replace the newer walk. An apply with no concurrent apply between its
-    token read and the lock always replaces
+    Where that order and the rule disagree, the outcome is one of two, each
+    condition the other's negation: the earlier HEAD read's walk is kept if and
+    only if the token was read and the stored walk names a commit that is neither
+    the token's nor one this walk read; the later HEAD read's walk is replaced if
+    and only if no token was read, or the stored walk names no commit, or its
+    commit is the token's or one this walk read. For example, kept: a commit past
+    a shallow boundary or the walk's depth, budget or tree bound, one HEAD left by
+    checkout, reset or rebase, or a walk committed before the token read whose
+    provenance was not yet on record, which the token reads as the empty record;
+    replaced: HEAD moved backward, or sideways back to the token's commit, or the
+    token read failed. An apply with no concurrent apply between its token read
+    and the lock always replaces
     (``test_a_reset_with_no_concurrent_apply_is_never_stuck_on_the_newer_walk``).
     """
     if recorded_before is None:
