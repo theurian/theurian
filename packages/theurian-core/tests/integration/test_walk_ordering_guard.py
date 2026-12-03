@@ -24,6 +24,7 @@ from edge_collection_support import (
 )
 from git_isolation_fixtures import git
 
+from theurian.application.project_service import BuildProvenance
 from theurian.cli import commands
 from theurian.cli import migration_pipeline as pipeline
 from theurian.cli.main import app
@@ -162,6 +163,30 @@ def test_a_database_that_does_not_exist_reads_as_the_empty_record_not_an_unreada
     record = pipeline.walk_recorded_in(tmp_path / "absent.db", built_here=True)
 
     assert record == WalkRecord(None, None, None, None, None)
+
+
+def test_the_token_never_takes_a_walk_from_a_state_database_this_installation_did_not_build(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T-19: a repository's doctored `.theurian/state/` is discarded under the lock, so its walk
+    record must not become the ordering token either."""
+    assert _apply()[0].exit_code == 0
+    stored = _rows(project, _STORED)
+    assert stored != [(None,)]
+    BuildProvenance.default().path.unlink()
+    tokens: list[WalkRecord] = []
+
+    def spy(database: Path, *, built_here: bool) -> WalkRecord:
+        tokens.append(pipeline.walk_recorded_in(database, built_here=built_here))
+        return tokens[-1]
+
+    monkeypatch.setattr(commands, "walk_recorded_in", spy)
+
+    result, payload = _apply()
+
+    assert result.exit_code == 0, payload
+    assert tokens == [WalkRecord(None, None, None, None, None)]
+    assert _rows(project, _STORED) == stored
 
 
 def test_a_reset_with_no_concurrent_apply_is_never_stuck_on_the_newer_walk(project: Path) -> None:
