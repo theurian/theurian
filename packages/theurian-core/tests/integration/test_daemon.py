@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from typing import Final, override
+from typing import Any, Final, override
 
 import pytest
 from starlette.testclient import TestClient
@@ -170,6 +170,50 @@ def test_a_valid_token_reaches_the_mcp_server(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert "mcp-session-id" in response.headers
+
+
+def test_an_unauthenticated_request_never_reaches_the_sdk_trace_context_parse(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T-6, #1117: only a bearer-token holder can reach the SDK's `extract` of
+    `params._meta`. The valid-token case is the positive control: if the patch
+    target moves in an SDK upgrade it sees 0 calls and goes RED, instead of
+    letting the 0-call cases pass vacuously."""
+    import mcp.shared._otel as sdk_otel
+
+    traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+    initialize_params: dict[str, object] = INITIALIZE["params"]  # type: ignore[assignment]
+    body = {
+        **INITIALIZE,
+        "params": {
+            **initialize_params,
+            "_meta": {"traceparent": traceparent, "tracestate": "k=v"},
+        },
+    }
+    seen: list[dict[str, str]] = []
+    real_extract = sdk_otel.extract  # type: ignore[attr-defined]
+
+    def recording_extract(carrier: dict[str, str], *args: Any, **kwargs: Any) -> object:
+        seen.append(dict(carrier))
+        return real_extract(carrier, *args, **kwargs)
+
+    monkeypatch.setattr(sdk_otel, "extract", recording_extract)
+
+    outcomes = {}
+    for name, authorization in {
+        "no token": None,
+        "wrong token": "Bearer nope",
+        "valid token": f"Bearer {TOKEN}",
+    }.items():
+        before = len(seen)
+        headers = {k: v for k, v in _auth().items() if k != "Authorization"}
+        if authorization:
+            headers["Authorization"] = authorization
+        response = client.post("/mcp", json=body, headers=headers)
+        outcomes[name] = (response.status_code, len(seen) - before)
+
+    assert outcomes == {"no token": (401, 0), "wrong token": (401, 0), "valid token": (200, 1)}
+    assert seen[0]["traceparent"] == traceparent
 
 
 def test_mcp_is_served_without_a_redirect(client: TestClient) -> None:
