@@ -24,8 +24,8 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
 ### Fixed
 
 - **In #1101's race, a `migrate apply` that walked an older `HEAD` no longer
-  replaces the newer walk a concurrent apply recorded, when it read the stored
-  walk first** ([#1101](https://github.com/theurian/theurian/issues/1101);
+  replaces the newer walk a concurrent apply recorded, when its read of the
+  stored walk succeeded** ([#1101](https://github.com/theurian/theurian/issues/1101);
   ADR-0040, "Amended 2026-12-02"). The walk runs before the write lock, so one
   apply could walk `HEAD`, wait on the lock while a second walked a newer `HEAD`
   and finished, and then replace the second's edges and walk record with its
@@ -36,11 +36,8 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   concurrent apply and not among the commits this walk read, is kept. Run
   `theurian migrate apply` again to record HEAD's walk.`` The guard does not
   order applies by when they read `HEAD`, so which walk a race leaves stored
-  is not guaranteed: an apply keeps a walk read before its own exactly when it
-  read the stored walk first and that walk names a commit that is neither the
-  one the read found nor one its own walk read; otherwise it replaces a walk
-  read after its own, including whenever its read of the stored walk failed.
-  The next apply with no concurrent apply running records `HEAD`'s walk. The
+  is not guaranteed; ADR-0040's 2026-12-02 amendment, item 1, states the two
+  outcomes. The next apply with no concurrent apply running records `HEAD`'s walk. The
   read opens the state database read-only, so a refusing walk can now leave
   SQLite's `-shm` and an empty `-wal` beside an existing one; the database and
   `active.json` are unchanged.
