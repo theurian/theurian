@@ -1157,14 +1157,13 @@ def _gated_endpoint(
     return endpoint
 
 
-def _relation_is_visible(  # noqa: PLR0913 -- the memoising caller injects the endpoint read
+def _relation_is_visible(
     store: CanonicalReadSession,
     context: RequestContext,
     relation: KnowledgeRelation,
     *,
     include_unapproved: bool,
     visible_sensitivities: frozenset[Sensitivity],
-    endpoint: Callable[[ItemId], KnowledgeItem | None] | None = None,
 ) -> bool:
     """Whether **both** ends of ``relation`` are items this caller may see.
 
@@ -1217,15 +1216,15 @@ def _relation_is_visible(  # noqa: PLR0913 -- the memoising caller injects the e
     and neither becomes safe because the endpoint is confidential rather than
     rejected.
     """
-    gate = endpoint or functools.partial(
-        _gated_endpoint,
-        store,
-        context,
-        include_unapproved=include_unapproved,
-        visible_sensitivities=visible_sensitivities,
-    )
     return all(
-        gate(endpoint_id) is not None
+        _gated_endpoint(
+            store,
+            context,
+            endpoint_id,
+            include_unapproved=include_unapproved,
+            visible_sensitivities=visible_sensitivities,
+        )
+        is not None
         for endpoint_id in (relation.source_item_id, relation.target_item_id)
     )
 
