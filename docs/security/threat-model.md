@@ -1474,15 +1474,16 @@ own version (PyPI metadata, 2026-12-04): resolving either beside
 `opentelemetry-api==1.44.0` is unsatisfiable (`uv pip compile`, 2026-12-03). The
 release-side record is Core
 0.6.0's CHANGELOG `### Security` entry, "The `[telemetry]` and `[all]` extras
-declare OpenTelemetry 1.45.2".
+declare OpenTelemetry 1.45.2". `[daemon]` admits none below 1.45.2 either,
+through its own `opentelemetry-api==1.45.2` pin.
 
-**Residual, deferred to [#1125](https://github.com/theurian/theurian/issues/1125):
-`[daemon]` alone does not bound `opentelemetry-api` from below at 1.45.2.** Core
-does not pin it, mcp 2.3.0 requires `opentelemetry-api>=1.28.0`, and `[daemon]`
-beside `opentelemetry-api==1.44.0` resolves in the same `uv pip compile` run.
-#1125 pins it in `[daemon]`, and the pin ships at the next milestone cut. An
-installation whose resolved `opentelemetry-api` is ≤1.45.1 parses a
-`traceparent` in quadratic time (GHSA-mf5v-w3w3-f6cg). Measured in process
+**Closed by [#1125](https://github.com/theurian/theurian/issues/1125):
+`[daemon]` alone did not bound `opentelemetry-api` from below at 1.45.2.** Core
+0.6.0 does not pin it and mcp 2.3.0 requires `opentelemetry-api>=1.28.0`, so
+0.6.0's `[daemon]` resolves beside `opentelemetry-api==1.44.0`; with #1125's pin
+that resolve is unsatisfiable (`uv pip compile`, 2026-12-04). An installation of
+Core 0.6.0 or earlier whose resolved `opentelemetry-api` is ≤1.45.1 still parses
+a `traceparent` in quadratic time (GHSA-mf5v-w3w3-f6cg). Measured in process
 against the default propagator's `extract` (2026-12-03), 1.44.0 takes 41.0 ms,
 658.6 ms and 2,661.6 ms for a `traceparent` padded with 4,000, 16,000 and 32,000
 characters: 4× the input costs 16× the time. 1.45.2 drops each at the
