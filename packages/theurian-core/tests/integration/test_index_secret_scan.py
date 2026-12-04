@@ -624,7 +624,7 @@ def test_a_relation_findings_index_names_the_row_the_reader_will_open(
     )
 
 
-#: :data:`_ORDERED_EDGES` with the first edge's far end approved but revisionless
+#: :data:`_ORDERED_EDGES`'s order, its first edge's far end approved but revisionless
 #: (``createItem`` then ``restoreItem``) rather than a draft, and a fourth, benign
 #: edge sorting last, so the store's own index for the credential, 2, is a
 #: published row rather than past the end.
