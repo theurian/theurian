@@ -1133,9 +1133,10 @@ def _gated_endpoint(
 ) -> KnowledgeItem | None:
     """The row ``endpoint_id`` literally names if this caller may see it, else ``None``.
 
-    The one visibility decision on a referenced id: every relation is judged
-    here, and a missing row, or one with no current revision, is withheld like a
-    hidden one.
+    The one visibility decision on a referenced id: every relation
+    `knowledge.get` publishes is judged here, and a missing row, or one with no
+    current revision, is withheld like a hidden one. `index_builder`'s
+    `both_ends_visible` and the OKF export judge relations without calling it.
     """
     # `get_item_exact_metadata`, not `get_item_exact`: a visibility decision on
     # a referenced id reads the row that id names, judged by its own status
@@ -1287,7 +1288,11 @@ def _refuse_unreadable_item(
     project_id: str,
     item_id: str,
 ) -> NoReturn:
-    """The one refusal for an item id that is absent, withheld or has no current revision."""
+    """Refuse an item id that is absent, withheld or has no current revision.
+
+    Raises one of two messages: the integrity refusal when the state is damaged,
+    else the not-present refusal.
+    """
     # "Not present" and "damaged" are different answers with the same
     # shape, and #30 is the case where the damage *is* the absence.
     # The check below takes both measurements -- migration rows
@@ -2422,7 +2427,8 @@ def register(  # noqa: PLR0915 -- one registration per tool; splitting hides the
 
         with SqliteCanonicalStore(database) as store:
             # `get_item_metadata`, not `get_item`: the gate below decides on
-            # `status` and `sensitivity`, both on the pointer row, and a *withheld*
+            # `status` and `sensitivity`, and then on whether `current_revision_id`
+            # is None, all on the pointer row, and a *withheld*
             # item's body must not be read before it is refused. `get_item` joins
             # the current revision and materialises its body, so refusing a withheld
             # item after that read made the refusal's duration scale with the body's

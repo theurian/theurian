@@ -529,5 +529,5 @@ Still owed, with the issue or slice that will satisfy it:
 > holds that `relations` names only the item's other, revisioned peer and that
 > the two responses are the same text. In the same file,
 > `test_the_endpoint_gate_withholds_a_row_with_no_current_revision` calls
-> `_gated_endpoint` with `include_unapproved=True` and every sensitivity, and
-> holds that it returns nothing for that row and the row for the peer.
+> `_gated_endpoint` with every sensitivity, parametrised over
+> `include_unapproved=True` and `include_unapproved=False`, and holds that it returns nothing for that row and the row for the peer.
