@@ -49,6 +49,8 @@ dependencies = [
 # images and pre-commit hooks that only need the CLI and migration engine.
 daemon = [
     "mcp==2.3.0",
+    # Never imported by Core: mcp parses caller trace context per request, and <=1.45.1 parses traceparent quadratically (#1125, T-6).
+    "opentelemetry-api==1.45.2",
     "uvicorn==0.54.0",
     "watchfiles==1.3.0",
 ]

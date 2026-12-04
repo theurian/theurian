@@ -1390,6 +1390,7 @@ dependencies = [
 [package.optional-dependencies]
 all = [
     { name = "mcp" },
+    { name = "opentelemetry-api" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-sdk" },
     { name = "sqlite-vec" },
@@ -1398,6 +1399,7 @@ all = [
 ]
 daemon = [
     { name = "mcp" },
+    { name = "opentelemetry-api" },
     { name = "uvicorn" },
     { name = "watchfiles" },
 ]
@@ -1413,6 +1415,7 @@ vector = [
 requires-dist = [
     { name = "jsonschema", specifier = "==4.26.0" },
     { name = "mcp", marker = "extra == 'daemon'", specifier = "==2.3.0" },
+    { name = "opentelemetry-api", marker = "extra == 'daemon'", specifier = "==1.45.2" },
     { name = "opentelemetry-exporter-otlp-proto-http", marker = "extra == 'telemetry'", specifier = "==1.45.2" },
     { name = "opentelemetry-sdk", marker = "extra == 'telemetry'", specifier = "==1.45.2" },
     { name = "pydantic", specifier = "==2.14.4" },
