@@ -1141,8 +1141,9 @@ def _gated_endpoint(
     # a referenced id reads the row that id names, judged by its own status
     # (resolving the alias here would let a rejected endpoint that is also an
     # alias key clear the gate as the approved item the alias points at --
-    # SEC-13, T-21). The *metadata* form because this gate reads only `status`
-    # and `sensitivity` and never the body: the joined `get_item_exact`
+    # SEC-13, T-21). The *metadata* form because this gate reads the row's
+    # `status`, `sensitivity` and, since 2026-12-04 (#1034), its
+    # `current_revision_id` pointer, and never the body: the joined `get_item_exact`
     # materialised a *withheld* endpoint's body before withholding it, so the
     # refusal's duration scaled with that body's size (0.2.3, pre-gate body
     # materialization). It reads none now.
@@ -1201,8 +1202,9 @@ def _relation_is_visible(  # noqa: PLR0913 -- the memoising caller injects the e
     response (SEC-13, T-21). So each endpoint is read through
     :meth:`~theurian.domain.ports.canonical_store.CanonicalReadSession.get_item_exact_metadata`,
     the row the id literally names -- its pointer columns alone, since this gate
-    reads only ``status`` and ``sensitivity`` and a withheld endpoint's body must
-    not be read to withhold it (0.2.3). The principle the split records:
+    reads that row's ``status``, ``sensitivity`` and, since 2026-12-04 (#1034),
+    ``current_revision_id`` pointer, and a withheld endpoint's body must not be
+    read to withhold it (0.2.3). The principle the split records:
     **reachability may resolve an alias; authority -- a visibility decision on a
     referenced id -- must read the literally-named row.** The cost is one extra
     primary-key lookup per edge for the near end, which is the fetched item and

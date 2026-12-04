@@ -480,7 +480,9 @@ class SqliteCanonicalStore:
         as that approved item and publishes the rejected item's content.
         `_relation_is_visible` therefore reads each endpoint without resolving --
         through `get_item_exact_metadata`, this read's body-free form, since it
-        decides on status and sensitivity alone (0.2.3, T-26). This joined read's
+        decides on the row's status and sensitivity (0.2.3, T-26) and, since
+        2026-12-04 (#1034), its `current_revision_id` pointer, none of which is the
+        body. This joined read's
         caller is `CanonicalVisibility._served_item`: the GHSA-3f65 content check,
         on a row the gate has already cleared, hashes the current body of that
         row's item -- not of wherever a second alias hop would lead.
