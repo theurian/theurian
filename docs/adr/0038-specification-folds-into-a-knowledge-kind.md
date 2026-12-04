@@ -242,8 +242,9 @@ settled here.
   sensitivity (`may_surface`, `may_disclose`), with no direction inference; a
   missing endpoint withheld; and the read scoped to the project, as
   `_ITEM_METADATA_SQL`'s `project_id` scopes it and a `TraceNode`, which carries
-  no project, cannot. *Amended 2026-12-04: and an endpoint with no current
-  revision withheld, as a missing one is (Amendment 5).*
+  no project, cannot.
+  *Amended 2026-12-04: and an endpoint with no current revision withheld, as a
+  missing one is (Amendment 5).*
 - **A specification item will get the governance every item has.** Status,
   sensitivity, ownership, aliases, relations and supersession are the knowledge
   model's, so none of them needs building a second time for specifications.
