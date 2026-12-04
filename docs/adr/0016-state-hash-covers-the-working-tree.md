@@ -198,6 +198,9 @@ Still owed, with the milestone that will satisfy it:
 > tree-bounded state, whose identity does not name its edge set
 > ([ADR-0040](0040-traceability-representation-and-edge-sources.md), "Amended
 > 2026-11-25 — decision 2's tree bound in a promisor clone", item 5).*
+> *Amended 2026-12-02: an apply that keeps a concurrent apply's walk writes no
+> edges ([ADR-0040](0040-traceability-representation-and-edge-sources.md),
+> "Amended 2026-12-02", item 1).*
 > *Positive*'s "The database key
 > always describes the database contents" holds for the canonical state;
 > between a commit and the next apply, the edges describe the walk commit, not

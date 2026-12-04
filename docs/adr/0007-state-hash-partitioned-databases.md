@@ -28,10 +28,17 @@ state.**
 > content-addressed state is no longer the whole database: `traceability_edges`
 > and `schema_metadata`'s `walk_*` record are derived state, which every
 > `migrate apply` replaces from a first-parent walk at `HEAD` and which the hash
-> does not read. One `state_hash` still names one canonical state; a state's
-> identity is (`state_hash`, walk commit, boundary), and an apply into a built
-> state still pays the walk and the edge replace (ADR-0040 decision 2, NFR-5,
-> NFR-6). The `watchdog` agent ruled the edges derived on 2026-11-04.
+> does not read. *Amended 2026-12-02: an apply can keep the edges and walk
+> record a concurrent apply wrote instead
+> ([ADR-0040](0040-traceability-representation-and-edge-sources.md),
+> "Amended 2026-12-02", item 1).* One `state_hash` still names one canonical
+> state; a state's identity is (`state_hash`, walk commit, boundary), and an
+> apply into a built state still pays the walk and the edge replace (ADR-0040
+> decision 2, NFR-5, NFR-6). *Amended 2026-12-02: an apply that keeps a
+> concurrent apply's walk pays no replace
+> ([ADR-0040](0040-traceability-representation-and-edge-sources.md),
+> "Amended 2026-12-02", item 1).* The `watchdog` agent ruled the edges derived
+> on 2026-11-04.
 
 ```text
 state_hash = SHA256(
