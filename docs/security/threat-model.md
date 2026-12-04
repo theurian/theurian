@@ -1490,7 +1490,7 @@ characters: 4× the input costs 16× the time. 1.45.2 drops each at the
 `OpenTelemetryMiddleware` makes that call synchronously inside an `async` method
 (`mcp/server/_otel.py:17`, `:39`), on the event loop, so every concurrent request
 waits on it. The security review's in-process probe put a 2.0 s `time.sleep`,
-which releases the GIL, in place of the parse: a `/health` sent at 0.318 s was
+which releases the GIL, ahead of the parse: a `/health` sent at 0.318 s was
 answered at 2.027 s, just after `extract` returned at 2.022 s. The CHANGELOG
 entry's remedy applies to such an installation: "upgrading `opentelemetry-api` to
 1.45.2 or later".
@@ -1502,10 +1502,12 @@ on 1.45.2 too, so #1125 does not cover it.** 1.45.2 drops a `baggage` value over
 (`opentelemetry/baggage/propagation/__init__.py:93-97`); every
 `opentelemetry-api` release from 1.28.0 through 1.45.3 logs the whole value
 before dropping it (each wheel read 2026-12-04). mcp 2.3.0's
-`MCPServer.__init__` installs a `RichHandler` on the root logger whenever `rich`
-is importable (`mcp/server/mcpserver/server.py:267`,
-`mcp/server/mcpserver/utilities/logging.py:19-39`), and Core's `typer` dependency
-requires `rich`, so every installation is exposed. That handler renders the line
+`MCPServer.__init__` calls `logging.basicConfig` with a `RichHandler` whenever
+`rich` is importable (`mcp/server/mcpserver/server.py:267`,
+`mcp/server/mcpserver/utilities/logging.py:19-39`), which installs it on the root
+logger unless that logger already has a handler. Nothing in Theurian configures
+the root logger before `runner.serve` calls `build_server`, and Core's `typer`
+dependency requires `rich`, so every `[daemon]` installation is exposed. That handler renders the line
 in time quadratic in its length, on the event loop. Measured in process in
 `runner.serve`'s order on 1.45.2 (#1128, 2026-12-04), one authenticated
 `initialize` took 2,737.2 ms with a 25,000-byte `_meta.baggage` and 10,907.1 ms
