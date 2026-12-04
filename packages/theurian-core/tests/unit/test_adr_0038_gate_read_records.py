@@ -78,11 +78,11 @@ from gate_read_facts import (
     body_readers,
     callees,
     combined,
-    function,
     gates,
     joined_readers,
     klass,
     methods,
+    module_reach,
     tree,
 )
 from gate_read_rules import (
@@ -493,7 +493,7 @@ def test_the_security_row_names_the_properties_of_the_relation_gate_an_equivalen
     relation = gates()["relation"]
 
     assert {"may_surface", "may_disclose"} <= callees(
-        function(tree(TOOLS_FILE), "_relation_is_visible")
+        module_reach(tree(TOOLS_FILE), "_relation_is_visible")
     ), "the relation gate no longer calls both axes, which the row asks a hop to keep"
     assert "`may_surface`" in asked and "`may_disclose`" in asked, (
         "the row does not name both axes the relation gate judges an endpoint on"

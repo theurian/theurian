@@ -18,11 +18,12 @@ call site. This module derives the sets the records are held to.
   adapter's ``current_revision``) that a function's body calls, by attribute or
   bare name. Per gate: ``knowledge_get`` for `knowledge.get`; every method of
   ``CanonicalVisibility`` and of ``ResultGate`` for search; ``_relation_is_visible``
-  for the relation gate. Blind: a reader reached through a function the gate calls
-  in another scope. **The list of gates is enumerated by hand, not derived.** The
-  write path's gate, ``register._draft_only_proposals.current_item`` in
-  ``mcp/tools.py``, is not modelled: it reads no body today, so no record is held
-  to it, and a body read added there is not seen. #870
+  and its ``module_reach`` for the relation gate. Blind: a reader reached through
+  any other function the gate calls in another scope. **The list of gates is
+  enumerated by hand, not derived.** The write path's gate,
+  ``register._draft_only_proposals.current_item`` in ``mcp/tools.py``, is not
+  modelled: it reads no body today, so no record is held to it, and a body read
+  added there is not seen. #870
   (https://github.com/theurian/theurian/issues/870) owns deriving the list.
 - *A gate's read.* The session members the same functions call that read no body,
   which for search is taken from ``CanonicalVisibility._lookup`` alone.
@@ -84,6 +85,28 @@ def function(module: ast.Module, name: str) -> ast.FunctionDef | ast.AsyncFuncti
         ],
         f"function {name}",
     )
+
+
+def module_reach(module: ast.Module, name: str) -> ast.Module:
+    """*name* and the top-level functions of *module* it names, transitively, as one tree.
+
+    Key: a bare name equal to a top-level function of *module*, called or handed on
+    (``functools.partial(_gated_endpoint, ...)``). A method, a nested function or an
+    import is not followed.
+    """
+    defined = {
+        node.name: node
+        for node in module.body
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+    }
+    reached = {name: function(module, name)}
+    todo = [reached[name]]
+    while todo:
+        for node in ast.walk(todo.pop()):
+            if isinstance(node, ast.Name) and node.id in defined and node.id not in reached:
+                reached[node.id] = defined[node.id]
+                todo.append(defined[node.id])
+    return ast.Module(body=list(reached.values()), type_ignores=[])
 
 
 def callees(node: ast.AST) -> set[str]:
@@ -243,7 +266,7 @@ def gates() -> Mapping[str, Gate]:
     """The three gates, by name: ``knowledge.get``, ``search`` and ``relation``."""
     tools = tree(TOOLS_FILE)
     knowledge_get = function(tools, "knowledge_get")
-    relation = function(tools, "_relation_is_visible")
+    relation = module_reach(tools, "_relation_is_visible")
     lookup = methods(klass(tree(VISIBILITY_FILE), "CanonicalVisibility"))["_lookup"]
     search = _after(
         _methods_of(VISIBILITY_FILE, "CanonicalVisibility")

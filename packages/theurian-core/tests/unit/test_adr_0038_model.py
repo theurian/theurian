@@ -37,6 +37,7 @@ from adr_0038_support import (
     _table,
     _trees,
 )
+from gate_read_facts import module_reach
 
 from theurian.domain.context import RequestContext
 from theurian.domain.enums import (
@@ -99,7 +100,7 @@ def _item(item_id: str) -> KnowledgeItem:
         namespace="orders",
         kind=KnowledgeKind.DOMAIN,
         status=KnowledgeStatus.APPROVED,
-        current_revision_id=None,
+        current_revision_id=RevisionId("01K1DEFREV01234567890ABCDE"),
         owner="orders-team",
         trust_level=TrustLevel.REVIEWED,
         sensitivity=Sensitivity.INTERNAL,
@@ -420,10 +421,14 @@ def test_a_relation_names_two_items_and_no_revision_and_refuses_a_self_relation(
 
 
 def test_the_relation_gate_reads_both_endpoints_through_the_non_resolving_metadata_read() -> None:
-    gate = _function(TOOLS, "_relation_is_visible")
+    gate = module_reach(_trees()[TOOLS], "_relation_is_visible")
     called = _callees(gate)
     item_reads = {name for name in dir(CanonicalReadSession) if name.startswith("get_item")}
-    loops = {ast.unparse(node.iter) for node in ast.walk(gate) if isinstance(node, ast.For)}
+    loops = {
+        ast.unparse(node.iter)
+        for node in ast.walk(gate)
+        if isinstance(node, ast.For | ast.comprehension)
+    }
 
     assert {"get_item", "get_item_exact", "get_item_exact_metadata"} <= item_reads
     assert "(relation.source_item_id, relation.target_item_id)" in loops

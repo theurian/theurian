@@ -18,9 +18,10 @@ The caller scan for the session's `get_item` is: an attribute call `.get_item(..
 in `src` whose first argument is spelled with `context`. The writer's
 `get_item(project_id, item_id)` is a different method and is excluded by that key;
 a session call whose first argument is not spelled with `context` is outside it.
-The gate-path reads are the session members called by `_relation_is_visible`,
-every method of `CanonicalVisibility` and every method of `ResultGate` (the scopes
-`gates()` walks); a read reached through another function is outside it. The
+The gate-path reads are the session members called by `_relation_is_visible`'s
+`module_reach`, every method of `CanonicalVisibility` and every method of
+`ResultGate` (the scopes `gates()` walks); a read reached through another function
+is outside it. The
 session-factory annotation scan is a `Callable[...]` subscript naming
 `CanonicalReadSession`; a string annotation or an alias is outside it.
 """
@@ -46,6 +47,7 @@ from gate_read_facts import (
     joined_readers,
     klass,
     methods,
+    module_reach,
     reads_body,
     self_reach,
     tree,
@@ -160,6 +162,49 @@ def test_a_method_the_class_does_not_define_is_not_followed() -> None:
         "the reach followed a call on another object"
     )
     assert self_reach(owner, "absent") == set(), "a name the class does not define has no reach"
+
+
+_MODULE: Final = textwrap.dedent(
+    """
+    import functools
+    from elsewhere import imported
+
+    def gate(x):
+        return functools.partial(handed_on, x)() and called(x)
+
+    def handed_on(x):
+        return transitive(x)
+
+    def called(x):
+        return x
+
+    def transitive(x):
+        return imported(x)
+
+    def unreached(x):
+        return x
+
+    class Owner:
+        def called(self):
+            return unreached
+    """
+)
+
+
+def test_the_module_reach_follows_a_function_called_or_handed_on_and_nothing_else() -> None:
+    """RED means the relation gate's scope stops at `_relation_is_visible` again, or widens.
+
+    `_relation_is_visible` hands `_gated_endpoint` to `functools.partial` rather than
+    calling it, and the gate's read lives there; a reach keyed on calls alone read
+    the gate as making no read at all.
+    """
+    module = ast.parse(_MODULE)
+
+    reached = {
+        node.name for node in module_reach(module, "gate").body if isinstance(node, ast.FunctionDef)
+    }
+
+    assert reached == {"gate", "handed_on", "called", "transitive"}, f"reached {sorted(reached)}"
 
 
 # -- What the store reads: the derived sets ---------------------------------------
