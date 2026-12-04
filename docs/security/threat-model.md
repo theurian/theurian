@@ -1459,7 +1459,8 @@ an `initialize` carrying `_meta` gets 401 and zero `extract` calls with no token
 and with a wrong one, and 200 and one call, carrying the sent `traceparent`, with
 the valid one.
 
-What one parse costs is the installed `opentelemetry-api`'s. Two advisories cover
+What one parse costs is set by the log handler its warnings reach and by the
+installed `opentelemetry-api`. Two advisories cover
 it below 1.45.2: GHSA-xcq7-p3pf-p88h (unbounded `tracestate` parsing, fixed in
 1.45.1) and GHSA-mf5v-w3w3-f6cg (quadratic-time `traceparent` parsing, fixed in
 1.45.2), the second naming MCP request metadata (`params._meta`) as a relevant
@@ -1467,9 +1468,11 @@ path. 1.45.2 drops a `traceparent` over 512 characters before matching it and a
 combined `tracestate` over 8,192 before parsing it; the default composite
 propagator also runs W3C baggage, which drops a `baggage` value over 8,192 UTF-8
 bytes before splitting it. `[telemetry]` and `[all]` admit no `opentelemetry-api`
-below 1.45.2, because `opentelemetry-sdk==1.45.2` requires
-`opentelemetry-api==1.45.2`: resolving either beside `opentelemetry-api==1.44.0`
-is unsatisfiable (`uv pip compile`, 2026-12-03). The release-side record is Core
+below 1.45.2, because `[telemetry]` pins `opentelemetry-sdk` with `==`, and every
+SDK release from 1.28.0 through 1.45.3 requires the `opentelemetry-api` of its
+own version (PyPI metadata, 2026-12-04): resolving either beside
+`opentelemetry-api==1.44.0` is unsatisfiable (`uv pip compile`, 2026-12-03). The
+release-side record is Core
 0.6.0's CHANGELOG `### Security` entry, "The `[telemetry]` and `[all]` extras
 declare OpenTelemetry 1.45.2".
 
@@ -1486,10 +1489,28 @@ characters: 4× the input costs 16× the time. 1.45.2 drops each at the
 512-character bound in ≤0.2 ms.
 `OpenTelemetryMiddleware` makes that call synchronously inside an `async` method
 (`mcp/server/_otel.py:17`, `:39`), on the event loop, so every concurrent request
-waits on it: in the security review's in-process probe at 32,000, a concurrent
-`/health` was answered only when the parse returned, 2.79 s after the `/mcp`
-request began. The CHANGELOG entry's remedy applies to such an installation:
-"upgrading `opentelemetry-api` to 1.45.2 or later".
+waits on it. The security review's in-process probe put a 2.0 s `time.sleep`,
+which releases the GIL, in place of the parse: a `/health` sent at 0.318 s was
+answered at 2.027 s, just after `extract` returned at 2.022 s. The CHANGELOG
+entry's remedy applies to such an installation: "upgrading `opentelemetry-api` to
+1.45.2 or later".
+
+**Residual, filed as [#1128](https://github.com/theurian/theurian/issues/1128)
+and graded there: an oversized `baggage` value costs time quadratic in its length
+on 1.45.2 too, so #1125 does not cover it.** 1.45.2 drops a `baggage` value over
+8,192 UTF-8 bytes, but first logs the whole value at WARNING
+(`opentelemetry/baggage/propagation/__init__.py:93-97`); every
+`opentelemetry-api` release from 1.28.0 through 1.45.3 logs the whole value
+before dropping it (each wheel read 2026-12-04). mcp 2.3.0's
+`MCPServer.__init__` installs a `RichHandler` on the root logger whenever `rich`
+is importable (`mcp/server/mcpserver/server.py:267`,
+`mcp/server/mcpserver/utilities/logging.py:19-39`), and Core's `typer` dependency
+requires `rich`, so every installation is exposed. That handler renders the line
+in time quadratic in its length, on the event loop. Measured in process in
+`runner.serve`'s order on 1.45.2 (#1128, 2026-12-04), one authenticated
+`initialize` took 2,737.2 ms with a 25,000-byte `_meta.baggage` and 10,907.1 ms
+with a 50,000-byte one; each size #1128 timed under a plain `StreamHandler` took
+≤6.6 ms.
 
 **Accepted design decision: the denial is per-daemon, not per-project.** Four
 concurrent searches on any *one* project refuse `knowledge.search` for every
