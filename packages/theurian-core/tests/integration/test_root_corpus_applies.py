@@ -321,18 +321,19 @@ _RESEED_PAYLOAD_MARKERS: Final[tuple[_PayloadMarker, ...]] = (
     _PayloadMarker(ItemId("architecture.yaml-knowledge-migrations"), "ADR-0040", 2),
     _PayloadMarker(ItemId("architecture.dependency-pinning-and-pre-1-0-isolation"), "`3.13`", 1),
     _PayloadMarker(ItemId("architecture.dco-over-cla"), "30/30", 1),
-    # Re-measured 2026-11-29 for the #1103 re-seed: `ADR-0040` counts 3 in the
+    # Re-measured 2026-12-04 for the #1120 re-seed: `ADR-0040` counts 4 in the
     # revision it replaced, so the old pin stopped discriminating. It stays the key
     # because the correction's added lines carry no issue reference and add one
-    # `ADR-0040` citation. It counts 4 in the new body; 0, 0, 0 and 3 in the four
-    # earlier corpus bodies; and 3, 0, 0, 0, 0 at the source commits before 51fd4bd4.
-    _PayloadMarker(ItemId("architecture.state-hash-covers-the-working-tree"), "ADR-0040", 4),
+    # `ADR-0040` citation. It counts 5 in the new body; 0, 0, 0, 3 and 4 in the five
+    # earlier corpus bodies; and 4, 3, 0, 0, 0, 0 at the source commits before 0bf4de65.
+    _PayloadMarker(ItemId("architecture.state-hash-covers-the-working-tree"), "ADR-0040", 5),
     _PayloadMarker(ItemId("architecture.sqlite-schema-versioning"), "#117", 3),
-    # Re-measured 2026-11-26 for the #1098 re-seed: `#979` counts 1 in both the new
-    # body and the revision it replaced, so it stopped discriminating. `#1033` counts
-    # 1 in the new body and 0 in all five earlier corpus bodies and at every source
-    # commit before 7b13dca5.
-    _PayloadMarker(ItemId("architecture.single-writer-synchronous-in-m1"), "#1033", 1),
+    # Re-measured 2026-12-04 for the #1120 re-seed: `#1033` counts 1 in both the new
+    # body and the revision it replaced, so it stopped discriminating. `ADR-0040`
+    # counts 4 in the new body; 0, 0, 0, 0, 0 and 2 in the six earlier corpus bodies;
+    # and 2, then 0 at each of the ten other source commits before 0bf4de65. It is
+    # a citation on the correction's added lines, which carry no issue reference.
+    _PayloadMarker(ItemId("architecture.single-writer-synchronous-in-m1"), "ADR-0040", 4),
     # Re-measured 2026-11-14 for #971's re-seed: `T-17a's` counts 1 in both the new
     # body and the revision it replaced, so it stopped discriminating. `#1000`
     # counts 1 in the new body and 0 in both earlier corpus bodies and at every
@@ -361,11 +362,12 @@ _RESEED_PAYLOAD_MARKERS: Final[tuple[_PayloadMarker, ...]] = (
     # body and the revision it replaced. "#832" counts 1 in the new body and 0 at
     # every earlier point; it is the issue reference of ADR-0003's amendment block.
     _PayloadMarker(ItemId("architecture.ports-and-adapters"), "#832", 1),
-    # Re-measured 2026-11-26 for the #1098 re-seed: `#497` counts 1 in both the new
-    # body and the revision it replaced, so it stopped discriminating. `#1033` counts
-    # 1 in the new body and 0 in both earlier corpus bodies and at every source
-    # commit before 7b13dca5.
-    _PayloadMarker(ItemId("architecture.state-hash-partitioned-databases"), "#1033", 1),
+    # Re-measured 2026-12-04 for the #1120 re-seed: `#1033` counts 1 in both the new
+    # body and the revision it replaced, so it stopped discriminating. `ADR-0040`
+    # counts 4 in the new body; 0, 0 and 2 in the three earlier corpus bodies; and
+    # 2, 0, 0, 0 at the source commits before 0bf4de65. It is a citation on the
+    # correction's added lines, which carry no issue reference.
+    _PayloadMarker(ItemId("architecture.state-hash-partitioned-databases"), "ADR-0040", 4),
     _PayloadMarker(ItemId("architecture.index-lives-in-its-own-database"), "#497", 1),
     # Added 2026-10-08 for #832's re-seed, whose ADR-0011 twin gained its second
     # revision. The path-qualified cite counts 1 in the new body and 0 in the body
