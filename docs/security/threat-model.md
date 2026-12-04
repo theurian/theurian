@@ -1475,7 +1475,9 @@ own version (PyPI metadata, 2026-12-04): resolving either beside
 release-side record is Core
 0.6.0's CHANGELOG `### Security` entry, "The `[telemetry]` and `[all]` extras
 declare OpenTelemetry 1.45.2". `[daemon]` admits none below 1.45.2 either,
-through its own `opentelemetry-api==1.45.2` pin.
+through its own exact pin at 1.45.2 or later, which
+`packages/theurian-core/tests/unit/test_daemon_extra.py::test_the_daemon_extra_pins_opentelemetry_api_at_or_above_1_45_2`
+holds.
 
 **Closed by [#1125](https://github.com/theurian/theurian/issues/1125):
 `[daemon]` alone did not bound `opentelemetry-api` from below at 1.45.2.** Core
@@ -1492,9 +1494,16 @@ characters: 4× the input costs 16× the time. 1.45.2 drops each at the
 (`mcp/server/_otel.py:17`, `:39`), on the event loop, so every concurrent request
 waits on it. The security review's in-process probe put a 2.0 s `time.sleep`,
 which releases the GIL, ahead of the parse: a `/health` sent at 0.318 s was
-answered at 2.027 s, just after `extract` returned at 2.022 s. The CHANGELOG
-entry's remedy applies to such an installation: "upgrading `opentelemetry-api` to
-1.45.2 or later".
+answered at 2.027 s, just after `extract` returned at 2.022 s. For such an
+installation, the CHANGELOG `### Security` entry "`[daemon]` now pins
+`opentelemetry-api` exactly, at 1.45.2 or later" gives the remedy: without
+`[telemetry]`, upgrading `opentelemetry-api` to 1.45.2 or later; with it, on
+Core 0.5.3 or earlier, whose exact `opentelemetry-sdk` pin refuses that upgrade,
+upgrading Core to 0.6.0 or later. This closure is of the API's own
+`traceparent` parse, which `extract` runs when `OTEL_PROPAGATORS` is unset
+(`opentelemetry/propagate/__init__.py:107-120`). Setting it, an operator-only
+change, makes `extract` run whichever `opentelemetry_propagator` entry points it
+names; the parse cost of one another distribution registers is outside this pin.
 
 **Residual, filed as [#1128](https://github.com/theurian/theurian/issues/1128)
 and graded there: an oversized `baggage` value costs time quadratic in its length
