@@ -1395,7 +1395,12 @@ gate decides (row 9).
 >    replaces or writes the edges, and each is served as a twin that
 >    `tools/corpus_drift.py` holds equal to its source, so their pointers land
 >    with a re-seed of those twins
->    ([#1120](https://github.com/theurian/theurian/issues/1120)).
+>    ([#1120](https://github.com/theurian/theurian/issues/1120)). *Amended
+>    2026-12-04: ADR-0007, ADR-0016 and ADR-0018 now carry pointers here too,
+>    to item 1. [#1124](https://github.com/theurian/theurian/pull/1124)
+>    (`0bf4de65`) added them ahead of the re-seed, and the three twins were
+>    then re-seeded from that squash under
+>    [#1120](https://github.com/theurian/theurian/issues/1120).*
 
 ## Consequences
 

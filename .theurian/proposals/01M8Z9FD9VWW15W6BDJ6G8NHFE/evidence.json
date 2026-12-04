@@ -1,0 +1,17 @@
+{
+  "proposalId": "01M8Z9FD9VWW15W6BDJ6G8NHFE",
+  "migrationId": "01M8Z9FD9VWW15W6BDJ6G8NHFF",
+  "itemId": "architecture.state-hash-partitioned-databases",
+  "agentId": "claude-code-theurian-tests",
+  "taskId": "1120-reseed-adr-0007",
+  "model": "claude-sonnet-5-5",
+  "reasoning": "the revision this supersedes pins the body as it stood at 7b13dca5, and 0bf4de65 (#1124, #1120) moved the source since",
+  "sourceAnchors": [
+    {
+      "provider": "git",
+      "sourceUri": "https://github.com/theurian/theurian.git",
+      "commitSha": "0bf4de65034c0b7a46ce127901406ada757e8833",
+      "filePath": "docs/adr/0007-state-hash-partitioned-databases.md"
+    }
+  ]
+}

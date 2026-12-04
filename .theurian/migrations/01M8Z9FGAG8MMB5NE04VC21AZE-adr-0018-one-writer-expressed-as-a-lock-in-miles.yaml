@@ -1,0 +1,38 @@
+apiVersion: theurian.dev/v1
+id: 01M8Z9FGAG8MMB5NE04VC21AZE
+createdAt: '2026-12-04T01:07:42+00:00'
+author: Takehide Uchida
+description: 'Re-seed the served ADR-0018 twin from its current source: the corpus pins docs/adr/0018-single-writer-synchronous-in-m1.md
+  as it stood at 7b13dca5, and 0bf4de65 (#1124, #1120) moved the tracked document since.'
+operations:
+- op: createItem
+  itemId: architecture.single-writer-synchronous-in-m1
+  kind: architecture
+  namespace: architecture
+  owner: theurian-maintainers
+- op: upsertRevision
+  itemId: architecture.single-writer-synchronous-in-m1
+  revisionId: 01M8Z9FGAG8MMB5NE04VC21AZF
+  expectedRevision: 01M8B1PH6QV8N8RXQSHV8N2DQM
+  contentFile: ../knowledge/architecture/single-writer-synchronous-in-m1.01M8Z9FGAG8MMB5NE04VC21AZF.md
+  contentSha256: 23c014411142c97912ca669a495369675af74f5711fe77746c472604c581af5c
+  metadata:
+    title: 'ADR-0018: One writer, expressed as a lock in Milestone 1 and a queue later'
+    contentType: text/markdown
+    kind: architecture
+    namespace: architecture
+    status: approved
+    owner: theurian-maintainers
+    trustLevel: reviewed
+    sensitivity: public
+    labels:
+    - adr
+    - adr-0018
+    scope:
+      paths:
+      - packages/theurian-core/**
+    sourceAnchors:
+    - provider: git
+      sourceUri: https://github.com/theurian/theurian.git
+      commitSha: 0bf4de65034c0b7a46ce127901406ada757e8833
+      filePath: docs/adr/0018-single-writer-synchronous-in-m1.md

@@ -1,0 +1,38 @@
+apiVersion: theurian.dev/v1
+id: 01M8Z9FET297Y9SJKYJF8HB562
+createdAt: '2026-12-04T01:07:40+00:00'
+author: Takehide Uchida
+description: 'Re-seed the served ADR-0016 twin from its current source: the corpus pins docs/adr/0016-state-hash-covers-the-working-tree.md
+  as it stood at 51fd4bd4, and 0bf4de65 (#1124, #1120) moved the tracked document since.'
+operations:
+- op: createItem
+  itemId: architecture.state-hash-covers-the-working-tree
+  kind: architecture
+  namespace: architecture
+  owner: theurian-maintainers
+- op: upsertRevision
+  itemId: architecture.state-hash-covers-the-working-tree
+  revisionId: 01M8Z9FET297Y9SJKYJF8HB563
+  expectedRevision: 01M8K6ACYNGZDYENZMT28X4HGJ
+  contentFile: ../knowledge/architecture/state-hash-covers-the-working-tree.01M8Z9FET297Y9SJKYJF8HB563.md
+  contentSha256: 45dcca3d6fc1d5cf92cafeb885c82805aa9745e570c7faa435dbd369397ff4e1
+  metadata:
+    title: 'ADR-0016: The state hash covers the working tree, not just committed migrations'
+    contentType: text/markdown
+    kind: architecture
+    namespace: architecture
+    status: approved
+    owner: theurian-maintainers
+    trustLevel: reviewed
+    sensitivity: public
+    labels:
+    - adr
+    - adr-0016
+    scope:
+      paths:
+      - packages/theurian-core/**
+    sourceAnchors:
+    - provider: git
+      sourceUri: https://github.com/theurian/theurian.git
+      commitSha: 0bf4de65034c0b7a46ce127901406ada757e8833
+      filePath: docs/adr/0016-state-hash-covers-the-working-tree.md
