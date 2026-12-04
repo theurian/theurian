@@ -49,6 +49,10 @@ dependencies = [
 # images and pre-commit hooks that only need the CLI and migration engine.
 daemon = [
     "mcp==2.3.0",
+    # mcp parses a caller's trace context on every request with a non-empty
+    # `_meta`, and its own opentelemetry-api>=1.28.0 admits <=1.45.1, whose
+    # traceparent parse is quadratic (#1125, T-6).
+    "opentelemetry-api==1.45.2",
     "uvicorn==0.54.0",
     "watchfiles==1.3.0",
 ]

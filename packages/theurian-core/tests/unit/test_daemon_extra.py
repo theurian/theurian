@@ -28,6 +28,9 @@ from importlib.metadata import packages_distributions
 from typing import Final, cast
 
 import pytest
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
+from packaging.version import Version
 
 from theurian.domain.extras import (
     DAEMON_EXTRA,
@@ -334,3 +337,33 @@ def test_the_reinstall_commands_are_the_install_commands_with_force() -> None:
     )
     for command in DAEMON_REINSTALL_COMMANDS:
         assert command in DAEMON_REINSTALL, "the sentence names both installers"
+
+
+def test_the_daemon_extra_pins_opentelemetry_api_at_or_above_1_45_2() -> None:
+    """An unused-dependency cleanup would drop the pin silently.
+
+    Below 1.45.2 the `traceparent` parse is quadratic (GHSA-mf5v-w3w3-f6cg).
+    """
+    metadata = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
+    extras = cast(
+        dict[str, list[str]],
+        cast(dict[str, object], metadata["project"])["optional-dependencies"],
+    )
+    found = [
+        req
+        for req in map(Requirement, extras[DAEMON_EXTRA])
+        if canonicalize_name(req.name) == "opentelemetry-api"
+    ]
+    specs = [list(req.specifier) for req in found]
+
+    assert (
+        len(found) == 1
+        and found[0].marker is None
+        and len(specs[0]) == 1
+        and specs[0][0].operator == "=="
+        and not specs[0][0].version.endswith(".*")
+        and Version(specs[0][0].version) >= Version("1.45.2")
+    ), (
+        f"[{DAEMON_EXTRA}] must pin opentelemetry-api==1.45.2 or later, "
+        f"once and unconditionally (#1125, GHSA-mf5v-w3w3-f6cg); found {[str(r) for r in found]}"
+    )
