@@ -1134,7 +1134,8 @@ def _gated_endpoint(
     """The row ``endpoint_id`` literally names if this caller may see it, else ``None``.
 
     The one visibility decision on a referenced id: every relation and every
-    trace hop is judged here, and a missing row is withheld like a hidden one.
+    trace hop is judged here, and a missing row, or one with no current
+    revision, is withheld like a hidden one.
     """
     # `get_item_exact_metadata`, not `get_item_exact`: a visibility decision on
     # a referenced id reads the row that id names, judged by its own status
@@ -1146,7 +1147,7 @@ def _gated_endpoint(
     # refusal's duration scaled with that body's size (0.2.3, pre-gate body
     # materialization). It reads none now.
     endpoint = store.get_item_exact_metadata(context, endpoint_id)
-    if endpoint is None:
+    if endpoint is None or endpoint.current_revision_id is None:
         return None
     if not may_surface(endpoint.status, include_unapproved=include_unapproved):
         return None
