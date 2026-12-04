@@ -292,9 +292,9 @@ class IndexBuilder:
                 # Recorded on the far side of both filters and *before* the
                 # revision check, because that is where the serve-side relation
                 # gate draws its line too.
-                visible.add(item.item_id.value)
                 if item.current_revision_id is None:
                     continue
+                visible.add(item.item_id.value)
                 revision = store.get_revision(context, item.current_revision_id)
                 if revision is None:  # pragma: no cover - a composite foreign key holds this (#24)
                     continue
