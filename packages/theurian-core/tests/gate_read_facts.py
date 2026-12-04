@@ -293,6 +293,25 @@ def gates() -> Mapping[str, Gate]:
     }
 
 
+def withholds_revisionless() -> bool:
+    """Whether `_gated_endpoint` returns `None` on a row whose `current_revision_id` is `None`.
+
+    Key: an `if` directly in its body whose first statement is `return None` and
+    whose test holds a comparison spelled `<expr>.current_revision_id is None`.
+    """
+    gate = function(tree(TOOLS_FILE), "_gated_endpoint")
+    return any(
+        isinstance(guard, ast.If)
+        and ast.unparse(guard.body[0]) == "return None"
+        and any(
+            isinstance(node, ast.Compare)
+            and ast.unparse(node).endswith(".current_revision_id is None")
+            for node in ast.walk(guard.test)
+        )
+        for guard in gate.body
+    )
+
+
 def combined(*names: str) -> Gate:
     """The named gates as one, for a record that describes several of them."""
     chosen = [gates()[name] for name in names]

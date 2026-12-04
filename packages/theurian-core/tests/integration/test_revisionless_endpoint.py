@@ -217,10 +217,11 @@ async def test_get_publishes_no_relation_to_a_revisionless_item(
     assert probe_text == control_text
 
 
+@pytest.mark.parametrize("include_unapproved", [True, False])
 def test_the_endpoint_gate_withholds_a_row_with_no_current_revision(
-    corpora: tuple[ProjectRegistry, ProjectRegistry],
+    corpora: tuple[ProjectRegistry, ProjectRegistry], include_unapproved: bool
 ) -> None:
-    """`knowledge.get` refuses a revisionless id; the endpoint gate must too, under any flag."""
+    """`knowledge.get` refuses a revisionless id; the endpoint gate must too, under either flag."""
     revisionless, _ = corpora
 
     with SqliteCanonicalStore(_database(revisionless)) as store:
@@ -229,7 +230,7 @@ def test_the_endpoint_gate_withholds_a_row_with_no_current_revision(
                 store,
                 CONTEXT,
                 ItemId(item_id),
-                include_unapproved=True,
+                include_unapproved=include_unapproved,
                 visible_sensitivities=frozenset(Sensitivity),
             )
             for item_id in (GHOST, PEER)

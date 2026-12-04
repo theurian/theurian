@@ -197,6 +197,10 @@ ADR_STATES: Final[dict[str, str]] = {
         `may_disclose`), with no direction inference; a missing endpoint withheld; and the read
         scoped to the project, as `_ITEM_METADATA_SQL`'s `project_id` scopes it and a
         `TraceNode`, which carries no project, cannot.""",
+    "gate-revision-marker": """*Amended 2026-12-04: and an endpoint with no current
+        revision withheld, as a missing one is (Amendment 5).*""",
+    "gate-revision": """The list gains that property: **an endpoint with
+        > no current revision is withheld, as a missing one is.**""",
     "resolve-at-population": """must be resolved to its knowledge item id when the edge is
         populated (reachability), never inside a hop's authority read (T-21).""",
     "owed-hop-read": """each hop endpoint read through `get_item_exact_metadata` or an equivalent
