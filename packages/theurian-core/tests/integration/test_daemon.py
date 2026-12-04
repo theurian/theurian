@@ -175,10 +175,10 @@ def test_a_valid_token_reaches_the_mcp_server(client: TestClient) -> None:
 def test_an_unauthenticated_request_never_reaches_the_sdk_trace_context_parse(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """T-6, #1117: only a bearer-token holder can reach the SDK's `extract` of
-    `params._meta`. The valid-token case is the positive control: if the patch
-    target moves in an SDK upgrade it sees 0 calls and goes RED, instead of
-    letting the 0-call cases pass vacuously."""
+    """T-6, #1117: on `/mcp`, only a bearer-token holder can reach the SDK's
+    `extract` of `params._meta`. The valid-token case is the positive control: if
+    the patch target moves in an SDK upgrade it sees 0 calls and goes RED, instead
+    of letting the 0-call cases pass vacuously."""
     import mcp.shared._otel as sdk_otel
 
     traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
