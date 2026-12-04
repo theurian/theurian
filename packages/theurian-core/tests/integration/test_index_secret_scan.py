@@ -624,6 +624,79 @@ def test_a_relation_findings_index_names_the_row_the_reader_will_open(
     )
 
 
+#: :data:`_ORDERED_EDGES` with the first edge's far end approved but revisionless
+#: (``createItem`` then ``restoreItem``) rather than a draft, and a fourth, benign
+#: edge sorting last, so the store's own index for the credential, 2, is a
+#: published row rather than past the end.
+_GHOST_ITEM = "architecture.ghost"
+_REVISIONLESS_EDGES_MIGRATION_ID = "01K1MMMMMM01234567890ABCDE"
+_REVISIONLESS_EDGES = f"""apiVersion: theurian.dev/v1
+id: {_REVISIONLESS_EDGES_MIGRATION_ID}
+createdAt: 2026-09-03T12:00:00+09:00
+author: engineer@example.com
+operations:
+  - op: createItem
+    itemId: {_GHOST_ITEM}
+    kind: architecture
+    namespace: backend
+    owner: platform-team
+  - op: restoreItem
+    itemId: {_GHOST_ITEM}
+  - op: addRelation
+    sourceItemId: {CLEAN_ITEM}
+    relationType: contradicts
+    targetItemId: {_GHOST_ITEM}
+    note: "gated: the far end has no current revision"
+  - op: addRelation
+    sourceItemId: {CLEAN_ITEM}
+    relationType: depends_on
+    targetItemId: {DIRTY_ITEM}
+    note: "{_BENIGN_NOTE}"
+  - op: addRelation
+    sourceItemId: {CLEAN_ITEM}
+    relationType: related_to
+    targetItemId: {DIRTY_ITEM}
+    note: "rotation runbook lives behind {PLANTED}"
+  - op: addRelation
+    sourceItemId: {CLEAN_ITEM}
+    relationType: verified_by
+    targetItemId: {DIRTY_ITEM}
+    note: "{_BENIGN_NOTE}"
+"""
+
+
+def test_an_edge_to_a_revisionless_item_takes_no_position_in_a_findings_index(
+    bare: Path, tmp_path: Path
+) -> None:
+    """The same claim when the withheld far end is approved with no current revision (#1034).
+
+    RED before 74b10fbc: the build counted the edge ``knowledge.get`` withholds and
+    named ``relations[2]``, the benign row after the credential.
+    """
+    _corpus(bare, dirty=CLEAN_BODY.replace("Authentication", "Rotation"))
+    (bare / f".theurian/migrations/{_REVISIONLESS_EDGES_MIGRATION_ID}-edges.yaml").write_text(
+        _REVISIONLESS_EDGES, encoding="utf-8"
+    )
+    _must(bare, "migrate", "apply")
+
+    code, payload = _in(bare, "index", "build")
+    published = asyncio.run(_relations_of(tmp_path / "datadir", CLEAN_ITEM))
+
+    assert code == 6, payload
+    [note_line] = [line for line in _findings(payload) if ":relations[" in line]
+    reported = int(note_line.split("relations[", 1)[1].split("]", 1)[0])
+    assert reported < len(published) and PLANTED in (published[reported]["note"] or ""), (
+        f"a reader following relations[{reported}] does not read the reported note: {published}"
+    )
+    assert len(published) == 3, (
+        f"the edge to the revisionless item is published, so the two numberings agree and "
+        f"this case cannot fail: {published}"
+    )
+    assert reported not in {0, 2}, (
+        "the fixture no longer makes the answer neither `relations[0]` nor the store's own 2"
+    )
+
+
 def test_an_anchor_findings_index_names_the_anchor_that_carries_it(bare: Path) -> None:
     """The same claim on the other channel, where a one-anchor fixture proves nothing.
 
