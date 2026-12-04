@@ -51,7 +51,10 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   on each endpoint of a relation withheld a missing endpoint and judged status
   and sensitivity, but did not check for a current revision. It now withholds
   such an endpoint as it withholds an absent one, and the relation is left out
-  of `relations`.
+  of `relations`. `index build`'s secret scan no longer scans the note on that
+  relation either, because `knowledge.get` no longer publishes it, so a
+  relation-note finding's `relations[N]` names the row `knowledge.get` publishes
+  even when that relation sorts before the row.
 
 ## [0.6.0] - 2026-12-02
 

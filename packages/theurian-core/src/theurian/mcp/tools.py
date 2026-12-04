@@ -1133,9 +1133,9 @@ def _gated_endpoint(
 ) -> KnowledgeItem | None:
     """The row ``endpoint_id`` literally names if this caller may see it, else ``None``.
 
-    The one visibility decision on a referenced id: every relation and every
-    trace hop is judged here, and a missing row, or one with no current
-    revision, is withheld like a hidden one.
+    The one visibility decision on a referenced id: every relation is judged
+    here, and a missing row, or one with no current revision, is withheld like a
+    hidden one.
     """
     # `get_item_exact_metadata`, not `get_item_exact`: a visibility decision on
     # a referenced id reads the row that id names, judged by its own status

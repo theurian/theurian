@@ -356,11 +356,11 @@ class OkfExporter:
                 rows.append((item, revision))
             # **The relation gate's population is the concepts this walk produced,
             # and it is derived from `rows` rather than accumulated beside them so
-            # the two cannot drift.** `index_builder` and
-            # `mcp.tools._relation_is_visible` gate on the set that cleared both
-            # authority filters -- correct for them, because `knowledge.get`
-            # publishes an edge to an approved in-ceiling item whether or not that
-            # item has a current revision to serve. A bundle cannot: it *renders a
+            # the two cannot drift.** Until 2026-12-04 (#1034), `index_builder` and
+            # `mcp.tools._relation_is_visible` gated on the set that cleared both
+            # authority filters -- correct for them then, because `knowledge.get`
+            # published an edge to an approved in-ceiling item whether or not that
+            # item had a current revision to serve. A bundle cannot: it *renders a
             # link* to the far end's concept document, and an item with no current
             # revision produces no such file. Gated on the wider set, a bundle
             # shipped `/<namespace>/<id>.md` in both channels and wrote no such
@@ -368,6 +368,14 @@ class OkfExporter:
             # restoreItem, addRelation) and exactly what decision 4's "no exported
             # link is broken within the bundle" denies (round one, code review and
             # adversarial HIGH).
+            #
+            # This set was already the narrower one; what changed on 2026-12-04 is
+            # that serve and the build agree with it. `_gated_endpoint` withholds an
+            # endpoint with no current revision, as it withholds a missing one,
+            # because a far end with no revision has nothing a reader can open; and
+            # the build's `visible` takes an item only after its revision check. So
+            # serve, build and export judge one predicate: both filters cleared and
+            # a current revision.
             exported = {item.item_id.value for item, _ in rows}
             # A second pass, because an edge's visibility depends on *both* ends
             # and the far one may not have been walked yet.

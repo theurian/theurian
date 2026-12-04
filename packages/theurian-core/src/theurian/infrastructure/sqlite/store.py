@@ -532,11 +532,13 @@ class SqliteCanonicalStore:
         """`get_item_metadata` with no `_resolve_alias` (T-21), the body-free
         counterpart of `get_item_exact`.
 
-        `_relation_is_visible` gates each endpoint on status and sensitivity alone
-        and never needs the body, so it reads the row the id literally names
-        through this: a visibility decision on a *referenced* id judges the named
-        row by its own status, and now does so without materialising that row's
-        body (0.2.3).
+        `_relation_is_visible` gates each endpoint, through `_gated_endpoint`, on
+        status, sensitivity and, since 2026-12-04 (#1034), a non-null
+        `current_revision_id` -- three columns of this row, the last a pointer and
+        not the body -- and never needs the body, so it reads the row the id
+        literally names through this: a visibility decision on a *referenced* id
+        judges the named row by its own status, and now does so without
+        materialising that row's body (0.2.3).
         """
         return self._read_one(
             _ITEM_METADATA_SQL,
