@@ -42,6 +42,17 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   SQLite's `-shm` and an empty `-wal` beside an existing one; the database and
   `active.json` are unchanged.
 
+### Security
+
+- **`[daemon]` now pins `opentelemetry-api==1.45.2`**
+  ([#1125](https://github.com/theurian/theurian/issues/1125)). An installation
+  whose resolved `opentelemetry-api` was 1.45.1 or earlier parsed a
+  caller-supplied `traceparent` in quadratic time (GHSA-mf5v-w3w3-f6cg),
+  synchronously on the daemon's event loop, and only a bearer-token holder could
+  trigger it. `mcp`'s own requirement, `opentelemetry-api>=1.28.0`, admits those
+  versions. An installation that resolved an affected version is remedied by
+  upgrading `opentelemetry-api` to 1.45.2 or later.
+
 ## [0.6.0] - 2026-12-02
 
 ### Security

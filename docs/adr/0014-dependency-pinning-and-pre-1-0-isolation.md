@@ -130,6 +130,10 @@ Several dependencies are also young:
   `pyproject.toml`'s `[tool.ruff.lint.flake8-tidy-imports.banned-api]` has a
   single entry, `theurian.infrastructure` (ADR-0003), and the boundary the test
   enforces is the whole `infrastructure` package.
+- `[daemon]` pins `opentelemetry-api`, which Core never imports, because `mcp`
+  parses a caller's trace context on every request and its own requirement
+  (`>=1.28.0`) admits the quadratic-time `traceparent` versions
+  ([#1125](https://github.com/theurian/theurian/issues/1125)).
 
 Still owed, with the milestone that will satisfy it:
 
