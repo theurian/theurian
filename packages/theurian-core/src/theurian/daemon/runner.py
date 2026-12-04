@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import logging
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
@@ -202,6 +203,8 @@ def serve(
             port=port,
             started_at=datetime.now(UTC).isoformat(),
         )
+        # No caller text may reach a quadratic renderer: own root before mcp installs Rich (#1128).
+        logging.basicConfig(level="INFO", format="%(asctime)s %(levelname)s %(name)s: %(message)s")
         app = build_app(config, build_server(ProjectRegistry.default(resolved), grant))
 
         uvicorn.run(app, host=host, port=port, log_level=LOG_LEVEL, access_log=False)
