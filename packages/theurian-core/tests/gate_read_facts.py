@@ -90,9 +90,8 @@ def function(module: ast.Module, name: str) -> ast.FunctionDef | ast.AsyncFuncti
 def module_reach(module: ast.Module, name: str) -> ast.Module:
     """*name* and the top-level functions of *module* it names, transitively, as one tree.
 
-    Key: a bare name equal to a top-level function of *module*, called or handed on
-    (``functools.partial(_gated_endpoint, ...)``). A method, a nested function or an
-    import is not followed.
+    Key: a bare name equal to a top-level function of *module*, called or handed on.
+    A method, a nested function or an import is not followed.
     """
     defined = {
         node.name: node

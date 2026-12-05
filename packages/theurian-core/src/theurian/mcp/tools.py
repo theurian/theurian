@@ -1290,8 +1290,8 @@ def _refuse_unreadable_item(
 ) -> NoReturn:
     """Refuse an item id that is absent, withheld or has no current revision.
 
-    Raises one of two messages: the integrity refusal when the state is damaged,
-    else the not-present refusal.
+    Raises one of two messages: the integrity refusal when `_measure_integrity`
+    reports a disagreement, else the not-present refusal.
     """
     # "Not present" and "damaged" are different answers with the same
     # shape, and #30 is the case where the damage *is* the absence.

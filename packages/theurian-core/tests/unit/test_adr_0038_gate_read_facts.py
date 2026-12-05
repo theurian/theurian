@@ -194,9 +194,9 @@ _MODULE: Final = textwrap.dedent(
 def test_the_module_reach_follows_a_function_called_or_handed_on_and_nothing_else() -> None:
     """RED means the relation gate's scope stops at `_relation_is_visible` again, or widens.
 
-    `_relation_is_visible` hands `_gated_endpoint` to `functools.partial` rather than
-    calling it, and the gate's read lives there; a reach keyed on calls alone read
-    the gate as making no read at all.
+    The gate's read lives in `_gated_endpoint`, a second top-level function that
+    `_relation_is_visible` calls; a reach that stopped at `_relation_is_visible`
+    would read the gate as making no read at all.
     """
     module = ast.parse(_MODULE)
 
