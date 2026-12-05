@@ -201,8 +201,8 @@ DISCLOSURE_GATE = may_disclose.__name__
 #: The set ``may_surface``'s docstring enumerates by key and mcp/results.py names — the
 #: set they got wrong: both said "three layers" and the module docstring said
 #: *four* callers while the tree held five — the fifth,
-#: ``mcp/tools.py :: _relation_is_visible``, gates each relation endpoint on
-#: ``knowledge.get`` and was added after the count was written. A count in a
+#: ``mcp/tools.py :: _relation_is_visible`` (``_gated_endpoint`` since #1034), gates each
+#: relation endpoint on ``knowledge.get`` and was added after the count was written. A count in a
 #: docstring is enforced by nothing; this set is.
 #:
 #: By responsibility, and the behavioural test that holds each to
@@ -246,7 +246,7 @@ STATUS_GATE_CALL_SITES = {
     ("application/okf_export.py", "OkfExporter._walk"),
     ("application/visibility.py", "CanonicalVisibility._may_surface"),
     ("mcp/search.py", "_scan"),
-    ("mcp/tools.py", "_relation_is_visible"),
+    ("mcp/tools.py", "_gated_endpoint"),
     ("mcp/tools.py", "register.knowledge_get"),
     # The write-intent tools' caller-scoped lookup of the current revision and labels
     # (ADR-0032 decision 6): it consults the gate so an item this caller may not see answers
@@ -289,7 +289,7 @@ STATUS_GATE_WRITER_SITES = {
 STATUS_GATE_READER_SITES = {
     ("application/visibility.py", "CanonicalVisibility._may_surface"),
     ("mcp/search.py", "_scan"),
-    ("mcp/tools.py", "_relation_is_visible"),
+    ("mcp/tools.py", "_gated_endpoint"),
     ("mcp/tools.py", "register.knowledge_get"),
     ("mcp/tools.py", "register._draft_only_proposals.current_item"),
     ("application/proposal_service.py", "_refuse_a_retired_item"),
@@ -361,7 +361,7 @@ DISCLOSURE_GATE_CALL_SITES = {
     # ceiling two different ways.
     ("application/okf_export.py", "OkfExporter._walk"),
     ("application/visibility.py", "CanonicalVisibility._may_surface"),
-    ("mcp/tools.py", "_relation_is_visible"),
+    ("mcp/tools.py", "_gated_endpoint"),
     ("mcp/tools.py", "register.knowledge_get"),
     # The write-intent tools' caller-scoped lookup of the current revision and labels
     # (ADR-0032 decision 6): the disclosure half of the same lookup, so an item above the

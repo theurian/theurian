@@ -569,7 +569,7 @@ def test_three_more_registered_gate_sites_decode_a_row_before_they_judge_it() ->
         for node in ast.parse(register.read_bytes()).body
         if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "STATUS_GATE_CALL_SITES"
     ]
-    neighbour = _function("mcp/tools.py", "_relation_is_visible")
+    neighbour = _function("mcp/tools.py", "_gated_endpoint")
     write_tools = _function("mcp/tools.py", "current_item")
     [visibility] = [
         node
@@ -579,7 +579,7 @@ def test_three_more_registered_gate_sites_decode_a_row_before_they_judge_it() ->
     methods = {node.name: node for node in visibility.body if isinstance(node, ast.FunctionDef)}
 
     assert {
-        ("mcp/tools.py", "_relation_is_visible"),
+        ("mcp/tools.py", "_gated_endpoint"),
         ("mcp/tools.py", "register._draft_only_proposals.current_item"),
         ("application/visibility.py", "CanonicalVisibility._may_surface"),
     } <= status_sites

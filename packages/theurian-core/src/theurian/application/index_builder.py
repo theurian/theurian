@@ -253,12 +253,19 @@ class IndexBuilder:
         # mean what it says -- the ordering `ProposalService._scan_for_secrets`
         # records for the same control.
         scanning = request.secret_scan is not SecretScanPolicy.OFF
-        # Every item that cleared *both* filters, whether or not it has a revision
-        # to index. It is the relation gate's population, not the index's: an
-        # approved, in-ceiling item with no current revision serves no
-        # `knowledge.get` of its own and is still a legitimate far end of an edge
-        # published from one that does -- exactly what `mcp.tools
-        # ._relation_is_visible` asks `get_item_exact_metadata` about each endpoint.
+        # Every item that cleared *both* filters and has a current revision: the
+        # relation gate's population, by the predicate `mcp.tools._relation_is_visible`
+        # applies, through `_gated_endpoint`, to what `get_item_exact_metadata`
+        # returns for each endpoint.
+        #
+        # Narrowed 2026-12-04 (#1034) from "a legitimate far end of an edge
+        # published from one that does" (#524): until then the set also took an
+        # approved, in-ceiling item with no current revision, because serve
+        # published an edge to one and the build judges what serve publishes. That
+        # was alignment, not a claim that such an item can be opened -- its own
+        # `knowledge.get` refused it. Serve now withholds an endpoint with no
+        # current revision, as it withholds a missing one, so the set narrows with
+        # it and the alignment holds.
         visible: set[str] = set()
         # The items whose `knowledge.get` would publish a relation list at all, in
         # walk order, so the second pass is deterministic.
@@ -289,12 +296,14 @@ class IndexBuilder:
                 # the label it was authored under.
                 if not may_disclose(item.sensitivity, visible=request.visible_sensitivities):
                     continue
-                # Recorded on the far side of both filters and *before* the
-                # revision check, because that is where the serve-side relation
-                # gate draws its line too.
-                visible.add(item.item_id.value)
                 if item.current_revision_id is None:
                     continue
+                # Recorded on the far side of both filters and of the revision
+                # check, because that is where the serve-side relation gate,
+                # `_gated_endpoint`, draws its line too. Until 2026-12-04 (#1034)
+                # it was recorded *before* the revision check, for the same
+                # reason: the serve gate did not check for a revision then.
+                visible.add(item.item_id.value)
                 revision = store.get_revision(context, item.current_revision_id)
                 if revision is None:  # pragma: no cover - a composite foreign key holds this (#24)
                     continue
@@ -642,8 +651,11 @@ def both_ends_visible(relation: KnowledgeRelation, visible: Container[str]) -> b
 
     The rule ``mcp.tools._relation_is_visible`` enforces on the serve side, asked
     of the set the build's own walk produced rather than of a second read: an
-    endpoint that cleared ``may_surface`` and ``may_disclose`` is in ``visible``,
-    and one the corpus does not hold is not. **Both** ends, because
+    endpoint that cleared ``may_surface`` and ``may_disclose`` and has a current
+    revision is in ``visible``, and one the corpus does not hold is not. Until
+    2026-12-04 (#1034) an endpoint with no current revision was in ``visible`` too,
+    because the serve gate then published an edge to one; that gate now withholds
+    such an endpoint, as it withholds a missing one. **Both** ends, because
     ``list_relations`` answers in the stored orientation for every
     non-invertible type -- so an incoming edge from a withheld item arrives with
     the *fetched* item as its target, and a gate on the target alone would look
@@ -673,10 +685,15 @@ def _relation_secrets(
     caller may see, so an edge to a withheld item must not reach this count either
     -- a number that moved with a row the build refused to index is the shape T-17
     took. ``visible`` is the set of ids that cleared both filters in the walk
-    above, which is the same answer ``_relation_is_visible`` reaches through
-    ``get_item_exact_metadata`` for each endpoint and costs no second read; an
-    endpoint absent from the corpus is absent from the set, so a dangling edge is
-    withheld rather than scanned.
+    above and have a current revision, which is the same answer
+    ``_relation_is_visible`` reaches through ``get_item_exact_metadata`` for each
+    endpoint and costs no second read; an endpoint absent from the corpus is absent
+    from the set, so a dangling edge is withheld rather than scanned, and so is an
+    edge to an item with no current revision. Until 2026-12-04 (#1034) the set
+    held every id that cleared both filters, revision or not, because the serve
+    gate then published an edge to a revisionless item. It now withholds that edge,
+    and a build that kept numbering it named a later edge's finding one position
+    too high per such edge -- the misdirection the next paragraph records.
 
     **The index is a position in the published list, so the gate runs before the
     ``enumerate`` and not inside it.** ``knowledge.get`` emits the gate-cleared

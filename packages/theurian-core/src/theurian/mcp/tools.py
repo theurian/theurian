@@ -32,7 +32,7 @@ import shlex
 from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, NoReturn
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError as SdkToolError
@@ -87,7 +87,7 @@ from theurian.domain.identifiers import (
     RevisionId,
     TaskId,
 )
-from theurian.domain.knowledge import KnowledgeRelation, SourceAnchor
+from theurian.domain.knowledge import KnowledgeItem, KnowledgeRelation, SourceAnchor
 from theurian.domain.ports.canonical_store import CanonicalReadSession
 from theurian.domain.ports.determinism import Clock
 from theurian.domain.proposal import Evidence
@@ -1123,6 +1123,41 @@ def _measure_integrity(
     )
 
 
+def _gated_endpoint(
+    store: CanonicalReadSession,
+    context: RequestContext,
+    endpoint_id: ItemId,
+    *,
+    include_unapproved: bool,
+    visible_sensitivities: frozenset[Sensitivity],
+) -> KnowledgeItem | None:
+    """The row ``endpoint_id`` literally names if this caller may see it, else ``None``.
+
+    The one visibility decision on a referenced id: every relation
+    `knowledge.get` publishes is judged here, and a missing row, or one with no
+    current revision, is withheld like a hidden one. `index_builder`'s
+    `both_ends_visible` and the OKF export judge relations without calling it.
+    """
+    # `get_item_exact_metadata`, not `get_item_exact`: a visibility decision on
+    # a referenced id reads the row that id names, judged by its own status
+    # (resolving the alias here would let a rejected endpoint that is also an
+    # alias key clear the gate as the approved item the alias points at --
+    # SEC-13, T-21). The *metadata* form because this gate reads the row's
+    # `status`, `sensitivity` and, since 2026-12-04 (#1034), its
+    # `current_revision_id` pointer, and never the body: the joined `get_item_exact`
+    # materialised a *withheld* endpoint's body before withholding it, so the
+    # refusal's duration scaled with that body's size (0.2.3, pre-gate body
+    # materialization). It reads none now.
+    endpoint = store.get_item_exact_metadata(context, endpoint_id)
+    if endpoint is None or endpoint.current_revision_id is None:
+        return None
+    if not may_surface(endpoint.status, include_unapproved=include_unapproved):
+        return None
+    if not may_disclose(endpoint.sensitivity, visible=visible_sensitivities):
+        return None
+    return endpoint
+
+
 def _relation_is_visible(
     store: CanonicalReadSession,
     context: RequestContext,
@@ -1167,8 +1202,9 @@ def _relation_is_visible(
     response (SEC-13, T-21). So each endpoint is read through
     :meth:`~theurian.domain.ports.canonical_store.CanonicalReadSession.get_item_exact_metadata`,
     the row the id literally names -- its pointer columns alone, since this gate
-    reads only ``status`` and ``sensitivity`` and a withheld endpoint's body must
-    not be read to withhold it (0.2.3). The principle the split records:
+    reads that row's ``status``, ``sensitivity`` and, since 2026-12-04 (#1034),
+    ``current_revision_id`` pointer, and a withheld endpoint's body must not be
+    read to withhold it (0.2.3). The principle the split records:
     **reachability may resolve an alias; authority -- a visibility decision on a
     referenced id -- must read the literally-named row.** The cost is one extra
     primary-key lookup per edge for the near end, which is the fetched item and
@@ -1181,24 +1217,17 @@ def _relation_is_visible(
     and neither becomes safe because the endpoint is confidential rather than
     rejected.
     """
-    for endpoint_id in (relation.source_item_id, relation.target_item_id):
-        # `get_item_exact_metadata`, not `get_item_exact`: a visibility decision on
-        # a referenced id reads the row that id names, judged by its own status
-        # (resolving the alias here would let a rejected endpoint that is also an
-        # alias key clear the gate as the approved item the alias points at --
-        # SEC-13, T-21). The *metadata* form because this gate reads only `status`
-        # and `sensitivity` and never the body: the joined `get_item_exact`
-        # materialised a *withheld* endpoint's body before withholding it, so the
-        # refusal's duration scaled with that body's size (0.2.3, pre-gate body
-        # materialization). It reads none now.
-        endpoint = store.get_item_exact_metadata(context, endpoint_id)
-        if endpoint is None:
-            return False
-        if not may_surface(endpoint.status, include_unapproved=include_unapproved):
-            return False
-        if not may_disclose(endpoint.sensitivity, visible=visible_sensitivities):
-            return False
-    return True
+    return all(
+        _gated_endpoint(
+            store,
+            context,
+            endpoint_id,
+            include_unapproved=include_unapproved,
+            visible_sensitivities=visible_sensitivities,
+        )
+        is not None
+        for endpoint_id in (relation.source_item_id, relation.target_item_id)
+    )
 
 
 def _tenant_boundary_refusal(grant: AuthorizationGrant) -> ToolError:
@@ -1250,6 +1279,56 @@ def _relative_posix(path: Path, root: Path) -> str:
         return path.relative_to(root).as_posix()
     except ValueError:  # pragma: no cover - every path here is built from the root
         return path.as_posix()
+
+
+def _refuse_unreadable_item(
+    store: SqliteCanonicalStore,
+    context: RequestContext,
+    active: ActiveState,
+    project_id: str,
+    item_id: str,
+) -> NoReturn:
+    """Refuse an item id that is absent, withheld or has no current revision.
+
+    Raises one of two messages: the integrity refusal when the state is damaged,
+    else the not-present refusal.
+    """
+    # "Not present" and "damaged" are different answers with the same
+    # shape, and #30 is the case where the damage *is* the absence.
+    # The check below takes both measurements -- migration rows
+    # against the pointer, surfaceable items against what the writer
+    # recorded -- and when either disagrees, the state that failed to
+    # produce this item is itself damaged, so "could not be fully
+    # read" is the honest answer and "not present" would be a claim
+    # about a store nobody could read in full. `get` refuses with a
+    # bare string and no field, so the distinction lives in the
+    # message; the remedy is the same rebuild either way.
+    #
+    # It does not say that *this* item's row is the damaged one, and
+    # it stays silent for damage that moves neither count -- a corrupt
+    # `knowledge_items.item_id` is the measured case, and there the
+    # refusal below ("is not present", naming no remedy) is still what
+    # a caller gets for a row that exists and cannot be read.
+    #
+    # The message is a function of the caller's own `project_id` and of
+    # nothing else. Which comparison fired does not reach it, and it
+    # is byte-identical for an absent id, a withheld one and a
+    # malformed pointer -- a message that varied would answer, over a
+    # damaged database, the question SEC-13 refuses to answer over a
+    # healthy one.
+    if _measure_integrity(store, context, active) is not None:
+        msg = (
+            f"Project {project_id!r} could not be fully read: its derived state "
+            f"disagrees with its own records about what it holds, so an item "
+            f"present in the canonical migrations may be missing from it. "
+            f"{INTEGRITY_REMEDY}"
+        )
+        raise ToolError(msg)
+    # Deliberately the same message as "absent". A distinct one would
+    # confirm that a retired item exists at that id, which is the
+    # inference SEC-13 exists to prevent.
+    msg = f"{item_id!r} is not present in project {project_id!r}."
+    raise ToolError(msg)
 
 
 def _closed_value[E](enum_cls: type[E], raw: str, field: str) -> E:
@@ -2348,7 +2427,8 @@ def register(  # noqa: PLR0915 -- one registration per tool; splitting hides the
 
         with SqliteCanonicalStore(database) as store:
             # `get_item_metadata`, not `get_item`: the gate below decides on
-            # `status` and `sensitivity`, both on the pointer row, and a *withheld*
+            # `status` and `sensitivity`, and then on whether `current_revision_id`
+            # is None, all on the pointer row, and a *withheld*
             # item's body must not be read before it is refused. `get_item` joins
             # the current revision and materialises its body, so refusing a withheld
             # item after that read made the refusal's duration scale with the body's
@@ -2368,42 +2448,7 @@ def register(  # noqa: PLR0915 -- one registration per tool; splitting hides the
                 or not may_disclose(item.sensitivity, visible=grant.sensitivities)
             )
             if item is None or item.current_revision_id is None or withheld:
-                # "Not present" and "damaged" are different answers with the same
-                # shape, and #30 is the case where the damage *is* the absence.
-                # The check below takes both measurements -- migration rows
-                # against the pointer, surfaceable items against what the writer
-                # recorded -- and when either disagrees, the state that failed to
-                # produce this item is itself damaged, so "could not be fully
-                # read" is the honest answer and "not present" would be a claim
-                # about a store nobody could read in full. `get` refuses with a
-                # bare string and no field, so the distinction lives in the
-                # message; the remedy is the same rebuild either way.
-                #
-                # It does not say that *this* item's row is the damaged one, and
-                # it stays silent for damage that moves neither count -- a corrupt
-                # `knowledge_items.item_id` is the measured case, and there the
-                # refusal below ("is not present", naming no remedy) is still what
-                # a caller gets for a row that exists and cannot be read.
-                #
-                # The message is a function of the caller's own `projectId` and of
-                # nothing else. Which comparison fired does not reach it, and it
-                # is byte-identical for an absent id, a withheld one and a
-                # malformed pointer -- a message that varied would answer, over a
-                # damaged database, the question SEC-13 refuses to answer over a
-                # healthy one.
-                if _measure_integrity(store, context, active) is not None:
-                    msg = (
-                        f"Project {projectId!r} could not be fully read: its derived state "
-                        f"disagrees with its own records about what it holds, so an item "
-                        f"present in the canonical migrations may be missing from it. "
-                        f"{INTEGRITY_REMEDY}"
-                    )
-                    raise ToolError(msg)
-                # Deliberately the same message as "absent". A distinct one would
-                # confirm that a retired item exists at that id, which is the
-                # inference SEC-13 exists to prevent.
-                msg = f"{itemId!r} is not present in project {projectId!r}."
-                raise ToolError(msg)
+                _refuse_unreadable_item(store, context, active, projectId, itemId)
 
             # Through the guarded dereference, not `get_revision`: a pointer at a
             # sibling item's revision is type-valid, keeps the composite foreign

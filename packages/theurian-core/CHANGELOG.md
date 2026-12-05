@@ -56,6 +56,18 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   SQLite's `-shm` and an empty `-wal` beside an existing one; the database and
   `active.json` are unchanged.
 
+- **`knowledge.get` no longer lists a relation to an item that has no current
+  revision** ([#1034](https://github.com/theurian/theurian/issues/1034)). An
+  item exists before its first revision is upserted, and `createItem` followed
+  by `restoreItem` leaves one `approved` with no revision. `knowledge.get`
+  refused that item's id as not present, yet on a visible item with a relation
+  to it, `relations` listed the relation with that id and its `note`: the gate
+  on each endpoint of a relation withheld a missing endpoint and judged status
+  and sensitivity, but did not check for a current revision. It now withholds
+  such an endpoint as it withholds an absent one, and the relation is left out
+  of `relations`. `index build`'s secret scan no longer scans the note on that
+  relation either, because `knowledge.get` no longer publishes it.
+
 ## [0.6.0] - 2026-12-02
 
 ### Security

@@ -607,8 +607,8 @@ def _relation(source: ItemId, target: ItemId) -> KnowledgeRelation:
 
 
 def test_relation_gate_reads_no_body_for_a_withheld_endpoint(database: Path) -> None:
-    """Gating a relation to a withheld endpoint reads only status and sensitivity,
-    never the endpoint's 8 MiB body (RED before 0.2.3's ``get_item_exact_metadata``)."""
+    """Gating a relation to a withheld endpoint reads no body, so not the endpoint's
+    8 MiB one (RED before 0.2.3's ``get_item_exact_metadata``)."""
     with _BodyReadCounter(SqliteCanonicalStore(database)) as store:
         visible = _relation_is_visible(
             store,

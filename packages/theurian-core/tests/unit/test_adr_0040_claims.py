@@ -69,6 +69,7 @@ from adr_0039_support import (
     _table,
     _trees,
 )
+from gate_read_facts import withholds_revisionless
 
 from theurian.domain.identifiers import _DOTTED_PATTERN, ItemId
 from theurian.domain.migration import MIGRATION_ENGINE_VERSION
@@ -594,6 +595,17 @@ def test_decision_6_quotes_the_roadmap_security_row_verbatim(quote: str) -> None
 
     assert collapsed(quote) in _security_row()
     assert collapsed(quote) in quoted
+
+
+def test_decision_6_withholds_an_endpoint_with_no_current_revision_as_the_gate_does() -> None:
+    assert withholds_revisionless(), (
+        "ADR-0040 §6 withholds an endpoint with no current revision, and `_gated_endpoint` "
+        "no longer does"
+    )
+    assert collapsed(
+        "A missing endpoint is withheld, exactly as a withheld one is. *Amended 2026-12-04: so "
+        "is an endpoint with no current revision"
+    ) in _under("### 6. ")
 
 
 def test_the_response_table_holds_exactly_the_six_recorded_edges_fields() -> None:

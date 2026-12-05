@@ -343,9 +343,9 @@ def test_an_item_with_no_current_revision_is_no_concept_and_no_relation_target(
 
     An approved, in-ceiling item with a `NULL` `current_revision_id` is what
     `createItem` plus `restoreItem` leaves behind, and it is a legal relation
-    endpoint in canonical state: `knowledge.get` publishes an edge to it, which is
-    why `index_builder` and `mcp.tools._relation_is_visible` gate on the set that
-    cleared both authority filters. A bundle cannot follow them there -- it
+    endpoint in canonical state: until 2026-12-04 (#1034) `knowledge.get` published
+    an edge to it, which is why `index_builder` and `mcp.tools._relation_is_visible`
+    gated on the set that cleared both authority filters. A bundle could not follow them there -- it
     *renders a link* to the far end's concept document, and this item produces no
     such file -- so gating on that wider set put `/has-none.md` in both channels
     of a bundle that wrote no such member (round one, code review and adversarial
