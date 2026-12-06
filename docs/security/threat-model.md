@@ -369,6 +369,23 @@ non-credential members of the class: another daemon's data directory, the ids of
 other repositories in the registry, and the message of any exception a probe
 raises.
 
+> **Corrected in [#1128](https://github.com/theurian/theurian/issues/1128): the
+> paragraph below ends "The property holds because nothing in this stack logs
+> request headers at all", and this entry's residual began "what holds is that no
+> component in this stack logs a request header". Both are false.** They
+> generalised from uvicorn's access formatter and two `initialize` requests,
+> neither carrying an invalid `Host` or `Origin`. mcp 2.3.0 logs an invalid
+> `Host` or `Origin` header verbatim at WARNING
+> (`mcp/server/transport_security.py:69`, `:91`), a check the daemon enables
+> (`daemon/server.py:307-310`); T-6's #1128 block records what that line cost and
+> what it still writes. The check reads only `request.headers.get("host")` and
+> `.get("origin")` (`transport_security.py:114`, `:119`), so `Authorization` is
+> not among what it logs. The measurement below, and
+> `test_the_token_never_reaches_the_log` — which asserts the token is absent from
+> a real daemon's log after an authenticated session lists the tools — are
+> unaffected. The paragraph below is left as measured; the residual is restated
+> over what holds.
+
 **What keeps the token out of that log is not `access_log=False`, and this was
 measured rather than reasoned.** `daemon/runner.py` runs uvicorn with
 `access_log=False` and `log_level="warning"`, and the e2e test's docstring reads
@@ -417,10 +434,13 @@ in terminal scrollback through the traceback renderer. Relying on a dependency's
 default is worth knowing about at the next upgrade; it is not worth a mitigation
 today.
 
-**Residual risk:** what holds is that no component in this stack logs a request
-header, which is a property of the components rather than a rule anyone stated.
-A second logging surface — a structured audit trail, an error reporter, a CLI
-that logs to disk, a middleware that dumps headers on 5xx — inherits none of it,
+**Residual risk:** what holds is that the request-header logging this entry has
+read — uvicorn's access formatter and mcp's `Host` and `Origin` checks — does not
+name the `Authorization` header, which is a property of those components rather
+than a rule anyone stated. Other request headers do reach the log: an invalid
+`Host` or `Origin` header, verbatim (above). A second logging surface — a
+structured audit trail, an error reporter, a CLI that logs to disk, a
+middleware that dumps headers on 5xx — inherits none of it,
 and neither the assertions above nor `access_log=False` would notice.
 
 #### T-11 — A client authorized for Project A reads Project B (EoP, High)
@@ -1459,8 +1479,10 @@ an `initialize` carrying `_meta` gets 401 and zero `extract` calls with no token
 and with a wrong one, and 200 and one call, carrying the sent `traceparent`, with
 the valid one.
 
-What one parse costs is set by the log handler its warnings reach and by the
-installed `opentelemetry-api`. Two advisories cover
+What one parse costs is set by the log handler its warnings reach — since
+[#1128](https://github.com/theurian/theurian/issues/1128) the daemon's own plain
+stderr handler, below — and by the installed `opentelemetry-api`. Two
+advisories cover
 it below 1.45.2: GHSA-xcq7-p3pf-p88h (unbounded `tracestate` parsing, fixed in
 1.45.1) and GHSA-mf5v-w3w3-f6cg (quadratic-time `traceparent` parsing, fixed in
 1.45.2), the second naming MCP request metadata (`params._meta`) as a relevant
@@ -1505,24 +1527,94 @@ upgrading Core to 0.6.0 or later. This closure is of the API's own
 change, makes `extract` run whichever `opentelemetry_propagator` entry points it
 names; the parse cost of one another distribution registers is outside this pin.
 
-**Residual, filed as [#1128](https://github.com/theurian/theurian/issues/1128)
-and graded there: an oversized `baggage` value costs time quadratic in its length
-on 1.45.2 too, so #1125 does not cover it.** 1.45.2 drops a `baggage` value over
-8,192 UTF-8 bytes, but first logs the whole value at WARNING
-(`opentelemetry/baggage/propagation/__init__.py:93-97`); every
+**Closed by [#1128](https://github.com/theurian/theurian/issues/1128): an
+oversized `baggage` value cost time quadratic in its length on 1.45.2 too, so
+#1125 did not cover it, and an invalid `Host` or `Origin` header cost the
+same.** 1.45.2
+drops a `baggage` value over 8,192 UTF-8 bytes, but first logs the whole value at
+WARNING (`opentelemetry/baggage/propagation/__init__.py:93-97`); every
 `opentelemetry-api` release from 1.28.0 through 1.45.3 logs the whole value
 before dropping it (each wheel read 2026-12-04). mcp 2.3.0's
 `MCPServer.__init__` calls `logging.basicConfig` with a `RichHandler` whenever
 `rich` is importable (`mcp/server/mcpserver/server.py:267`,
 `mcp/server/mcpserver/utilities/logging.py:19-39`), which installs it on the root
-logger unless that logger already has a handler. Nothing in Theurian configures
-the root logger before `runner.serve` calls `build_server`, and Core's `typer`
-dependency requires `rich`, so every `[daemon]` installation is exposed. That handler renders the line
-in time quadratic in its length, on the event loop. Measured in process in
-`runner.serve`'s order on 1.45.2 (#1128, 2026-12-04), one authenticated
-`initialize` took 2,737.2 ms with a 25,000-byte `_meta.baggage` and 10,907.1 ms
-with a 50,000-byte one; each size #1128 timed under a plain `StreamHandler` took
-≤6.6 ms.
+logger unless that logger already has a handler. In Core 0.6.0 nothing configured
+the root logger before `runner.serve` called `build_server`, and Core's `typer`
+dependency requires `rich`, so every 0.6.0 `[daemon]` installation is exposed.
+Earlier releases pin an earlier `mcp`, whose logging setup was not read. That
+handler renders the line in time quadratic in its length, on the event loop.
+Measured in process in `runner.serve`'s order on 1.45.2 (#1128, 2026-12-04), one
+authenticated `initialize` took 2,737.2 ms with a 25,000-byte `_meta.baggage` and
+10,907.1 ms with a 50,000-byte one; each size #1128 timed under a plain
+`StreamHandler` took ≤6.6 ms.
+
+The cost was the handler's, so it reached every caller text that a logger hands
+to root. mcp 2.3.0 logs an invalid `Host` or `Origin` header whole at WARNING
+(`mcp/server/transport_security.py:69`, `:91`), a check the daemon enables
+(`daemon/server.py:307-310`), and a failed `resources/read` URI at INFO, with
+`%r` (`mcp/server/mcpserver/server.py:473`). In 0.6.0's order on 2026-12-07, a
+25,000- and a 50,000-byte `Host` header took 2,708.2 ms and 11,084.5 ms to answer
+421, and an `Origin` header 2,651.6 ms and 10,583.9 ms to answer 403, each sent
+in one write over a real socket; a 25,000-byte URI took 36.7 ms in process. All
+of these sit behind `BearerAuthMiddleware`: a `Host` request without a token gets
+401 and writes no `Invalid Host` line.
+
+**h11 bounds these headers, but not at 16 KiB.** `uv.lock` resolves neither
+`httptools` nor `uvloop`, which uvicorn's `auto` choices take when importable
+(`uvicorn/protocols/http/auto.py:6-15`, `uvicorn/loops/auto.py:7-17`), so h11
+parses the request on asyncio's selector loop. h11 refuses a header block only
+while it is still incomplete past 16 KiB (`h11/_connection.py:484-490`, the
+default `uvicorn/protocols/http/h11_impl.py:58-62` passes), so a longer one is
+parsed whole when one socket read completes it, and the selector transport
+reads up to 256 KiB at a time (`asyncio/selector_events.py:768`, CPython
+3.14.10). Against a toy ASGI app on uvicorn 0.54.0 and h11 0.16.0 (macOS
+loopback, 2026-12-07), a 25,000- and a 50,000-byte `Host` header sent in one
+write reached the app; the same headers sent in 4 KiB writes, and a
+200,000-byte one sent in one write, were refused.
+
+Since #1128, `runner.serve` calls `logging.basicConfig(level="INFO",
+format="%(asctime)s %(levelname)s %(name)s: %(message)s")` before `build_server`,
+which puts a plain stderr `StreamHandler` on the root logger at mcp's default
+level, so mcp's `basicConfig` finds a handler and does nothing. Driving
+`runner.serve` itself in process (2026-12-04), a 25,000- and a 50,000-byte
+`baggage` took 2,605.8 ms and 10,292.3 ms without the call and 3.7 ms and 2.3 ms
+with it, and the URI request 2.5 ms with it; over the socket, the `Host`
+requests took 3.5 ms and 3.3 ms with it and the `Origin` requests 2.6 ms and
+2.4 ms. Pinned by
+`packages/theurian-core/tests/integration/test_daemon_root_logging.py`.
+`::test_serve_keeps_rich_off_the_root_logger` empties the root logger, runs
+`serve` with `prepare` and `uvicorn.run` stubbed, and asserts that root held a
+handler when `build_server` ran, holds no `RichHandler` afterwards, and sits at
+`MCPServer.__init__`'s default `log_level`.
+`::test_a_warning_after_build_server_still_reaches_stderr` logs one WARNING on
+`opentelemetry.baggage.propagation` from inside the stubbed `uvicorn.run` and
+finds it on stderr as `WARNING opentelemetry.baggage.propagation: dropped …`.
+Both are RED without the call and with it moved after `build_server`.
+
+**The closure is over the handler, not over the loggers: no caller-controlled
+text reaches a quadratic renderer on the shipped path.** The swap covers every
+record that reaches the root logger, whichever logger emits it, including any
+this entry does not list. In the environment `uv.lock` resolves with every extra,
+mcp's `utilities/logging.py` is the only module outside `rich` itself that names
+`RichHandler` (`grep -rln RichHandler` over the installed `site-packages`,
+2026-12-07). The records that never reach root are uvicorn's: its `uvicorn` and
+`uvicorn.access` loggers keep their own handlers with `propagate: false`
+(`uvicorn/config.py:110`, `:112`), formatted by subclasses of
+`ColourizedFormatter`, itself a stdlib `logging.Formatter` subclass
+(`uvicorn/logging.py:14`, `:68`, `:73`).
+
+**Residual, recorded: caller-chosen text still reaches the log whole, now at
+linear cost.** #1128 changes how a line is rendered, not what it carries. The
+`baggage` value and an invalid `Host` or `Origin` header are written verbatim,
+and a URI as its `repr`, to the daemon's stderr: `<data_dir>/daemon.log` under
+the LaunchAgent (`infrastructure/services/launchagent.py:133`). With the fix, one
+request with a 25,000-byte `Host` or `Origin` header grew that log by 25,333 and
+25,335 bytes over the socket, mcp's two session lines included, and one with a
+25,000-byte URI by 50,199 bytes in process, its line carrying the URI twice. Per request, the `baggage` value and the URI are bounded
+by `MAX_REQUEST_BODY_BYTES`, and a header by h11 and one socket read, above.
+Nothing bounds how many such requests arrive; that aggregate is this entry's
+recorded deferral. It discloses nothing: the text is the caller's own, written
+to the operator's log.
 
 **Accepted design decision: the denial is per-daemon, not per-project.** Four
 concurrent searches on any *one* project refuse `knowledge.search` for every

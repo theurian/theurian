@@ -25,6 +25,30 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   installs it, Core 0.5.3 and earlier pin `opentelemetry-sdk` exactly and so
   refuse `opentelemetry-api>=1.45.2`; there the remedy is upgrading Core to
   0.6.0 or later.
+- **The daemon no longer logs through `mcp`'s `RichHandler`, which rendered some
+  caller text in time quadratic in its length**
+  ([#1128](https://github.com/theurian/theurian/issues/1128)). `mcp` 2.3.0's
+  `MCPServer` installs a `RichHandler` on the root logger when `rich` is
+  importable and the root logger has no handler. That held for every Core 0.6.0
+  daemon: `[daemon]` pins `mcp==2.3.0`, Core's `typer==0.29.1` requires `rich`,
+  and nothing configured the root logger first. Rich rendered each line on the
+  daemon's event loop, so a bearer-token holder could spend seconds of it per
+  request; in the first three rows below, twice the text took about four times
+  as long. One request, by the length of the caller text in it:
+
+  | Caller text the daemon logs | Unfixed, 25,000 B | Unfixed, 50,000 B | Fixed, 25,000 B | Fixed, 50,000 B |
+  | :-- | --: | --: | --: | --: |
+  | `_meta.baggage` on `initialize`, logged whole by `opentelemetry-api` (in process) | 2,605.8 ms | 10,292.3 ms | 3.7 ms | 2.3 ms |
+  | an invalid `Host` header, logged whole by `mcp` (over a socket) | 2,708.2 ms | 11,084.5 ms | 3.5 ms | 3.3 ms |
+  | an invalid `Origin` header, logged whole by `mcp` (over a socket) | 2,651.6 ms | 10,583.9 ms | 2.6 ms | 2.4 ms |
+  | a `resources/read` URI that fails, logged by `mcp` (in process) | 36.7 ms | — | 2.5 ms | — |
+
+  The daemon now installs a plain stderr handler on the root logger, at
+  `mcp`'s default level, before it builds the server, so `mcp`'s is never
+  installed. The daemon's log lines (`daemon.log` under the LaunchAgent) change
+  from Rich's columns to `time LEVEL logger: message`. Upgrading Core is the
+  remedy. Core releases before 0.6.0 pin an earlier `mcp`, whose logging setup
+  was not read.
 
 ### Changed
 
