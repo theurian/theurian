@@ -1134,9 +1134,11 @@ def _gated_endpoint(
     """The row ``endpoint_id`` literally names if this caller may see it, else ``None``.
 
     The one visibility decision on a referenced id: every relation
-    `knowledge.get` publishes is judged here, and a missing row, or one with no
-    current revision, is withheld like a hidden one. `index_builder`'s
-    `both_ends_visible` and the OKF export judge relations without calling it.
+    `knowledge.get` publishes is judged here, and so is every item `trace.run_trace`
+    starts from or reaches by a hop when this is its `read_endpoint`; a missing
+    row, or one with no current revision, is withheld like a hidden one.
+    `index_builder`'s `both_ends_visible` and the OKF export judge relations
+    without calling it.
     """
     # `get_item_exact_metadata`, not `get_item_exact`: a visibility decision on
     # a referenced id reads the row that id names, judged by its own status
@@ -1158,13 +1160,14 @@ def _gated_endpoint(
     return endpoint
 
 
-def _relation_is_visible(
+def _relation_is_visible(  # noqa: PLR0913 -- `memo`, for a request judging one id twice
     store: CanonicalReadSession,
     context: RequestContext,
     relation: KnowledgeRelation,
     *,
     include_unapproved: bool,
     visible_sensitivities: frozenset[Sensitivity],
+    memo: dict[ItemId, KnowledgeItem | None] | None = None,
 ) -> bool:
     """Whether **both** ends of ``relation`` are items this caller may see.
 
@@ -1216,18 +1219,24 @@ def _relation_is_visible(
     edge are exactly the pair the ``rejected`` case above was measured leaking,
     and neither becomes safe because the endpoint is confidential rather than
     rejected.
+
+    ``memo``, one request's verdicts by id, is read instead of judging an id
+    again, so an entry may only be what ``_gated_endpoint`` returned for that id
+    under these two axes.
     """
-    return all(
-        _gated_endpoint(
-            store,
-            context,
-            endpoint_id,
-            include_unapproved=include_unapproved,
-            visible_sensitivities=visible_sensitivities,
-        )
-        is not None
-        for endpoint_id in (relation.source_item_id, relation.target_item_id)
-    )
+    verdicts = {} if memo is None else memo
+    for endpoint_id in (relation.source_item_id, relation.target_item_id):
+        if endpoint_id not in verdicts:
+            verdicts[endpoint_id] = _gated_endpoint(
+                store,
+                context,
+                endpoint_id,
+                include_unapproved=include_unapproved,
+                visible_sensitivities=visible_sensitivities,
+            )
+        if verdicts[endpoint_id] is None:
+            return False
+    return True
 
 
 def _tenant_boundary_refusal(grant: AuthorizationGrant) -> ToolError:
