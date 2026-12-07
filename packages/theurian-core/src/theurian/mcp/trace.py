@@ -64,10 +64,9 @@ def run_trace(  # noqa: PLR0913 -- the request's parameters, its two gates and t
         read_endpoint=read_endpoint,
         relation_visible=relation_visible,
     )
-    if start.node_type is TraceNodeType.KNOWLEDGE:
-        item = walk.item(start.node_id)
-        if item is None or item.current_revision_id is None:
-            refuse_start()
+    # No second judgement here: a row `read_endpoint` answers has already passed one.
+    if start.node_type is TraceNodeType.KNOWLEDGE and walk.item(start.node_id) is None:
+        refuse_start()
     walk.nodes[_key(start)] = start
     frontier = [start]
     for _ in range(depth):

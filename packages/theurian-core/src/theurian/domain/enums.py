@@ -240,10 +240,10 @@ def may_surface(status: KnowledgeStatus, *, include_unapproved: bool) -> bool:
     - ``application/visibility.py :: CanonicalVisibility._may_surface`` decides
       what ``knowledge.search`` returns on its ranked answer path, and
       ``mcp/search.py :: _scan`` on its substring fallback;
-    - ``mcp/tools.py :: register.knowledge_get`` decides what ``knowledge.get``
-      hands over by id, and ``mcp/tools.py :: _gated_endpoint`` whether a
-      relation's endpoint is surfaceable; ``_relation_is_visible`` asks it of
-      both endpoints before ``knowledge.get`` publishes the relation;
+    - ``mcp/tools.py :: _readable_row`` decides what ``knowledge.get`` hands
+      over by id and, through ``_gated_endpoint``, whether a relation's endpoint
+      is surfaceable; ``_relation_is_visible`` asks it of both endpoints before
+      ``knowledge.get`` publishes the relation;
     - ``application/migration_engine.py :: revisions_to_purge``, the withdrawal
       purge, decides which revisions a still-published index must stop holding
       (ADR-0024 decision 5), the one *inverse* use -- it names what is
@@ -313,11 +313,10 @@ def may_disclose(sensitivity: Sensitivity, *, visible: frozenset[Sensitivity]) -
 
     - ``application/visibility.py :: CanonicalVisibility._may_surface``, the
       ranked path's canonical re-check;
-    - ``mcp/tools.py :: register.knowledge_get``, ``knowledge.get``'s gate on the
-      item it hands over by id;
-    - ``mcp/tools.py :: _gated_endpoint``, the gate on an endpoint of a
-      relation, which ``_relation_is_visible`` asks of both endpoints before the
-      relation is published;
+    - ``mcp/tools.py :: _readable_row``, ``knowledge.get``'s gate on the item it
+      hands over by id and, through ``_gated_endpoint``, the gate on an endpoint
+      of a relation, which ``_relation_is_visible`` asks of both endpoints before
+      the relation is published;
     - ``mcp/tools.py :: register._draft_only_proposals.current_item``, the
       write-intent tools' caller-scoped lookup of an item's current revision and
       labels, which consults it so an item above this deployment's ceiling answers
