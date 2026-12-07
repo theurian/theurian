@@ -2453,8 +2453,8 @@ def register(  # noqa: PLR0915 -- one registration per tool; splitting hides the
 
         with SqliteCanonicalStore(database) as store:
             # `get_item_metadata`, not `get_item`: the gate below decides on
-            # `status` and `sensitivity`, and then on whether `current_revision_id`
-            # is None, all on the pointer row, and a *withheld*
+            # whether `current_revision_id` is None, and then on `status` and
+            # `sensitivity`, all on the pointer row, and a *withheld*
             # item's body must not be read before it is refused. `get_item` joins
             # the current revision and materialises its body, so refusing a withheld
             # item after that read made the refusal's duration scale with the body's

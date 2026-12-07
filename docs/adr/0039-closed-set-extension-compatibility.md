@@ -137,6 +137,10 @@ The entry points an unknown value can reach refuse it as follows:
   `test_propose_kind_is_refused_at_option_parsing_naming_the_value_and_the_valid_set`
   asserts that exception, its `param.opts`, that message and both recorder
   counts.
+  *Amended in Amendment 4 (#1034):* the *Derived store row decoders* row's
+  `knowledge.get` gate is no longer two calls in `knowledge_get`: the row
+  `get_item_metadata` returns is judged by `_readable_row`. Amendment 4 gives
+  the row's `mcp/tools.py` lines as they now stand.
 ### The derived store
 
 The state hash's inputs are the migration ids and checksums, the body checksums,
@@ -257,6 +261,8 @@ scan to them:
   to `tool-context`, `retrieval-result` and `retrieval-metadata` — and the
   claims pin holds the population of that canonical spelling only, not every
   reference;
+  *Amended in Amendment 4:* it prints 11, the eleventh from
+  `knowledge-trace-input.schema.json` to `tool-context`.
 - a custom `format` value a client registers, which closes membership for that
   client though JSON Schema 2020-12 treats it as an annotation (#858);
 - a `pattern` that closes a value without spelling a member, a character class
@@ -962,3 +968,44 @@ packages/theurian-core/src/theurian/cli/propose_commands.py:152:        Knowledg
 > not retracted: the note gives the new lines only because it re-anchors the
 > row's measurement at the commit it names, and so cites that commit's lines.
 > *Context*'s other cites stay dated to `f0e4d754`.
+
+## Amendment 4 — `knowledge.get` judges its item in `_readable_row`, and a trace schema adds a cross-file `$ref` (2026-12-07, #1034)
+
+> **This is an append-only amendment.** #1034's traversal engine stage moves
+> two sentences of *Context*. Neither line is edited, since ADR-0040's claims
+> pin holds every line this record had at `5ad30799` in place (Amendment 2);
+> each carries a marker pointing here. The lines this amendment gives as
+> current are read at `07904139`, a commit on the branch of #1034's engine
+> pull request.
+>
+> - **The *Derived store row decoders* row** says `knowledge.get`'s first store
+>   read, `get_item_metadata` → `_item_from_row`, comes "before its
+>   `may_surface`/`may_disclose` gate (`:2351-2352`)". `knowledge_get` no longer
+>   calls either gate. It and `_gated_endpoint` each held a copy of one
+>   judgement, refusing a missing, revisionless or withheld row, and #1034
+>   moved it into one function that both call: `_readable_row`
+>   (`mcp/tools.py:1160`). It returns `None` for a missing row or one with no
+>   current revision, and otherwise calls `may_surface`, then `may_disclose`,
+>   returning `None` if either refuses (`:1171-1175`). `knowledge_get` hands it
+>   the row `get_item_metadata` returns, and `_gated_endpoint` the row
+>   `get_item_exact_metadata` returns. The row's order still holds:
+>   `get_item_metadata` (`:2465`) runs before `_readable_row` (`:2472`), which
+>   runs before `current_revision` (`:2483`), and `list_relations` (`:2490`)
+>   runs before `_relation_is_visible` (`:2501`). The row's own `mcp/tools.py`
+>   cites, `:2343`, `:2351-2352`, `:2397` and `:2415`, were right at this
+>   record's anchor, `f0e4d754`, and had already drifted by `82762e2e`;
+>   *Context*'s other cites stay dated to `f0e4d754`.
+>   `test_knowledge_get_decodes_its_item_and_relations_before_the_gate_the_revision_after`
+>   (`test_adr_0039_populations.py`) follows `knowledge_get`'s calls into
+>   `_readable_row` and asserts that `get_item_metadata` runs before
+>   `may_surface`, `may_surface` before `current_revision`, and
+>   `list_relations` before `_relation_is_visible`. It does not place
+>   `may_disclose`.
+> - **The cross-file `$ref` count.** *What the scan cannot report* says
+>   `git grep -n -E '"\$ref": *"[^#"]' -- schemas` prints 10. At the same commit
+>   it prints 11; the eleventh is `knowledge-trace-input.schema.json`'s `allOf`
+>   to `tool-context`. The targets are still `tool-context`, `retrieval-result`
+>   and `retrieval-metadata`, so none points into `migration.schema.json`.
+>   `test_the_cross_file_ref_population_is_held_exact`
+>   (`test_adr_0039_schemas.py`) holds the eleven (file, target) pairs, each
+>   once.
