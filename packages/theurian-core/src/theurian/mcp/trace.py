@@ -178,10 +178,12 @@ class _Walk:
                     continue
                 if not self._relation_visible(relation):
                     continue
-                row = (
-                    relation.source_item_id.value,
-                    relation.relation_type.value,
-                    relation.target_item_id.value,
+                # One key for a row and its mirror, so both ends publish it once; a
+                # database storing both orientations of one pair publishes one row.
+                row = min(
+                    (r.source_item_id.value, r.relation_type.value, r.target_item_id.value)
+                    for r in (relation, relation.inverse)
+                    if r is not None
                 )
                 if row in self._seen_relations:
                     continue
