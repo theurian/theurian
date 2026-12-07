@@ -7,7 +7,9 @@ reads each endpoint at most once and a relation hop and an edge hop cannot
 disagree about an item.
 
 Nothing here keys on ``state_hash``, and no response field is computed before
-the gate: counts and limits take only units that passed it.
+the gate: counts and limits take only units that passed it, except a ``CODE``
+start, which is the caller's own string and takes a node slot ungated (ADR-0040
+decision 7).
 """
 
 from __future__ import annotations
@@ -169,7 +171,9 @@ class _Walk:
                 self._seen_edges.add(edge.edge_id.value)
                 self.edges.append(edge)
         if node.node_type is TraceNodeType.KNOWLEDGE:
-            for relation in self._store.list_relations(self._context, ItemId(node.node_id)):
+            for relation in self._store.list_relations_by_literal_id(
+                self._context, ItemId(node.node_id)
+            ):
                 if self._edge_type is not None and relation.relation_type is not self._edge_type:
                     continue
                 if not self._relation_visible(relation):
@@ -187,7 +191,9 @@ class _Walk:
                     self._seen_relations.add(row)
                     self.relations.append(
                         {
-                            "nodeId": node.node_id,
+                            # Not `node`: an incoming non-invertible row is returned
+                            # unmirrored, and would read as a self-edge (#812).
+                            "nodeId": relation.source_item_id.value,
                             "relationType": relation.relation_type.value,
                             "targetItemId": relation.target_item_id.value,
                             "note": relation.note,
