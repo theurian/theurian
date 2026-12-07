@@ -11,8 +11,10 @@ import logging
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 import pytest
+import uvicorn
 from mcp.server import MCPServer
 from rich.logging import RichHandler
 
@@ -29,17 +31,34 @@ def _shipped_root_logger() -> Iterator[logging.Logger]:
     """An empty root logger, as `theurian daemon start` meets it.
 
     Entered in the test body, not a fixture: pytest re-adds its capture handlers
-    at the start of the call phase, and while root has any handler mcp's
-    `basicConfig` is a no-op, so the test would pass on the defect.
+    at the start of the call phase, so the empty root `theurian daemon start`
+    meets would never be reproduced.
+
+    Also restores what uvicorn's `dictConfig` touches (`Config(...)` runs it),
+    which would otherwise leave handlers bound to a closed capture stream.
     """
     root = logging.getLogger()
-    handlers, level = root.handlers[:], root.level
+    names = ["", *uvicorn.config.LOGGING_CONFIG.get("loggers", {})]
+    saved = [
+        (lg, lg.handlers[:], lg.level, lg.propagate, lg.disabled)
+        for lg in map(logging.getLogger, names)
+    ]
+    others = [
+        (lg, lg.disabled)
+        for lg in logging.root.manager.loggerDict.values()
+        if isinstance(lg, logging.Logger)
+    ]
     root.handlers.clear()
     try:
         yield root
     finally:
-        root.handlers[:] = handlers
-        root.setLevel(level)
+        for lg, handlers, level, propagate, disabled in saved:
+            lg.handlers[:] = handlers
+            lg.setLevel(level)
+            lg.propagate = propagate
+            lg.disabled = disabled
+        for lg, disabled in others:
+            lg.disabled = disabled
 
 
 def _serve(
@@ -78,7 +97,8 @@ def test_serve_keeps_rich_off_the_root_logger(
 def test_a_warning_after_build_server_still_reaches_stderr(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    def _run(*_args: object, **_kwargs: object) -> None:
+    def _run(*_args: Any, **_kwargs: Any) -> None:
+        uvicorn.Config(*_args, **_kwargs)  # runs uvicorn's dictConfig, binds nothing
         logging.getLogger("opentelemetry.baggage.propagation").warning("dropped %s", "x" * 10)
 
     with _shipped_root_logger():
