@@ -847,6 +847,10 @@ Still owed, with the issue or slice that will satisfy it:
    visible-neighbour probe: a visible item whose edge points at such a withheld
    row answers as it does when the neighbour is absent. The serve-path engine
    check decision 6 names is part of it.
+   *Amended in Amendment 4 (#1034):* the registered site for `knowledge.get`'s
+   item and a relation's endpoints is now `_readable_row`, which decodes no
+   row, so the key is the read of the function that hands a site its row. The
+   `:1190` read is now in `_gated_endpoint`.
 
    > **Corrected at the 0.5.1 cut.** This item cited `mcp/tools.py:1191` and
    > `:1942`, the lines of those two reads at this record's merge, `e5f8f64f`.
@@ -1009,3 +1013,29 @@ packages/theurian-core/src/theurian/cli/propose_commands.py:152:        Knowledg
 >   `test_the_cross_file_ref_population_is_held_exact`
 >   (`test_adr_0039_schemas.py`) holds the eleven (file, target) pairs, each
 >   once.
+> - **Compliance, *Still owed* item 3** keys its faces on the gate register as
+>   "every gate site that decodes a row before it judges it". The register
+>   now names `_readable_row` where it named `register.knowledge_get` and
+>   `_gated_endpoint`, in `STATUS_GATE_CALL_SITES` and
+>   `DISCLOSURE_GATE_CALL_SITES` both, and `_readable_row` decodes nothing: it
+>   judges the row its caller read. The key is therefore the read of the
+>   function that hands a registered site its row, and a face is that read
+>   running before the site's judgement. For `current_item` and
+>   `CanonicalVisibility._may_surface` that function is the site itself; for
+>   `_readable_row` it is `knowledge_get`, through `get_item_metadata` (the
+>   first bullet), and `_gated_endpoint`, through `get_item_exact_metadata`.
+>   `test_three_more_registered_gate_sites_decode_a_row_before_they_judge_it`
+>   (`test_adr_0039_populations.py`) asserts that `_readable_row`,
+>   `current_item` and `CanonicalVisibility._may_surface` are in
+>   `STATUS_GATE_CALL_SITES`; that `get_item_exact_metadata`, which decodes
+>   through `_item_from_row`, runs before `may_surface` in `_gated_endpoint`,
+>   following its call into `_readable_row`; that `get_item_metadata` runs
+>   before `may_surface` in `current_item`; and that `item`, which reaches
+>   `get_item_metadata` through `_lookup`, runs before it in `_may_surface`. It
+>   reads no other register and places no `may_disclose` call. The item's
+>   `mcp/tools.py:1190` is `get_item_exact_metadata`'s call in
+>   `_relation_is_visible` at `f0e4d754`. PR #1131 (`82762e2e`) moved that read
+>   into `_gated_endpoint`, so the neighbour face now raises through
+>   `_relation_is_visible` → `_gated_endpoint` → `get_item_exact_metadata` →
+>   `_item_from_row`, the read at `:1154`. The item's other cites stay dated to
+>   `f0e4d754`, as its 0.5.1 correction gives them.
