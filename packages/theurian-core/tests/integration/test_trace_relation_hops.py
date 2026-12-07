@@ -156,8 +156,8 @@ def test_a_trace_publishes_the_relations_an_aliased_id_literally_holds(poisoned:
 def test_the_relation_hop_never_reads_the_alias_resolving_list_relations(
     poisoned: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """``test_okf_export``'s walk pin, for trace: a hop reading ``list_relations`` and
-    filtering afterwards would pass the test above."""
+    """``test_okf_export``'s walk pin, for trace: a hop that also read ``list_relations``
+    and filtered out what it returned would pass the test above."""
 
     def resolving(*_: object) -> NoReturn:
         raise AssertionError("the relation hop read the alias-resolving list_relations")
