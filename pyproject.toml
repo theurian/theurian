@@ -15,7 +15,7 @@ dev = [
     #
     # A development dependency only. It is absent from the published wheel's
     # `dependencies` and from every extra, so nothing a user installs gains it.
-    "hypothesis==6.170.17",
+    "hypothesis==6.170.28",
     "mypy==2.4.1",
     "pytest-asyncio==1.5.0",
     "pytest-cov==7.1.0",
