@@ -381,11 +381,13 @@ def test_the_token_never_reaches_the_log(running_daemon: Daemon) -> None:
     `status_code`, and an `Authorization` header is not among them. Neither flip
     makes this test red.
 
-    What keeps the credential out is that nothing in this stack logs request
-    headers — wider than the recorded reason, and nobody's decision, which is
-    exactly why it is worth asserting rather than reasoning about. This test
-    fails when some component starts writing a header or a token into that file,
-    which is the event no configuration flag announces.
+    What keeps the credential out is that the header logging read so far never
+    names `Authorization` — wider than the recorded reason, and nobody's
+    decision, which is exactly why it is worth asserting rather than reasoning
+    about. It is not that no request header is logged: mcp writes an invalid
+    `Host` or `Origin` header verbatim, for example (#1128). This test fails when some
+    component writes the token into that file during an authenticated session
+    that lists the tools, which is the event no configuration flag announces.
 
     A weaker guard than it reads, and kept for what it does cover: the whole log
     of a real process across a real authenticated MCP call.

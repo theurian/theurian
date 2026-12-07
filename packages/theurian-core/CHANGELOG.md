@@ -25,6 +25,39 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   installs it, Core 0.5.3 and earlier pin `opentelemetry-sdk` exactly and so
   refuse `opentelemetry-api>=1.45.2`; there the remedy is upgrading Core to
   0.6.0 or later.
+- **The daemon no longer logs through `mcp`'s `RichHandler`, which rendered some
+  caller text in time quadratic in its length**
+  ([#1128](https://github.com/theurian/theurian/issues/1128)). Every `mcp`
+  Core has pinned in `[daemon]` — 2.0.0, 2.1.1, 2.2.0 and 2.3.0 — has an
+  `MCPServer` that installs a `RichHandler` on the root logger when `rich` is
+  importable and the root logger has no handler. That held for every Core
+  release from 0.1.0.dev0 through 0.6.0: each `typer` it pins, 0.27.0 through
+  0.29.1, requires `rich`, and none configured the root logger first. Rich
+  rendered each line on the daemon's event loop, so a bearer-token holder could
+  spend seconds of it per request; in the first three rows below, twice the text
+  took about four times as long. One request on 0.6.0's `mcp` 2.3.0, by the
+  length of the caller text in it:
+
+  | Caller text the daemon logs | Unfixed, 25,000 B | Unfixed, 50,000 B | Fixed, 25,000 B | Fixed, 50,000 B |
+  | :-- | --: | --: | --: | --: |
+  | `_meta.baggage` on `initialize`, logged whole by `opentelemetry-api` (in process) | 2,605.8 ms | 10,292.3 ms | 3.7 ms | 2.3 ms |
+  | an invalid `Host` header, logged whole by `mcp` (over a socket) | 2,708.2 ms | 11,084.5 ms | 3.5 ms | 3.3 ms |
+  | an invalid `Origin` header, logged whole by `mcp` (over a socket) | 2,651.6 ms | 10,583.9 ms | 2.6 ms | 2.4 ms |
+  | a `resources/read` URI that fails, logged by `mcp` (in process) | 36.7 ms | — | 2.5 ms | — |
+
+  The daemon now installs a plain stderr handler on the root logger, at
+  `mcp`'s default level, before it builds the server, so `mcp`'s is never
+  installed. Lines that reach the root logger (`daemon.log` under the
+  LaunchAgent) change from Rich's columns to `time LEVEL logger: message`;
+  uvicorn's own lines keep uvicorn's format. Upgrading Core is the remedy.
+
+  Every release from 0.1.0.dev0 carries the `Host` and `Origin` rows: all four
+  `mcp` versions log both headers whole, and the daemon enables that check. The
+  `baggage` row also needs `mcp`'s `OpenTelemetryMiddleware`, present in all
+  four, and an `opentelemetry-api` that logs the value: every release from
+  1.28.0 through 1.45.3 logs it whole, and 1.46.0 and 1.46.1 log an over-long
+  list-member's key, which is the whole member when it has no `=` (read, not
+  timed). The URI row was measured on 0.6.0 only.
 
 ### Changed
 

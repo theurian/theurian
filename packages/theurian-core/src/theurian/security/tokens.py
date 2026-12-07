@@ -87,9 +87,11 @@ def redact(text: str, token: str) -> str:
     on: `uvicorn.logging.AccessFormatter` writes ``client_addr``, ``method``,
     ``full_path``, ``http_version`` and ``status_code``, and no header among
     them, so the token appeared nowhere in the output. The property holds because
-    nothing in this stack logs request headers -- which is wider than the stated
-    reason and much less deliberate. See T-9 for the measurement and for what
-    a future sink would therefore need this function for.
+    the header logging read so far never names ``Authorization`` -- which is
+    wider than the stated reason and much less deliberate. Other request headers
+    are logged -- mcp writes an invalid ``Host`` or ``Origin`` header verbatim,
+    for example (#1128). See T-9 for the measurement and for what a future sink would
+    therefore need this function for.
     """
     if not token or len(token) < MIN_TOKEN_LENGTH:
         return text
