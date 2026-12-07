@@ -42,7 +42,7 @@ import pytest
 from theurian.daemon.server import MAX_REQUEST_BODY_BYTES
 from theurian.domain.identifiers import MAX_IDENTIFIER_LENGTH
 from theurian.infrastructure.git.fix_commit_check import MAX_FIX_COMMIT_CHARS
-from theurian.mcp import tools, trace, validation
+from theurian.mcp import tools, validation
 from theurian.mcp.findings import MAX_FILTER_CHARS as FINDINGS_MAX_FILTER_CHARS
 from theurian.mcp.review_search import MAX_FILTER_CHARS as REVIEW_SEARCH_MAX_FILTER_CHARS
 from theurian.mcp.tools import MAX_AS_OF_CHARS, MAX_PROJECT_ID_CHARS, MAX_QUERY_CHARS
@@ -170,30 +170,6 @@ BOUNDS: Final[dict[tuple[str, str], tuple[str, int, str]]] = {
         "review_search.MAX_FILTER_CHARS",
         REVIEW_SEARCH_MAX_FILTER_CHARS,
         "mcp/review_search.py -- `_bounded` refuses a longer filter by its length",
-    ),
-    ("knowledge-trace-input.schema.json", "properties/startId"): (
-        "trace.MAX_START_ID_CHARS",
-        trace.MAX_START_ID_CHARS,
-        "mcp/trace.py -- `run_trace` refuses a longer `startId` through `bounded`, by its "
-        "length; no handler calls `run_trace` until `knowledge.trace` is registered (C3a-2)",
-    ),
-    ("knowledge-trace-input.schema.json", "properties/startType"): (
-        "trace.MAX_VOCABULARY_CHARS",
-        trace.MAX_VOCABULARY_CHARS,
-        "mcp/trace.py -- `bounded`; no handler calls it for this field until "
-        "`knowledge.trace` is registered (C3a-2)",
-    ),
-    ("knowledge-trace-input.schema.json", "properties/direction"): (
-        "trace.MAX_VOCABULARY_CHARS",
-        trace.MAX_VOCABULARY_CHARS,
-        "mcp/trace.py -- `bounded`; no handler calls it for this field until "
-        "`knowledge.trace` is registered (C3a-2)",
-    ),
-    ("knowledge-trace-input.schema.json", "properties/edgeType"): (
-        "trace.MAX_VOCABULARY_CHARS",
-        trace.MAX_VOCABULARY_CHARS,
-        "mcp/trace.py -- `bounded`; no handler calls it for this field until "
-        "`knowledge.trace` is registered (C3a-2)",
     ),
     ("tool-context.schema.json", "properties/projectId"): (
         "MAX_PROJECT_ID_CHARS",

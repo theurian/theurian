@@ -121,8 +121,6 @@ PUBLISHED_INPUT_FIELDS: Final[dict[str, frozenset[str]]] = {
     "knowledge.search": _TOOL_CONTEXT_FIELDS
     | {"asOf", "includeUnapproved", "limit", "maxTokens", "query", "useDense"},
     "knowledge.status": _TOOL_CONTEXT_FIELDS,
-    "knowledge.trace": _TOOL_CONTEXT_FIELDS
-    | {"depth", "direction", "edgeType", "startId", "startType"},
     "project.list": frozenset(),
     "review.findings": _TOOL_CONTEXT_FIELDS
     | {

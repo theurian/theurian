@@ -315,7 +315,7 @@ def test_a_member_in_an_instance_literal_under_an_excluded_key_is_not_reported(
     assert occurrences(hole) == []
 
 
-def test_the_cross_file_ref_population_is_held_exact() -> None:
+def test_the_cross_file_ref_population_is_the_ten_the_adr_counts() -> None:
     """The ``$ref`` hole, held beside the scan: a ``$ref`` spells a pointer, not a member.
 
     Keyed on the canonical ``"$ref": "`` spelling only; ``$dynamicRef`` and any other
@@ -336,7 +336,6 @@ def test_the_cross_file_ref_population_is_held_exact() -> None:
         ("knowledge-search-response.schema.json", "retrieval-metadata.schema.json"): 1,
         ("knowledge-search-response.schema.json", "retrieval-result.schema.json"): 1,
         ("knowledge-status-input.schema.json", "tool-context.schema.json"): 1,
-        ("knowledge-trace-input.schema.json", "tool-context.schema.json"): 1,
         ("review-findings-input.schema.json", "tool-context.schema.json"): 1,
         ("review-generate-knowledge-candidate-input.schema.json", "tool-context.schema.json"): 1,
         ("review-search-input.schema.json", "tool-context.schema.json"): 1,
@@ -379,7 +378,6 @@ def test_the_patterns_that_accept_a_governed_member_are_open_identifier_grammars
         (_RESULT, "#/properties/itemId"),
         ("schemas/mcp/knowledge-search-response.schema.json", "#/properties/projectId"),
         (_STATUS, "#/properties/projectId"),
-        ("schemas/mcp/knowledge-trace-response.schema.json", "#/properties/projectId"),
         (
             "schemas/mcp/project-list-response.schema.json",
             "#/properties/projects/items/properties/projectId",

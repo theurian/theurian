@@ -86,7 +86,9 @@ _SPECIFICATION_READERS: Final = frozenset({"get_specification", "list_specificat
 # -- Context: the entity's store methods and the table's SQL ------------------
 
 
-def test_the_traceability_edge_methods_are_referenced_by_the_collector_and_tests_alone() -> None:
+def test_the_traceability_edge_methods_are_referenced_by_the_collector_trace_and_tests_alone() -> (
+    None
+):
     """Key: a public function the port or the store defines with ``edge`` in its name."""
     tests = "packages/theurian-core/tests/integration/"
     filters = tests + "test_traceability_edge_filters.py"
@@ -98,7 +100,7 @@ def test_the_traceability_edge_methods_are_referenced_by_the_collector_and_tests
         ),
         "list_traceability_edges": (
             {PORT, STORE},
-            {tests + "test_canonical_store.py", filters},
+            {SRC + "mcp/trace.py", tests + "test_canonical_store.py", filters},
         ),
         "replace_traceability_edges": (
             {STORE},
@@ -121,9 +123,8 @@ def test_the_traceability_edge_methods_are_referenced_by_the_collector_and_tests
     for name, (definitions, referencers) in expected.items():
         assert _definitions(name) == definitions, f"{name} is defined outside the port and store"
         assert {path for path, _ in _references(frozenset({name}))} == referencers, (
-            f"{name} is referenced outside the collector and the tests named here (#1033's S3: "
-            "no other reader of edges until #1034); decide what the new reference reads, then "
-            "add it"
+            f"{name} is referenced outside the collector, `knowledge.trace` and the tests named "
+            "here; decide what the new reference reads, then add it"
         )
 
 
