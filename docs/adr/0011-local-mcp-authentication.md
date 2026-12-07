@@ -242,6 +242,16 @@ literal secret — in configuration.
     > nothing in this stack logs request headers — wider than the stated reason,
     > and nobody's decision.
     >
+    > > **Corrected in [#1128](https://github.com/theurian/theurian/issues/1128)
+    > > (2026-12-07): "nothing in this stack logs request headers" is false.**
+    > > mcp 2.3.0 logs an invalid `Host` or `Origin` header verbatim at WARNING
+    > > (`mcp/server/transport_security.py:69`, `:91`). That check reads only
+    > > those two headers, so `Authorization` is not among what it logs, and the
+    > > token still does not reach the log. What holds is narrower: the header
+    > > logging read so far — uvicorn's access formatter and mcp's `Host` and
+    > > `Origin` checks — does not name `Authorization`. The threat model's T-9
+    > > records the correction.
+    >
     > `tests/e2e/test_daemon_single_instance.py::test_the_token_never_reaches_the_log`
     > asserts the outcome against a real daemon and is worth keeping as the only
     > end-to-end check over a real log. It does not evidence the mechanism, and no

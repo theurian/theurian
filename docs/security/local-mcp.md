@@ -253,8 +253,11 @@ it wrongly. `uvicorn` runs with `access_log=False` and `log_level="warning"`,
 which is what everything here pointed at — but switching both back on still puts
 no token in the output. `uvicorn.logging.AccessFormatter` writes the client
 address, method, path, HTTP version and status code, and no header. The token
-stays out of the log because **nothing in this stack logs request headers**, not
-because access logging is off.
+stays out of the log because **the header logging read so far never names
+`Authorization`**, not because access logging is off. Other request headers do
+reach the log: mcp logs an invalid `Host` or `Origin` header verbatim, which
+corrects this page's earlier "nothing in this stack logs request headers" (T-9
+in the [threat model](threat-model.md)).
 
 One thing that *is* logged when access logging is on: the full path, query string
 included. Theurian carries the credential in a header, so nothing leaks — but a

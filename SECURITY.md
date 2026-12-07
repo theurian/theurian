@@ -400,10 +400,12 @@ release since is in the tag list and on PyPI.
 - **The token.** Stored in a 0600 file inside a 0700 directory, and in the OS
   secret store where one is available. A world-readable token file is refused,
   not used. The token appears in no config file, no response body, and not in the
-  daemon's log — the last asserted against a real daemon, and true because
-  nothing in the stack logs request headers rather than because access logging is
-  off. Redaction at a logging sink is the design ADR-0011 records and it is **not
-  implemented**; there is no sink yet to apply it at.
+  daemon's log — the last asserted against a real daemon, and true because the
+  header logging read so far never names `Authorization`, rather than because
+  access logging is off. Other request headers are logged: an invalid `Host` or
+  `Origin` header, verbatim (T-9). Redaction at a logging sink is the design
+  ADR-0011 records and it is **not implemented**; there is no sink yet to apply
+  it at.
 - **The filesystem boundary.** Every path is resolved with `realpath` and checked
   for containment in the project root. `..` traversal, absolute paths, and
   symlinks that leave the root are all refused. What is checked is the whole

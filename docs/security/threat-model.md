@@ -1610,11 +1610,14 @@ and a URI as its `repr`, to the daemon's stderr: `<data_dir>/daemon.log` under
 the LaunchAgent (`infrastructure/services/launchagent.py:133`). With the fix, one
 request with a 25,000-byte `Host` or `Origin` header grew that log by 25,333 and
 25,335 bytes over the socket, mcp's two session lines included, and one with a
-25,000-byte URI by 50,199 bytes in process, its line carrying the URI twice. Per request, the `baggage` value and the URI are bounded
-by `MAX_REQUEST_BODY_BYTES`, and a header by h11 and one socket read, above.
+25,000-byte URI by 50,199 bytes in process, its line carrying the URI twice.
+Per request, the `baggage` value and the URI are bounded by
+`MAX_REQUEST_BODY_BYTES`, and a header by h11 and one socket read, above.
 Nothing bounds how many such requests arrive; that aggregate is this entry's
 recorded deferral. It discloses nothing: the text is the caller's own, written
-to the operator's log.
+to the operator's log. But a line break in the `baggage` value starts a new log
+line at column 0, in the daemon's own line format, tracked as
+[#1134](https://github.com/theurian/theurian/issues/1134).
 
 **Accepted design decision: the denial is per-daemon, not per-project.** Four
 concurrent searches on any *one* project refuse `knowledge.search` for every
