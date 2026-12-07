@@ -378,13 +378,14 @@ raises.
 > `Host` or `Origin` header verbatim at WARNING
 > (`mcp/server/transport_security.py:69`, `:91`), a check the daemon enables
 > (`daemon/server.py:307-310`); T-6's #1128 block records what that line cost and
-> what it still writes. The check reads only `request.headers.get("host")` and
-> `.get("origin")` (`transport_security.py:114`, `:119`), so `Authorization` is
-> not among what it logs. The measurement below, and
-> `test_the_token_never_reaches_the_log` — which asserts the token is absent from
-> a real daemon's log after an authenticated session lists the tools — are
-> unaffected. The paragraph below is left as measured; the residual is restated
-> over what holds.
+> what it still writes. Of the headers that check reads — `content-type`,
+> `host` and `origin` (`transport_security.py:105`, `:114`, `:119`) — it logs only
+> `host` and `origin`, so `Authorization` is not among what it logs. The
+> measurement below, and `test_the_token_never_reaches_the_log` — which asserts
+> the token is absent from a real daemon's log after an authenticated session
+> lists the tools — are unaffected. The paragraph below is left as measured; the
+> first consequence bullet now states only what that test asserts, and the
+> residual is restated over what holds.
 
 **What keeps the token out of that log is not `access_log=False`, and this was
 measured rather than reasoned.** `daemon/runner.py` runs uvicorn with
@@ -412,8 +413,8 @@ corrected in one word:
 
 - **`test_the_token_never_reaches_the_log` is a weaker guard than it reads.** No
   single flip of either uvicorn argument makes it red; it fails only if some
-  component starts writing a header or a token into that one file during a
-  `tools/list` call. It is worth keeping — it is the only end-to-end assertion
+  component writes the token into that one file during an authenticated session
+  that lists the tools. It is worth keeping — it is the only end-to-end assertion
   over a real log — and it is not evidence for the mechanism its docstring names.
 - **`full_path` includes the query string, and that *is* logged.** Verified: a
   probe sent as `GET /health?probe=…` came back in the access line. Theurian
@@ -434,11 +435,19 @@ in terminal scrollback through the traceback renderer. Relying on a dependency's
 default is worth knowing about at the next upgrade; it is not worth a mitigation
 today.
 
+> **Re-checked 2026-12-07, against `typer==0.29.1`, the version Core now pins.**
+> `inspect.signature(typer.Typer.__init__).parameters["pretty_exceptions_show_locals"].default`
+> is still `False`, and nothing under `packages/theurian-core/src` sets a
+> `pretty_exceptions_*` argument. The induced-exception run above was not
+> repeated.
+
 **Residual risk:** what holds is that the request-header logging this entry has
-read — uvicorn's access formatter and mcp's `Host` and `Origin` checks — does not
-name the `Authorization` header, which is a property of those components rather
-than a rule anyone stated. Other request headers do reach the log: an invalid
-`Host` or `Origin` header, verbatim (above). A second logging surface — a
+read does not name the `Authorization` header, which is a property of those
+components rather than a rule anyone stated. That logging is uvicorn's access
+formatter; mcp's `Host` and `Origin` checks, which write an invalid header
+verbatim (above); and mcp's unknown-session line, which writes the first 64
+characters of a caller's `Mcp-Session-Id` at INFO
+(`mcp/server/streamable_http_manager.py:305`). A second logging surface — a
 structured audit trail, an error reporter, a CLI that logs to disk, a
 middleware that dumps headers on 5xx — inherits none of it,
 and neither the assertions above nor `access_log=False` would notice.
@@ -1530,23 +1539,43 @@ names; the parse cost of one another distribution registers is outside this pin.
 **Closed by [#1128](https://github.com/theurian/theurian/issues/1128): an
 oversized `baggage` value cost time quadratic in its length on 1.45.2 too, so
 #1125 did not cover it, and an invalid `Host` or `Origin` header cost the
-same.** 1.45.2
-drops a `baggage` value over 8,192 UTF-8 bytes, but first logs the whole value at
-WARNING (`opentelemetry/baggage/propagation/__init__.py:93-97`); every
-`opentelemetry-api` release from 1.28.0 through 1.45.3 logs the whole value
-before dropping it (each wheel read 2026-12-04). mcp 2.3.0's
+same.** 1.45.2 drops a `baggage` value over 8,192 UTF-8 bytes, but first logs
+the whole value at WARNING (`opentelemetry/baggage/propagation/__init__.py:93-97`);
+every `opentelemetry-api` release from 1.28.0 through 1.45.3 logs the whole value
+before dropping it (each wheel read 2026-12-04). 1.46.0 and 1.46.1, uploaded to
+PyPI on 2026-12-04 at 17:20 and 21:25 UTC, no longer put the value in that line,
+but log the key of an over-long or non-ASCII list-member (`:28-39`), which is the
+whole member when it has no `=` (wheels read 2026-12-07, not timed). mcp 2.3.0's
 `MCPServer.__init__` calls `logging.basicConfig` with a `RichHandler` whenever
 `rich` is importable (`mcp/server/mcpserver/server.py:267`,
 `mcp/server/mcpserver/utilities/logging.py:19-39`), which installs it on the root
-logger unless that logger already has a handler. In Core 0.6.0 nothing configured
-the root logger before `runner.serve` called `build_server`, and Core's `typer`
-dependency requires `rich`, so every 0.6.0 `[daemon]` installation is exposed.
-Earlier releases pin an earlier `mcp`, whose logging setup was not read. That
-handler renders the line in time quadratic in its length, on the event loop.
+logger unless that logger already has a handler. That handler renders the line in
+time quadratic in its length, on the event loop.
 Measured in process in `runner.serve`'s order on 1.45.2 (#1128, 2026-12-04), one
 authenticated `initialize` took 2,737.2 ms with a 25,000-byte `_meta.baggage` and
 10,907.1 ms with a 50,000-byte one; each size #1128 timed under a plain
 `StreamHandler` took ≤6.6 ms.
+
+Every `core-v*` tag from `core-v0.1.0.dev0` through `core-v0.6.0`, 31 in all, is
+exposed, read from each tag's `pyproject.toml` and source and each pinned wheel
+on 2026-12-07. None configures the root logger anywhere in
+`packages/theurian-core/src` (`git grep -E
+'basicConfig|addHandler|dictConfig|fileConfig|RichHandler'` finds nothing at any
+tag); each constructs `MCPServer` and enables DNS-rebinding protection; and each
+pins a `typer` whose metadata requires `rich>=13.8.0`. Each `mcp` it pins in
+`[daemon]` installs the same handler from `MCPServer.__init__`, logs both
+headers, and seeds the `OpenTelemetryMiddleware` the `baggage` member needs:
+
+| Core tags | `[daemon]` `mcp` | `configure_logging` (`mcpserver/server.py`) | `Host`, `Origin` warnings (`transport_security.py`) | `OpenTelemetryMiddleware` (`lowlevel/server.py`) | `typer` |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| 0.1.0.dev0 – 0.1.0.dev16 | 2.0.0 | `:253` | `:62`, `:84` | `:439` | 0.27.0 (dev0, dev1), 0.27.1 |
+| 0.1.0.dev17, 0.1.0.dev18, 0.1.0, 0.2.0 – 0.2.3 | 2.1.1 | `:259` | `:69`, `:91` | `:435` | 0.27.1, 0.27.2 (0.2.x) |
+| 0.3.0 – 0.5.3 | 2.2.0 | `:263` | `:69`, `:91` | `:440` | 0.27.2 |
+| 0.6.0 | 2.3.0 | `:267` | `:69`, `:91` | `:451` | 0.29.1 |
+
+The failed-`resources/read` URI line below is in mcp 2.1.1 through 2.3.0; mcp
+2.0.0 logs resource errors from a different line, not traced, and the URI member
+was measured on 0.6.0 only.
 
 The cost was the handler's, so it reached every caller text that a logger hands
 to root. mcp 2.3.0 logs an invalid `Host` or `Origin` header whole at WARNING
@@ -1597,11 +1626,14 @@ record that reaches the root logger, whichever logger emits it, including any
 this entry does not list. In the environment `uv.lock` resolves with every extra,
 mcp's `utilities/logging.py` is the only module outside `rich` itself that names
 `RichHandler` (`grep -rln RichHandler` over the installed `site-packages`,
-2026-12-07). The records that never reach root are uvicorn's: its `uvicorn` and
-`uvicorn.access` loggers keep their own handlers with `propagate: false`
-(`uvicorn/config.py:110`, `:112`), formatted by subclasses of
-`ColourizedFormatter`, itself a stdlib `logging.Formatter` subclass
-(`uvicorn/logging.py:14`, `:68`, `:73`).
+2026-12-07). The records that never reach root are uvicorn's. Its `uvicorn`
+logger keeps its own handler with `propagate: false` (`uvicorn/config.py:110`),
+formatted by `DefaultFormatter`, a subclass of `ColourizedFormatter`, itself a
+stdlib `logging.Formatter` subclass (`uvicorn/logging.py:14`, `:68`). Under the
+daemon's `access_log=False`, uvicorn empties `uvicorn.access`'s handlers and stops
+it propagating (`uvicorn/config.py:427-429`), and its HTTP protocol writes access
+records only when that logger has a handler
+(`uvicorn/protocols/http/h11_impl.py:57`).
 
 **Residual, recorded: caller-chosen text still reaches the log whole, now at
 linear cost.** #1128 changes how a line is rendered, not what it carries. The

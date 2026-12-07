@@ -385,7 +385,7 @@ def test_the_token_never_reaches_the_log(running_daemon: Daemon) -> None:
     names `Authorization` — wider than the recorded reason, and nobody's
     decision, which is exactly why it is worth asserting rather than reasoning
     about. It is not that no request header is logged: mcp writes an invalid
-    `Host` or `Origin` header verbatim (#1128). This test fails when some
+    `Host` or `Origin` header verbatim, for example (#1128). This test fails when some
     component writes the token into that file during an authenticated session
     that lists the tools, which is the event no configuration flag announces.
 

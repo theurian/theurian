@@ -402,8 +402,8 @@ release since is in the tag list and on PyPI.
   not used. The token appears in no config file, no response body, and not in the
   daemon's log — the last asserted against a real daemon, and true because the
   header logging read so far never names `Authorization`, rather than because
-  access logging is off. Other request headers are logged: an invalid `Host` or
-  `Origin` header, verbatim (T-9). Redaction at a logging sink is the design
+  access logging is off. Other request headers are logged, for example an
+  invalid `Host` or `Origin` header, verbatim (T-9). Redaction at a logging sink is the design
   ADR-0011 records and it is **not implemented**; there is no sink yet to apply
   it at.
 - **The filesystem boundary.** Every path is resolved with `realpath` and checked

@@ -89,8 +89,8 @@ def redact(text: str, token: str) -> str:
     them, so the token appeared nowhere in the output. The property holds because
     the header logging read so far never names ``Authorization`` -- which is
     wider than the stated reason and much less deliberate. Other request headers
-    are logged: mcp writes an invalid ``Host`` or ``Origin`` header verbatim
-    (#1128). See T-9 for the measurement and for what a future sink would
+    are logged -- mcp writes an invalid ``Host`` or ``Origin`` header verbatim,
+    for example (#1128). See T-9 for the measurement and for what a future sink would
     therefore need this function for.
     """
     if not token or len(token) < MIN_TOKEN_LENGTH:
