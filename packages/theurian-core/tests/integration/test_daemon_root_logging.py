@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import inspect
 import logging
+import logging.config
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -34,11 +35,11 @@ def _shipped_root_logger() -> Iterator[logging.Logger]:
     at the start of the call phase, so the empty root `theurian daemon start`
     meets would never be reproduced.
 
-    Also restores what uvicorn's `dictConfig` touches (`Config(...)` runs it),
-    which would otherwise leave handlers bound to a closed capture stream.
+    Also restores the loggers uvicorn's `dictConfig` touches (`Config(...)` runs
+    it), which would otherwise keep handlers bound to a closed capture stream.
     """
     root = logging.getLogger()
-    names = ["", *uvicorn.config.LOGGING_CONFIG.get("loggers", {})]
+    names = ["", "uvicorn.asgi", *uvicorn.config.LOGGING_CONFIG.get("loggers", {})]
     saved = [
         (lg, lg.handlers[:], lg.level, lg.propagate, lg.disabled)
         for lg in map(logging.getLogger, names)
@@ -101,6 +102,9 @@ def test_a_warning_after_build_server_still_reaches_stderr(
         uvicorn.Config(*_args, **_kwargs)  # runs uvicorn's dictConfig, binds nothing
         logging.getLogger("opentelemetry.baggage.propagation").warning("dropped %s", "x" * 10)
 
+    # dictConfig first closes every handler in the process, pytest's `--log-file`
+    # included, and nothing reopens them. Private, but stable from 3.2 to 3.14.
+    monkeypatch.setattr(logging.config, "_clearExistingHandlers", lambda: None)
     with _shipped_root_logger():
         _serve(monkeypatch, tmp_path, _run)
 
