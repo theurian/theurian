@@ -542,7 +542,8 @@ class CanonicalReadSession(Protocol):
         counterpart of :meth:`get_item_exact`.
 
         A visibility decision on a *referenced* id reads the row that id names and
-        gates it on status and sensitivity alone
+        gates it on that row's status, sensitivity and, since 2026-12-04 (#1034),
+        ``current_revision_id`` pointer
         (:func:`~theurian.mcp.tools._relation_is_visible`), so it needs no body and
         now reads none.
         """

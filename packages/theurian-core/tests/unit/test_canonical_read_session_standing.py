@@ -10,8 +10,8 @@ the records now state; they assert neither the old conclusion nor its opposite.
 
 **Held.** Facts: the session is not in `ALL_PORTS`; a `CanonicalStore`-only adapter
 is not an instance and a complete one is; the gate path's session reads, derived
-from `_relation_is_visible` and every method of `CanonicalVisibility` and of
-`ResultGate` (the scopes `gate_read_facts.gates()` walks), are four, three of them
+from `_relation_is_visible`'s `module_reach` and every method of `CanonicalVisibility`
+and of `ResultGate` (the scopes `gate_read_facts.gates()` walks), are four, three of them
 widening, split as search {`get_item_metadata`, `get_item_exact`, `get_revision`}
 and `_relation_is_visible` {`get_item_exact_metadata`}; `Callable[[Path],
 CanonicalReadSession]` is the only session-factory annotation in `src`; and
@@ -51,8 +51,8 @@ from gate_read_facts import (
     TOOLS_FILE,
     VISIBILITY_FILE,
     callees,
-    function,
     klass,
+    module_reach,
     tree,
 )
 from gate_read_rules import _block
@@ -90,7 +90,7 @@ def _search_path_reads() -> frozenset[str]:
 
 
 def _relation_path_reads() -> frozenset[str]:
-    return _session_reads(function(tree(TOOLS_FILE), "_relation_is_visible"))
+    return _session_reads(module_reach(tree(TOOLS_FILE), "_relation_is_visible"))
 
 
 def _gate_path_reads() -> frozenset[str]:
@@ -368,8 +368,8 @@ def test_the_two_gates_read_through_the_session_with_the_reads_each_record_assig
 
     Search, through `CanonicalVisibility` and `ResultGate` (the scopes
     `gate_read_facts.gates()` walks), reads three members, two of them widening;
-    `_relation_is_visible` reads one. Not seen: a read reached through a function
-    outside those scopes.
+    `_relation_is_visible`, through its `module_reach`, reads one. Not seen: a read
+    reached through a function outside those scopes.
     """
     assert _search_path_reads() == {"get_item_metadata", "get_item_exact", "get_revision"}, (
         f"search reads through {sorted(_search_path_reads())}"

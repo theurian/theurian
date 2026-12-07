@@ -69,6 +69,7 @@ from adr_0038_support import (
     SRC,
     STORE,
     THREAT_MODEL,
+    TOOLS,
 )
 from gate_read_facts import (
     READ_NAMES,
@@ -78,12 +79,13 @@ from gate_read_facts import (
     body_readers,
     callees,
     combined,
-    function,
     gates,
     joined_readers,
     klass,
     methods,
+    module_reach,
     tree,
+    withholds_revisionless,
 )
 from gate_read_rules import (
     Facts,
@@ -478,10 +480,11 @@ def test_the_security_row_names_the_properties_of_the_relation_gate_an_equivalen
 ):
     """RED means the row asks a per-hop gate for properties the relation gate does not have (#832).
 
-    ADR-0038's *Positive* lists three properties beside the two the row already
-    named: both endpoints judged on status and sensitivity, a missing endpoint
-    withheld, and the read scoped to the project. The prose side is read here and
-    the fact side is held by pins that already exist:
+    ADR-0038's *Positive* and its Amendment 5 list the properties beside the two the
+    row already named: both endpoints judged on status and sensitivity, a missing
+    endpoint withheld, an endpoint with no current revision withheld, and the read
+    scoped to the project. The prose side is read here, the revision check's fact
+    side is `withholds_revisionless`, and the rest is held by pins that already exist:
     `test_adr_0038_model.py::test_the_relation_gate_reads_both_endpoints_through_the_non_resolving_metadata_read`
     (the loop over both endpoints, `may_surface` and `may_disclose` called) and
     `::test_the_relation_gate_withholds_a_missing_endpoint_and_reads_within_the_project`
@@ -493,7 +496,7 @@ def test_the_security_row_names_the_properties_of_the_relation_gate_an_equivalen
     relation = gates()["relation"]
 
     assert {"may_surface", "may_disclose"} <= callees(
-        function(tree(TOOLS_FILE), "_relation_is_visible")
+        module_reach(tree(TOOLS_FILE), "_relation_is_visible")
     ), "the relation gate no longer calls both axes, which the row asks a hop to keep"
     assert "`may_surface`" in asked and "`may_disclose`" in asked, (
         "the row does not name both axes the relation gate judges an endpoint on"
@@ -501,11 +504,45 @@ def test_the_security_row_names_the_properties_of_the_relation_gate_an_equivalen
     assert "a missing endpoint withheld" in asked, (
         "the row does not ask for a missing endpoint withheld"
     )
+    assert withholds_revisionless(), (
+        "`_gated_endpoint` no longer withholds a revisionless endpoint, which the row asks a hop "
+        "to keep"
+    )
+    assert "an endpoint with no current revision withheld" in asked, (
+        "the row does not ask for an endpoint with no current revision withheld"
+    )
     assert "`_ITEM_METADATA_SQL`'s `project_id`" in asked, (
         "the row does not name the project scope, and where the gate takes it from"
     )
     assert relation.sites == {"_relation_is_visible"}, (
         "the relation gate moved off `_relation_is_visible`"
+    )
+
+
+#: The records of what the relation gate reads, by the anchor of the sentence that says it.
+_REVISION_RECORDS: Final = {
+    "gates each endpoint": lambda: _doc(STORE, "get_item_exact_metadata", "SqliteCanonicalStore"),
+    "A visibility decision": lambda: _doc(PORT, "get_item_exact_metadata", "CanonicalReadSession"),
+    "without resolving": lambda: _doc(STORE, "get_item_exact", "SqliteCanonicalStore"),
+    "The *metadata* form": lambda: _comment(TOOLS, "The *metadata* form"),
+    "So each endpoint is read": lambda: _doc(TOOLS, "_relation_is_visible"),
+    "_relation_is_visible": lambda: _comment(INDEX_BUILDER, "_relation_is_visible"),
+    "the same answer": lambda: _doc(INDEX_BUILDER, "_relation_secrets"),
+}
+_POINTER: Final = re.compile(r"current_revision_id|\bcurrent revision\b")
+
+
+@pytest.mark.parametrize(("anchor", "text"), _REVISION_RECORDS.items(), ids=list(_REVISION_RECORDS))
+def test_a_record_of_the_relation_gates_read_names_the_revision_pointer_the_gate_checks(
+    anchor: str, text: Callable[[], str]
+) -> None:
+    """RED means a record of the relation gate's read disagrees with `_gated_endpoint` (#1034)."""
+    sentence = sentence_containing(text(), anchor)
+    checks = withholds_revisionless()
+
+    assert bool(_POINTER.search(sentence)) is checks, (
+        f"`_gated_endpoint` {'checks' if checks else 'no longer checks'} `current_revision_id`, "
+        f"and the record {'omits' if checks else 'still names'} it: {sentence!r}"
     )
 
 

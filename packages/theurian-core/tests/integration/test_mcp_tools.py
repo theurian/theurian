@@ -7816,6 +7816,16 @@ async def test_an_absent_item_over_a_damaged_state_is_refused_as_damage_not_abse
         f"surface: {message!r}"
     )
     assert INTEGRITY_REMEDY_ACTION in message, "a damage refusal must name the rebuild"
+    assert message == (
+        "Error executing tool knowledge.get: "
+        "Project 'demo' could not be fully read: its derived state "
+        "disagrees with its own records about what it holds, so an item "
+        "present in the canonical migrations may be missing from it. "
+        "Run `theurian migrate apply` to rebuild the derived state from the Git-tracked "
+        "migrations. If this signal persists, delete `.theurian/state/` and run "
+        "`theurian migrate apply` again, then `theurian index build` to restore ranked "
+        "retrieval; the state is derived, so nothing is lost."
+    ), "the wire text of the integrity refusal changed"
 
 
 @pytest.mark.asyncio
@@ -7838,6 +7848,10 @@ async def test_an_absent_item_over_a_healthy_state_is_refused_as_absence(
         f"a healthy project must refuse an unknown id as absent: {message!r}"
     )
     assert GET_DAMAGE_PHRASE not in message, f"a healthy project reported damage: {message!r}"
+    assert message == (
+        "Error executing tool knowledge.get: "
+        "'architecture.absent' is not present in project 'demo'."
+    ), "the wire text of the absence refusal changed"
 
 
 # -- #30 PR1: a surplus row is damage too (the `!=` more-side) ---------------

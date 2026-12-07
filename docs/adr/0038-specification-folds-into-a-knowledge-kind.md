@@ -243,6 +243,8 @@ settled here.
   missing endpoint withheld; and the read scoped to the project, as
   `_ITEM_METADATA_SQL`'s `project_id` scopes it and a `TraceNode`, which carries
   no project, cannot.
+  *Amended 2026-12-04: and an endpoint with no current revision withheld, as a
+  missing one is (Amendment 5).*
 - **A specification item will get the governance every item has.** Status,
   sensitivity, ownership, aliases, relations and supersession are the knowledge
   model's, so none of them needs building a second time for specifications.
@@ -488,3 +490,44 @@ Still owed, with the issue or slice that will satisfy it:
 > excepts an apply that keeps a concurrent apply's walk
 > ([ADR-0040](0040-traceability-representation-and-edge-sources.md), "Amended
 > 2026-12-02", item 1).
+
+## Amendment 5 — the gate withholds an endpoint with no current revision (2026-12-04, #1034)
+
+> **This is an append-only amendment.** *Positive* lists the existing gate's
+> properties a hop read must keep: two read properties, then "both endpoints
+> judged on status and sensitivity (`may_surface`, `may_disclose`), with no
+> direction inference; a missing endpoint withheld; and the read scoped to the
+> project". That list was complete when written and is not now. Since
+> [#1034](https://github.com/theurian/theurian/issues/1034), `_gated_endpoint`
+> in `mcp/tools.py`, which `_relation_is_visible` asks about both endpoints of a
+> relation, withholds an endpoint whose row has no current revision exactly as
+> it withholds a missing one. The list gains that property: **an endpoint with
+> no current revision is withheld, as a missing one is.** The read stays
+> body-free: `current_revision_id` is a column of the row
+> `get_item_exact_metadata` returns.
+>
+> **Why.** An item exists before its first revision is upserted, and
+> `createItem` followed by `restoreItem` leaves one `approved` with no
+> revision. `knowledge.get` refused that item's own id as not present, yet
+> published a relation to it, with the relation's `note`, on a visible item's
+> response. A far end with no revision has nothing a reader can open, and one
+> predicate, both filters cleared and a current revision, now holds wherever an
+> endpoint is judged: the serve gate, the index build's relation-note scan
+> (`visible` in `application/index_builder.py`), and the OKF export (`exported`
+> in `application/okf_export.py`), which already judged it. PR
+> [#524](https://github.com/theurian/theurian/pull/524) recorded the wider set
+> as the build's because serve published an edge to such an item, and PR
+> [#809](https://github.com/theurian/theurian/pull/809) called it correct for
+> the build and for serve for the same reason. That was alignment with serve,
+> not a finding that such an item can be opened, and alignment holds under the
+> narrower predicate.
+>
+> `test_get_publishes_no_relation_to_a_revisionless_item`
+> (`packages/theurian-core/tests/integration/test_revisionless_endpoint.py`)
+> asks `knowledge.get` for one item in two corpora that differ only in whether
+> the far end of one of its relations has a row, approved with no revision, and
+> holds that `relations` names only the item's other, revisioned peer and that
+> the two responses are the same text. In the same file,
+> `test_the_endpoint_gate_withholds_a_row_with_no_current_revision` calls
+> `_gated_endpoint` with every sensitivity, parametrised over
+> `include_unapproved=True` and `include_unapproved=False`, and holds that it returns nothing for that row and the row for the peer.

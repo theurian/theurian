@@ -668,6 +668,9 @@ this directory:
 
 > An equivalent must also keep the existing gate's other properties, which [ADR-0038](0038-specification-folds-into-a-knowledge-kind.md) *Positive* lists: both endpoints judged on status and sensitivity (`may_surface`, `may_disclose`), with no direction inference; a missing endpoint withheld; and the read scoped to the project, as `_ITEM_METADATA_SQL`'s `project_id` scopes it — a `TraceNode` carries no project, so it cannot scope the read.
 
+*Amended 2026-12-04: the roadmap sentence quoted above now lists one more
+property ("Amended 2026-12-04", after decision 9).*
+
 **Decided.** Every item endpoint a hop reaches is read by the id it literally
 names, through `get_item_exact_metadata` or an equivalent that keeps all of the
 above, and judged on `may_surface` and `may_disclose`:
@@ -677,6 +680,8 @@ above, and judged on `may_surface` and `may_disclose`:
   traceability edge has one item endpoint under decision 1, and it is judged
   whichever way the hop crossed the edge.
 - **A missing endpoint is withheld,** exactly as a withheld one is.
+  *Amended 2026-12-04: so is an endpoint with no current revision ("Amended
+  2026-12-04", after decision 9).*
 - **The read is scoped by the edge's `project_id`.** Edges are listed by the
   request's project — both edge indexes lead with `project_id`
   (`schema.py:425-426`) — and each endpoint is read in the edge row's
@@ -1401,6 +1406,36 @@ gate decides (row 9).
 >    (`0bf4de65`) added them ahead of the re-seed, and the three twins were
 >    then re-seeded from that squash under
 >    [#1120](https://github.com/theurian/theurian/issues/1120).*
+
+### Amended 2026-12-04 — decision 6's endpoint revision check (#1034)
+
+> **Amended 2026-12-04, for [#1034](https://github.com/theurian/theurian/issues/1034)'s
+> serve gate.** Each item names the sentence it amends, which stays where it is
+> with a pointer here.
+>
+> 1. **An endpoint with no current revision is withheld, as a missing one is**
+>    (decision 6's *Decided*: "through `get_item_exact_metadata` or an
+>    equivalent that keeps all of the above", whose bullets withhold a missing
+>    endpoint and say nothing of one with no revision). `_gated_endpoint` in
+>    `mcp/tools.py`, which `_relation_is_visible` asks about both endpoints of a
+>    relation, returns nothing for a row whose `current_revision_id` is null,
+>    exactly as for a missing row. `createItem` followed by `restoreItem` leaves
+>    such an item `approved`, and `knowledge.get` refused its own id as not
+>    present yet published a relation to it, with the relation's `note`, on a
+>    visible item's response: two answers about one id. A far end with no
+>    revision has nothing a reader can open, so a hop's endpoint is judged the
+>    same way, and decision 6's bullets gain one: **an endpoint with no current
+>    revision is withheld, as a missing one is.** The check reads no body,
+>    because `current_revision_id` is a column of the row
+>    `get_item_exact_metadata` returns, so T-26's property is unchanged.
+>    [ADR-0038](0038-specification-folds-into-a-knowledge-kind.md) Amendment 5
+>    adds the same property to its *Positive* list.
+> 2. **The quoted roadmap sentence was extended the same day** (decision 6's
+>    "Its next sentence, verbatim except that its link to ADR-0038 is
+>    rewritten"). [`roadmap.md`](../roadmap.md)'s Phase C *Security* row now
+>    lists item 1's property and points at ADR-0038 Amendment 5. The quotation
+>    above is left as it was: it is verbatim against the sentence it was taken
+>    from, not against the row's current text.
 
 ## Consequences
 
