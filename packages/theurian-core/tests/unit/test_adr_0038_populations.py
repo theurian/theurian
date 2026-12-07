@@ -123,7 +123,7 @@ def test_the_traceability_edge_methods_are_referenced_by_the_collector_trace_and
     for name, (definitions, referencers) in expected.items():
         assert _definitions(name) == definitions, f"{name} is defined outside the port and store"
         assert {path for path, _ in _references(frozenset({name}))} == referencers, (
-            f"{name} is referenced outside the collector, `knowledge.trace` and the tests named "
+            f"{name} is referenced outside the collector, `mcp/trace.py` and the tests named "
             "here; decide what the new reference reads, then add it"
         )
 

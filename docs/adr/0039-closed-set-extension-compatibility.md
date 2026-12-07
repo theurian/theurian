@@ -261,8 +261,6 @@ scan to them:
   to `tool-context`, `retrieval-result` and `retrieval-metadata` — and the
   claims pin holds the population of that canonical spelling only, not every
   reference;
-  *Amended in Amendment 4:* it prints 11, the eleventh from
-  `knowledge-trace-input.schema.json` to `tool-context`.
 - a custom `format` value a client registers, which closes membership for that
   client though JSON Schema 2020-12 treats it as an annotation (#858);
 - a `pattern` that closes a value without spelling a member, a character class
@@ -973,12 +971,12 @@ packages/theurian-core/src/theurian/cli/propose_commands.py:152:        Knowledg
 > row's measurement at the commit it names, and so cites that commit's lines.
 > *Context*'s other cites stay dated to `f0e4d754`.
 
-## Amendment 4 — `knowledge.get` judges its item in `_readable_row`, and a trace schema adds a cross-file `$ref` (2026-12-07, #1034)
+## Amendment 4 — `knowledge.get` judges its item in `_readable_row` (2026-12-07, #1034)
 
 > **This is an append-only amendment.** #1034's traversal engine stage moves
-> two sentences of *Context*. Neither line is edited, since ADR-0040's claims
+> one sentence of *Context*. That line is not edited, since ADR-0040's claims
 > pin holds every line this record had at `5ad30799` in place (Amendment 2);
-> each carries a marker pointing here. The lines this amendment gives as
+> it carries a marker pointing here. The lines this amendment gives as
 > current are read at `07904139`, a commit on the branch of #1034's engine
 > pull request.
 >
@@ -1005,14 +1003,6 @@ packages/theurian-core/src/theurian/cli/propose_commands.py:152:        Knowledg
 >   `may_surface`, `may_surface` before `current_revision`, and
 >   `list_relations` before `_relation_is_visible`. It does not place
 >   `may_disclose`.
-> - **The cross-file `$ref` count.** *What the scan cannot report* says
->   `git grep -n -E '"\$ref": *"[^#"]' -- schemas` prints 10. At the same commit
->   it prints 11; the eleventh is `knowledge-trace-input.schema.json`'s `allOf`
->   to `tool-context`. The targets are still `tool-context`, `retrieval-result`
->   and `retrieval-metadata`, so none points into `migration.schema.json`.
->   `test_the_cross_file_ref_population_is_held_exact`
->   (`test_adr_0039_schemas.py`) holds the eleven (file, target) pairs, each
->   once.
 > - **Compliance, *Still owed* item 3** keys its faces on the gate register as
 >   "every gate site that decodes a row before it judges it". The register
 >   now names `_readable_row` where it named `register.knowledge_get` and
