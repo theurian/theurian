@@ -623,6 +623,16 @@ SUSPECTS: Final[tuple[tuple[str, str, str, str, str], ...]] = (
         "issue as no issue. Like the four rows above it, a live run stops producing "
         "this one.",
     ),
+    (
+        "docs/security/threat-model.md",
+        "1134",
+        "in the daemon's own line format, tracked as",
+        "correct -- open owner, snapshot-age false positive",
+        "T-6's #1128 residual hands the line-break face to #1134, filed 2026-12-07 and "
+        "read OPEN, `bug`/`patch-pool`, that day (`gh issue view 1134`). It is absent "
+        "from the 2026-09-03 snapshot because it postdates it, so the offline run reads "
+        "a live owner as no owner.",
+    ),
     # The #963 row that stood here is gone, and -- like the #636 and #586 rows
     # below -- not because the tracker snapshot moved. It recorded
     # `docs/adr/0032-the-write-intent-mcp-tool-surface.md` #963 `owns the same
