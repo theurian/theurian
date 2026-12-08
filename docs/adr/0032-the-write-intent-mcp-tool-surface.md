@@ -304,6 +304,9 @@ stated beside the number so a reader can attack the key and not only the count.
 > revision-presence read above among them, which is why that read is named here
 > rather than left to the test. `tests/unit/test_gate_call_sites.py` pins every
 > call site of `may_surface` and `may_disclose`.
+> **Amended 2026-12-07:** `register.knowledge_get` no longer makes the
+> revision-presence read inline; `_readable_row` makes it (the #1034
+> amendment just above *Context*).
 >
 > **What the floors cannot see, and the third control.** The floors compare
 > once, at `accept`, and implementing them revealed a case that comparison
@@ -1427,6 +1430,28 @@ stated beside the number so a reader can attack the key and not only the count.
 > holds the #950 wording on the content route. `test_floor_remedy_routing.py`
 > holds the redraft line's condition and the lists, and the identity rule in
 > unit tests only by the user's decision ([#939](https://github.com/theurian/theurian/issues/939)).
+>
+> **Amended 2026-12-07 ([#1034](https://github.com/theurian/theurian/issues/1034)).**
+> *The closure* names `register.knowledge_get` among the read paths that skip
+> an item whose `current_revision_id` is `None`, inline. Since #1034's
+> traversal engine stage it makes no such read itself. It and `_gated_endpoint`
+> each held a copy of one judgement, refusing a missing, revisionless or
+> withheld row, and #1034 moved it into `_readable_row` (`mcp/tools.py`),
+> which both call: `knowledge_get` on the row `get_item_metadata` returns,
+> `_gated_endpoint` on the row `get_item_exact_metadata` returns.
+> `_readable_row` returns `None` for a missing row or one with no current
+> revision, and otherwise calls `may_surface`, then `may_disclose`, returning
+> `None` if either refuses. The closure's argument does not move: it passes
+> `may_surface` the row's `status` and `may_disclose` its `sensitivity`, and
+> neither gate the revision, so revision presence is still read beside the
+> gates and is not a label input. The other four paths the closure names,
+> `CanonicalVisibility._may_surface`, `mcp/search.py :: _scan`, the index
+> builder and the OKF export, still make the read inline. `_readable_row` is
+> defined in `mcp/tools.py` under a name not starting `may_`, so it is outside
+> `test_gate_item_inputs.py` as the inline read was, and
+> `test_gate_call_sites.py` registers it in place of `register.knowledge_get`
+> and `_gated_endpoint` in both `STATUS_GATE_CALL_SITES` and
+> `DISCLOSURE_GATE_CALL_SITES`.
 
 ## Context
 

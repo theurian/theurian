@@ -163,8 +163,8 @@ PUBLISHED_INPUT_FIELDS: Final[dict[str, frozenset[str]]] = {
 def server() -> MCPServer:
     """One built server for the whole module: every test here is a pure read.
 
-    Module-scoped because ``build_server`` parses fifteen schema files and the
-    tests below only look at what came back. The registry path is a name that is
+    Module-scoped because ``build_server`` parses every published MCP schema file
+    and the tests below only look at what came back. The registry path is a name that is
     never created -- ``ProjectRegistry.load`` treats an absent file as an empty
     registry -- so this touches no temporary directory of its own.
     """

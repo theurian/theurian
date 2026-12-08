@@ -113,7 +113,7 @@ def test_the_mcp_inputs_type_governed_fields_as_strings_and_constrain_no_op() ->
     ] == []
 
 
-def test_a_governed_value_reaches_a_client_only_in_the_two_unenumerated_response_fields() -> None:
+def test_a_governed_value_is_published_only_in_the_pinned_unenumerated_response_fields() -> None:
     published = {
         (path, scope, key.value)
         for path, tree in _trees().items()
@@ -127,6 +127,8 @@ def test_a_governed_value_reaches_a_client_only_in_the_two_unenumerated_response
     assert published == {
         ("mcp/tools.py", "knowledge_get", "relationType"),
         ("mcp/tools.py", "_drafted_migration_payload", "operations"),
+        ("mcp/trace.py", "_edge_payload", "relationType"),
+        ("mcp/trace.py", "expand", "relationType"),
     }
     for tool in ("knowledge-get", "knowledge-generate-migration-draft"):
         assert not (SCHEMAS / "mcp" / f"{tool}-response.schema.json").exists()

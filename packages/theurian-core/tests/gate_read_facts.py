@@ -295,20 +295,39 @@ def gates() -> Mapping[str, Gate]:
 def withholds_revisionless() -> bool:
     """Whether `_gated_endpoint` returns `None` on a row whose `current_revision_id` is `None`.
 
-    Key: an `if` directly in its body whose first statement is `return None` and
+    Key: an `if` directly in the body of `_gated_endpoint`, or of a top-level
+    function of `mcp/tools.py` whose call it returns (followed transitively, so
+    `_readable_row` since #1034), whose first statement is `return None` and
     whose test holds a comparison spelled `<expr>.current_revision_id is None`.
+    A judgement it calls without returning the result is not followed.
     """
-    gate = function(tree(TOOLS_FILE), "_gated_endpoint")
-    return any(
-        isinstance(guard, ast.If)
-        and ast.unparse(guard.body[0]) == "return None"
-        and any(
-            isinstance(node, ast.Compare)
-            and ast.unparse(node).endswith(".current_revision_id is None")
-            for node in ast.walk(guard.test)
-        )
-        for guard in gate.body
-    )
+    tools = tree(TOOLS_FILE)
+    defined = {n.name: n for n in tools.body if isinstance(n, ast.FunctionDef)}
+    judged: set[str] = set()
+    pending = ["_gated_endpoint"]
+    while pending:
+        judged.add(name := pending.pop())
+        body = defined[name].body
+        if any(
+            isinstance(guard, ast.If)
+            and ast.unparse(guard.body[0]) == "return None"
+            and any(
+                isinstance(node, ast.Compare)
+                and ast.unparse(node).endswith(".current_revision_id is None")
+                for node in ast.walk(guard.test)
+            )
+            for guard in body
+        ):
+            return True
+        pending += [
+            statement.value.func.id
+            for statement in body
+            if isinstance(statement, ast.Return)
+            and isinstance(statement.value, ast.Call)
+            and isinstance(statement.value.func, ast.Name)
+            and statement.value.func.id in defined.keys() - judged
+        ]
+    return False
 
 
 def combined(*names: str) -> Gate:

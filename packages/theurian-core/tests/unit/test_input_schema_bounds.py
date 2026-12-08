@@ -194,7 +194,7 @@ def _input_side_paths() -> list[pathlib.Path]:
     """The published input files and every schema they reference.
 
     Derived rather than listed: ``tool-context.schema.json`` is input-side only
-    because five per-tool files ``$ref`` it, and a second referent added later
+    because the per-tool input files ``$ref`` it, and a second referent added later
     joins this walk by being referenced rather than by being remembered.
     """
     inputs = sorted(MCP_SCHEMAS.glob(f"*{INPUT_SCHEMA_SUFFIX}"))

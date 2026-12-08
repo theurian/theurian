@@ -524,15 +524,40 @@ def _decoded_by(method: str) -> set[str]:
     }
 
 
+def _evaluated(module: str, node: ast.AST, followed: frozenset[str] = frozenset()) -> list[str]:
+    """The calls under ``node``, named, in the order they run, into ``module``'s own functions.
+
+    Key: a call's function and arguments before the call, statements in source
+    order, and a bare-name call of a top-level function of ``module`` replaced by
+    that function's own calls, then its name. Branches are not told apart, and a
+    function handed on by reference rather than called is not followed.
+    """
+    defined = {
+        child.name: child for child in _trees()[module].body if isinstance(child, ast.FunctionDef)
+    }
+    found: list[str] = []
+    for child in ast.iter_child_nodes(node):
+        found += _evaluated(module, child, followed)
+    if isinstance(node, ast.Call) and (name := _named(node.func)) is not None:
+        if isinstance(node.func, ast.Name) and name in defined.keys() - followed:
+            found += _evaluated(module, defined[name], followed | {name})
+        found.append(name)
+    return found
+
+
 def test_knowledge_get_decodes_its_item_and_relations_before_the_gate_the_revision_after() -> None:
-    """#853's two faces: a row the Core cannot decode refuses before the gate runs."""
+    """#853's two faces: a row the Core cannot decode refuses before the gate runs.
+
+    The gate is followed into ``_readable_row``, where ``knowledge.get`` judges
+    its item since #1034 (``_evaluated``).
+    """
     handler = _function("mcp/tools.py", "knowledge_get")
     calls = sorted(
         (node for node in ast.walk(handler) if isinstance(node, ast.Call)),
         key=lambda node: (node.lineno, node.col_offset),
     )
-    order = [_named(node.func) for node in calls]
-    first = {name: order.index(name) for name in set(order) - {None}}
+    order = _evaluated("mcp/tools.py", handler)
+    first = {name: order.index(name) for name in set(order)}
     reads = [
         _named(node.func)
         for node in calls
@@ -547,21 +572,19 @@ def test_knowledge_get_decodes_its_item_and_relations_before_the_gate_the_revisi
     assert "_relation_from_row" in _decoded_by("list_relations")
 
 
-def _first_call(function: ast.AST, name: str) -> int:
-    """The source position of a function's first call of ``name``, as an ordinal."""
-    calls = sorted(
-        (node for node in ast.walk(function) if isinstance(node, ast.Call)),
-        key=lambda node: (node.lineno, node.col_offset),
-    )
-    return [_named(node.func) for node in calls].index(name)
+def _first_call(function: ast.AST, name: str, module: str = "mcp/tools.py") -> int:
+    """When a function first calls ``name``, as an ordinal of :func:`_evaluated`'s order."""
+    return _evaluated(module, function).index(name)
 
 
 def test_three_more_registered_gate_sites_decode_a_row_before_they_judge_it() -> None:
     """#853's faces beyond ``knowledge.get``, keyed on the gate register decision 6 uses.
 
-    Key: the site is in ``STATUS_GATE_CALL_SITES``, and its first call of a store
-    read comes before its first ``may_surface`` call, by source position. A gate
-    site not named here is outside the pin, not cleared by it.
+    Key: the site is in ``STATUS_GATE_CALL_SITES``, and the first store read of
+    the function that reads its row runs before its first ``may_surface`` call,
+    in :func:`_evaluated`'s order. ``_readable_row`` takes the row
+    ``_gated_endpoint`` reads, so the order is ``_gated_endpoint``'s. A gate site
+    not named here is outside the pin, not cleared by it.
     """
     register = REPO_ROOT / "packages/theurian-core/tests/unit/test_gate_call_sites.py"
     [status_sites] = [
@@ -579,15 +602,15 @@ def test_three_more_registered_gate_sites_decode_a_row_before_they_judge_it() ->
     methods = {node.name: node for node in visibility.body if isinstance(node, ast.FunctionDef)}
 
     assert {
-        ("mcp/tools.py", "_gated_endpoint"),
+        ("mcp/tools.py", "_readable_row"),
         ("mcp/tools.py", "register._draft_only_proposals.current_item"),
         ("application/visibility.py", "CanonicalVisibility._may_surface"),
     } <= status_sites
     assert _first_call(neighbour, "get_item_exact_metadata") < _first_call(neighbour, "may_surface")
     assert "_item_from_row" in _decoded_by("get_item_exact_metadata")
     assert _first_call(write_tools, "get_item_metadata") < _first_call(write_tools, "may_surface")
-    assert _first_call(methods["_may_surface"], "item") < _first_call(
-        methods["_may_surface"], "may_surface"
+    assert _first_call(methods["_may_surface"], "item", "application/visibility.py") < _first_call(
+        methods["_may_surface"], "may_surface", "application/visibility.py"
     )
     assert "_lookup" in {
         _named(n.func) for n in ast.walk(methods["item"]) if isinstance(n, ast.Call)

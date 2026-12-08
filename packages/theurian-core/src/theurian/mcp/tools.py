@@ -1134,9 +1134,11 @@ def _gated_endpoint(
     """The row ``endpoint_id`` literally names if this caller may see it, else ``None``.
 
     The one visibility decision on a referenced id: every relation
-    `knowledge.get` publishes is judged here, and a missing row, or one with no
-    current revision, is withheld like a hidden one. `index_builder`'s
-    `both_ends_visible` and the OKF export judge relations without calling it.
+    `knowledge.get` publishes is judged here, and so is every item `trace.run_trace`
+    starts from or reaches by a hop when this is its `read_endpoint`; a missing
+    row, or one with no current revision, is withheld like a hidden one.
+    `index_builder`'s `both_ends_visible` and the OKF export judge relations
+    without calling it.
     """
     # `get_item_exact_metadata`, not `get_item_exact`: a visibility decision on
     # a referenced id reads the row that id names, judged by its own status
@@ -1148,23 +1150,41 @@ def _gated_endpoint(
     # materialised a *withheld* endpoint's body before withholding it, so the
     # refusal's duration scaled with that body's size (0.2.3, pre-gate body
     # materialization). It reads none now.
-    endpoint = store.get_item_exact_metadata(context, endpoint_id)
-    if endpoint is None or endpoint.current_revision_id is None:
-        return None
-    if not may_surface(endpoint.status, include_unapproved=include_unapproved):
-        return None
-    if not may_disclose(endpoint.sensitivity, visible=visible_sensitivities):
-        return None
-    return endpoint
+    return _readable_row(
+        store.get_item_exact_metadata(context, endpoint_id),
+        include_unapproved=include_unapproved,
+        visible_sensitivities=visible_sensitivities,
+    )
 
 
-def _relation_is_visible(
+def _readable_row(
+    row: KnowledgeItem | None,
+    *,
+    include_unapproved: bool,
+    visible_sensitivities: frozenset[Sensitivity],
+) -> KnowledgeItem | None:
+    """``row`` if this caller may read it, else ``None``.
+
+    The one judgement after an item read: `_gated_endpoint` and `knowledge.get`'s
+    start both decide here, each on the row its own read returned.
+    """
+    if row is None or row.current_revision_id is None:
+        return None
+    if not may_surface(row.status, include_unapproved=include_unapproved):
+        return None
+    if not may_disclose(row.sensitivity, visible=visible_sensitivities):
+        return None
+    return row
+
+
+def _relation_is_visible(  # noqa: PLR0913 -- `memo`, for a request judging one id twice
     store: CanonicalReadSession,
     context: RequestContext,
     relation: KnowledgeRelation,
     *,
     include_unapproved: bool,
     visible_sensitivities: frozenset[Sensitivity],
+    memo: dict[ItemId, KnowledgeItem | None] | None = None,
 ) -> bool:
     """Whether **both** ends of ``relation`` are items this caller may see.
 
@@ -1216,18 +1236,24 @@ def _relation_is_visible(
     edge are exactly the pair the ``rejected`` case above was measured leaking,
     and neither becomes safe because the endpoint is confidential rather than
     rejected.
+
+    ``memo``, one request's verdicts by id, is read instead of judging an id
+    again, so an entry may only be what ``_gated_endpoint`` returned for that id
+    under these two axes.
     """
-    return all(
-        _gated_endpoint(
-            store,
-            context,
-            endpoint_id,
-            include_unapproved=include_unapproved,
-            visible_sensitivities=visible_sensitivities,
-        )
-        is not None
-        for endpoint_id in (relation.source_item_id, relation.target_item_id)
-    )
+    verdicts = {} if memo is None else memo
+    for endpoint_id in (relation.source_item_id, relation.target_item_id):
+        if endpoint_id not in verdicts:
+            verdicts[endpoint_id] = _gated_endpoint(
+                store,
+                context,
+                endpoint_id,
+                include_unapproved=include_unapproved,
+                visible_sensitivities=visible_sensitivities,
+            )
+        if verdicts[endpoint_id] is None:
+            return False
+    return True
 
 
 def _tenant_boundary_refusal(grant: AuthorizationGrant) -> ToolError:
@@ -2427,8 +2453,8 @@ def register(  # noqa: PLR0915 -- one registration per tool; splitting hides the
 
         with SqliteCanonicalStore(database) as store:
             # `get_item_metadata`, not `get_item`: the gate below decides on
-            # `status` and `sensitivity`, and then on whether `current_revision_id`
-            # is None, all on the pointer row, and a *withheld*
+            # whether `current_revision_id` is None, and then on `status` and
+            # `sensitivity`, all on the pointer row, and a *withheld*
             # item's body must not be read before it is refused. `get_item` joins
             # the current revision and materialises its body, so refusing a withheld
             # item after that read made the refusal's duration scale with the body's
@@ -2436,18 +2462,17 @@ def register(  # noqa: PLR0915 -- one registration per tool; splitting hides the
             # it may not read (0.2.3, pre-gate body materialization). The body is
             # read below, once, only on the surfaceable path, through
             # `current_revision`; this read never touches it.
-            item = store.get_item_metadata(context, wanted)
+            row = store.get_item_metadata(context, wanted)
             # Both axes, and the same refusal for either (#119). An item above this
             # deployment's ceiling is withheld exactly as a retired one is: the
             # caller already holds the id, so a message that distinguished "above
             # your ceiling" from "not present" would confirm the item exists and
             # what class it is in -- the inference SEC-13 refuses, arriving through
             # an error rather than through a field.
-            withheld = item is not None and (
-                not may_surface(item.status, include_unapproved=includeUnapproved)
-                or not may_disclose(item.sensitivity, visible=grant.sensitivities)
+            item = _readable_row(
+                row, include_unapproved=includeUnapproved, visible_sensitivities=grant.sensitivities
             )
-            if item is None or item.current_revision_id is None or withheld:
+            if item is None:
                 _refuse_unreadable_item(store, context, active, projectId, itemId)
 
             # Through the guarded dereference, not `get_revision`: a pointer at a

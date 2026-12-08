@@ -137,6 +137,10 @@ The entry points an unknown value can reach refuse it as follows:
   `test_propose_kind_is_refused_at_option_parsing_naming_the_value_and_the_valid_set`
   asserts that exception, its `param.opts`, that message and both recorder
   counts.
+  *Amended in Amendment 4 (#1034):* the *Derived store row decoders* row's
+  `knowledge.get` gate is no longer two calls in `knowledge_get`: the row
+  `get_item_metadata` returns is judged by `_readable_row`. Amendment 4 gives
+  the row's `mcp/tools.py` lines as they now stand.
 ### The derived store
 
 The state hash's inputs are the migration ids and checksums, the body checksums,
@@ -841,6 +845,10 @@ Still owed, with the issue or slice that will satisfy it:
    visible-neighbour probe: a visible item whose edge points at such a withheld
    row answers as it does when the neighbour is absent. The serve-path engine
    check decision 6 names is part of it.
+   *Amended in Amendment 4 (#1034):* the registered site for `knowledge.get`'s
+   item and a relation's endpoints is now `_readable_row`, which decodes no
+   row, so the key is the read of the function that hands a site its row. The
+   `:1190` read is now in `_gated_endpoint`.
 
    > **Corrected at the 0.5.1 cut.** This item cited `mcp/tools.py:1191` and
    > `:1942`, the lines of those two reads at this record's merge, `e5f8f64f`.
@@ -962,3 +970,62 @@ packages/theurian-core/src/theurian/cli/propose_commands.py:152:        Knowledg
 > not retracted: the note gives the new lines only because it re-anchors the
 > row's measurement at the commit it names, and so cites that commit's lines.
 > *Context*'s other cites stay dated to `f0e4d754`.
+
+## Amendment 4 — `knowledge.get` judges its item in `_readable_row` (2026-12-07, #1034)
+
+> **This is an append-only amendment.** #1034's traversal engine stage moves
+> one sentence of *Context*. That line is not edited, since ADR-0040's claims
+> pin holds every line this record had at `5ad30799` in place (Amendment 2);
+> it carries a marker pointing here. The lines this amendment gives as
+> current are read at `07904139`, a commit on the branch of #1034's engine
+> pull request.
+>
+> - **The *Derived store row decoders* row** says `knowledge.get`'s first store
+>   read, `get_item_metadata` → `_item_from_row`, comes "before its
+>   `may_surface`/`may_disclose` gate (`:2351-2352`)". `knowledge_get` no longer
+>   calls either gate. It and `_gated_endpoint` each held a copy of one
+>   judgement, refusing a missing, revisionless or withheld row, and #1034
+>   moved it into one function that both call: `_readable_row`
+>   (`mcp/tools.py:1160`). It returns `None` for a missing row or one with no
+>   current revision, and otherwise calls `may_surface`, then `may_disclose`,
+>   returning `None` if either refuses (`:1171-1175`). `knowledge_get` hands it
+>   the row `get_item_metadata` returns, and `_gated_endpoint` the row
+>   `get_item_exact_metadata` returns. The row's order still holds:
+>   `get_item_metadata` (`:2465`) runs before `_readable_row` (`:2472`), which
+>   runs before `current_revision` (`:2483`), and `list_relations` (`:2490`)
+>   runs before `_relation_is_visible` (`:2501`). The row's own `mcp/tools.py`
+>   cites, `:2343`, `:2351-2352`, `:2397` and `:2415`, were right at this
+>   record's anchor, `f0e4d754`, and had already drifted by `82762e2e`;
+>   *Context*'s other cites stay dated to `f0e4d754`.
+>   `test_knowledge_get_decodes_its_item_and_relations_before_the_gate_the_revision_after`
+>   (`test_adr_0039_populations.py`) follows `knowledge_get`'s calls into
+>   `_readable_row` and asserts that `get_item_metadata` runs before
+>   `may_surface`, `may_surface` before `current_revision`, and
+>   `list_relations` before `_relation_is_visible`. It does not place
+>   `may_disclose`.
+> - **Compliance, *Still owed* item 3** keys its faces on the gate register as
+>   "every gate site that decodes a row before it judges it". The register
+>   now names `_readable_row` where it named `register.knowledge_get` and
+>   `_gated_endpoint`, in `STATUS_GATE_CALL_SITES` and
+>   `DISCLOSURE_GATE_CALL_SITES` both, and `_readable_row` decodes nothing: it
+>   judges the row its caller read. The key is therefore the read of the
+>   function that hands a registered site its row, and a face is that read
+>   running before the site's judgement. For `current_item` and
+>   `CanonicalVisibility._may_surface` that function is the site itself; for
+>   `_readable_row` it is `knowledge_get`, through `get_item_metadata` (the
+>   first bullet), and `_gated_endpoint`, through `get_item_exact_metadata`.
+>   `test_three_more_registered_gate_sites_decode_a_row_before_they_judge_it`
+>   (`test_adr_0039_populations.py`) asserts that `_readable_row`,
+>   `current_item` and `CanonicalVisibility._may_surface` are in
+>   `STATUS_GATE_CALL_SITES`; that `get_item_exact_metadata`, which decodes
+>   through `_item_from_row`, runs before `may_surface` in `_gated_endpoint`,
+>   following its call into `_readable_row`; that `get_item_metadata` runs
+>   before `may_surface` in `current_item`; and that `item`, which reaches
+>   `get_item_metadata` through `_lookup`, runs before it in `_may_surface`. It
+>   reads no other register and places no `may_disclose` call. The item's
+>   `mcp/tools.py:1190` is `get_item_exact_metadata`'s call in
+>   `_relation_is_visible` at `f0e4d754`. PR #1131 (`82762e2e`) moved that read
+>   into `_gated_endpoint`, so the neighbour face now raises through
+>   `_relation_is_visible` → `_gated_endpoint` → `get_item_exact_metadata` →
+>   `_item_from_row`, the read at `:1154`. The item's other cites stay dated to
+>   `f0e4d754`, as its 0.5.1 correction gives them.
