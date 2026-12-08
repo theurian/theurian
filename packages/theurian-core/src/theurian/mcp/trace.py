@@ -193,6 +193,9 @@ class _Walk:
 
     def expand(self, node: TraceNode) -> list[TraceNode]:
         added: list[TraceNode] = []
+        # Nothing is listed once truncated, so the rest of the frontier costs no reads.
+        if self.truncated:
+            return added
         for edge in self._edges_at(node):
             if not self._edge_passes(edge) or edge.edge_id.value in self._seen_edges:
                 continue
@@ -200,7 +203,7 @@ class _Walk:
             if self._admit(other, added):
                 self._seen_edges.add(edge.edge_id.value)
                 self.edges.append(edge)
-        if node.node_type is TraceNodeType.KNOWLEDGE:
+        if node.node_type is TraceNodeType.KNOWLEDGE and not self.truncated:
             for listed in self._store.list_relations_by_literal_id(
                 self._context, ItemId(node.node_id)
             ):
