@@ -1619,7 +1619,9 @@ def _state_built_failure_fields(failure: TheurianError | None) -> dict[str, str]
     return {"stateBuiltReason": str(failure), "stateBuiltRemedy": failure.remedy}
 
 
-def _state_database_is_built(database: Path) -> tuple[bool | None, TheurianError | None]:
+def _state_database_is_built(
+    database: Path, *, rerun: str
+) -> tuple[bool | None, TheurianError | None]:
     """Whether the state database is on disk, or ``None`` when the OS would not say.
 
     Returns the answer and, when there is none, the failure to publish beside it.
@@ -1645,7 +1647,7 @@ def _state_database_is_built(database: Path) -> tuple[bool | None, TheurianError
     -- reachable with the state directory perfectly readable, which is how the
     limb is driven -- and `chmod` cures nothing there. Publishing one cure for
     both is the "a remedy that names a non-cause" defect this project has shipped
-    three times. Any other errno -- ``ELOOP`` among them since #1042 -- takes
+    three times. ``ELOOP`` has a third cure, and anything else takes
     :func:`_state_probe_remedy`'s fallback.
     """
     try:
@@ -1654,11 +1656,11 @@ def _state_database_is_built(database: Path) -> tuple[bool | None, TheurianError
         return None, ProjectError(
             f"Whether {database.name} exists could not be established: "
             f"{exc.strerror or type(exc).__name__}.",
-            remedy=_state_probe_remedy(database, exc),
+            remedy=_state_probe_remedy(database, exc, rerun=rerun),
         )
 
 
-def _state_probe_remedy(database: Path, exc: OSError) -> str:
+def _state_probe_remedy(database: Path, exc: OSError, *, rerun: str) -> str:
     """The cure for the errno that actually stopped the probe.
 
     Keyed on ``errno`` rather than on the message, for the reason
@@ -1671,17 +1673,23 @@ def _state_probe_remedy(database: Path, exc: OSError) -> str:
         return (
             "Move this repository to a shorter path -- the state database's full path "
             "is past the limit the operating system accepts -- then run "
-            "`theurian project status` again."
+            f"`theurian {rerun}` again."
         )
     if exc.errno == errno.EACCES:
         return (
             f"Make {database.parent} readable -- `chmod u+rx` on it and every directory "
-            f"above it -- then run `theurian project status` again."
+            f"above it -- then run `theurian {rerun}` again."
+        )
+    if exc.errno == errno.ELOOP:
+        return (
+            f"The path to {database} runs through a symbolic-link loop, or a chain longer "
+            f"than the operating system follows. Find the link with `ls -la` along that "
+            f"path and repoint or remove it -- removing a link deletes no file -- then run "
+            f"`theurian {rerun}` again."
         )
     return (
         f"Inspect {database.parent} and the directories above it: the operating system "
-        f"refused the question rather than answering it. Then run `theurian project "
-        f"status` again."
+        f"refused the question rather than answering it. Then run `theurian {rerun}` again."
     )
 
 
@@ -2083,7 +2091,7 @@ def project_status(as_json: JsonOption = False) -> None:
     # `75fe9b4f` (#389's third face). This is the one probe of the three that
     # `read_active_state`'s own fix does not cover: it stats the database, not
     # the pointer.
-    state_built, probe_failure = _state_database_is_built(database)
+    state_built, probe_failure = _state_database_is_built(database, rerun="project status")
 
     _emit(
         {
@@ -2221,7 +2229,16 @@ def migrate_status(as_json: JsonOption = False) -> None:
     context, database = _require_project(as_json)
     refused_ids = _refused_migration_ids(context.loaded.migration_set)
 
-    if not exists(database):
+    state_built, probe_failure = _state_database_is_built(database, rerun="migrate status")
+    if probe_failure is not None:
+        _fail(
+            str(probe_failure),
+            remedy=probe_failure.remedy,
+            as_json=as_json,
+            code=EXIT_STATE_ERROR,
+        )
+        return
+    if not state_built:
         _emit(
             {
                 "stateHash": str(context.state_hash),
@@ -3554,10 +3571,10 @@ def _verify_history(  # noqa: PLR0911 -- one early return per distinguishable ou
         # `_require_project` routes -- as a Rich traceback at exit 1 with zero
         # bytes on stdout (measured at `75fe9b4f` on CPython 3.13; the same
         # class as the `indexBuildId` faces and the third of the three joins on
-        # this value). The helper converts the *unusable
-        # name* now, so what still arrives here is a name the OS accepts and
-        # then declines to answer about -- a mode, or a length past `PATH_MAX`
-        # that `NAME_MAX` did not catch.
+        # this value). The helper converts only what `resolve()` itself rejects
+        # -- an embedded NUL, a name the platform refuses outright -- and
+        # `resolve()` does not stat, so a name past `NAME_MAX` or under a
+        # refused mode still arrives here.
         #
         # Refused rather than returned, for this function's own recorded reason:
         # the early returns are for "there is genuinely nothing to check
