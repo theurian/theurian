@@ -122,10 +122,9 @@ published `enum` answers "does not satisfy" where `review.findings` names the
 closed set it accepts and tells you to omit the filter, and a published range
 would turn `knowledge.search`'s deliberate clamps on `limit` and `maxTokens` into
 wire refusals. The one range an input schema publishes is `knowledge.trace`'s
-`depth`, 1 to 4:
-a deeper walk is refused rather than truncated, so a request never silently asks
-for less than it names. So a schema-valid request can still be refused by the tool, and
-that is by design.
+`depth`, 1 to 4: a deeper walk is refused rather than truncated, so a request
+never silently asks for less than it names. So a schema-valid request can still
+be refused by the tool, and that is by design.
 
 ### Three behaviour changes a caller can observe
 
