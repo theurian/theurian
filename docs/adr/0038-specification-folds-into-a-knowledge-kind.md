@@ -368,6 +368,8 @@ Rests on enforcement that already holds:
   exists for it to gate — `knowledge.trace` is not registered,
   `system.capabilities` publishes `traceability: false`, and `TraceNode.node_id`
   is a free string — so a gate over specification endpoints is owed (item 3).
+  *Amended in Amendment 6 (#1034):* `knowledge.trace` is registered and
+  `traceability` reads `true`; Amendment 6 says what that read path gates.
 - **The alias collision guard** (`application/migration_alias_guards.py`, T-21's
   write side): `refuse_alias_item_id_collision` refuses an `addAlias` key equal
   to the id of a live, non-deprecated item. It takes alias keys from `addAlias`
@@ -490,6 +492,9 @@ Still owed, with the issue or slice that will satisfy it:
 > excepts an apply that keeps a concurrent apply's walk
 > ([ADR-0040](0040-traceability-representation-and-edge-sources.md), "Amended
 > 2026-12-02", item 1).
+>
+> *Amended in Amendment 6 (#1034):* `list_traceability_edges` has a caller;
+> Amendment 6 gives it.
 
 ## Amendment 5 — the gate withholds an endpoint with no current revision (2026-12-04, #1034)
 
@@ -531,3 +536,48 @@ Still owed, with the issue or slice that will satisfy it:
 > `test_the_endpoint_gate_withholds_a_row_with_no_current_revision` calls
 > `_gated_endpoint` with every sensitivity, parametrised over
 > `include_unapproved=True` and `include_unapproved=False`, and holds that it returns nothing for that row and the row for the peer.
+
+## Amendment 6 — `knowledge.trace` is registered (2026-12-08, #1034)
+
+> **This is an append-only amendment.** *Compliance* says "No traceability
+> read path exists for it to gate — `knowledge.trace` is not registered,
+> `system.capabilities` publishes `traceability: false`, and `TraceNode.node_id`
+> is a free string". The first two clauses were true when measured and are not
+> now: #1034 registers `knowledge.trace`, and `system.capabilities` publishes
+> `traceability: true`. The third still holds.
+> `test_the_one_traceability_tool_is_knowledge_trace_and_capabilities_publish_it_true`
+> (`test_adr_0038_model.py`, formerly
+> `test_no_traceability_tool_is_registered_and_capabilities_publish_it_false`)
+> reads `mcp/tools.py` and asserts that the one registered tool name containing
+> `trace` is `knowledge.trace` and that `system.capabilities` writes
+> `traceability` as `True`.
+>
+> What that read path gates: every `KNOWLEDGE`-typed endpoint of a hop, and a
+> `knowledge` start, is read by `_gated_endpoint` as the row its id literally
+> names, through `get_item_exact_metadata`, and judged as *Positive* lists. A
+> specification item, being a knowledge item (decision 1), is gated like any
+> other. A `SPECIFICATION`-typed `TraceNode` is not judged: the walk gates only
+> `KNOWLEDGE` endpoints, and walks an edge only when at least one end is one
+> (`_Walk._edge_passes`, `mcp/trace.py`). No source in this build writes a
+> `SPECIFICATION` node: `git grep -n -E 'TraceabilityEdge\(' -- packages/theurian-core/src`
+> prints two construction sites, the store's row decoder and the `Refs:`
+> trailer's `_edge` (`domain/refs_trailer.py`), which writes a `CODE` source and
+> a `KNOWLEDGE` target. So decision 2's rule for such a node stands for the
+> first source that writes one, as Amendment 1 says.
+>
+> Amendment 4 says "No caller" still holds for `add_traceability_edge` and
+> `list_traceability_edges`. For `list_traceability_edges` it has not held
+> since `d162aead`, the merge of the traversal engine in #1136:
+> `_Walk._edges_at` in `mcp/trace.py` calls it, and `knowledge.trace` now
+> reaches that call. `add_traceability_edge` still has no caller under
+> `packages/theurian-core/src`. Amendment 4's pin is now
+> `test_the_traceability_edge_methods_are_referenced_by_the_collector_trace_and_tests_alone`
+> (`test_adr_0038_populations.py`). It holds that the files referencing
+> `list_traceability_edges`, apart from the port and the store that define it,
+> are `mcp/trace.py` and three named test files, and that those referencing
+> `add_traceability_edge` are test files alone.
+>
+> This amendment does not move *Compliance*, *Still owed* item 3, whose
+> per-hop gate is the one above. Recording it as landed, with the tests that
+> hold it, is ADR-0040's *Compliance* for #1034, which this change does not
+> edit.
