@@ -66,7 +66,7 @@
       "type": "array",
       "maxItems": 100,
       "items": { "$ref": "#/$defs/node" },
-      "description": "The start and every node the walk reached, start first. At most 100; only nodes that passed the gate count. The start of a non-`knowledge` type is the caller's own string and is listed as sent."
+      "description": "The start and every node the walk admitted, start first. At most 100; only nodes that passed the gate count. The start of a non-`knowledge` type is the caller's own string and is listed as sent."
     },
     "edges": {
       "type": "array",
@@ -96,7 +96,7 @@
     },
     "relations": {
       "type": "array",
-      "description": "Knowledge-to-knowledge relation hops, each with exactly the fields `knowledge.get`'s `relations` publishes for that row after the same gate, plus the node whose listing produced it. A relation `knowledge.get` withholds is never published here.",
+      "description": "Knowledge-to-knowledge relation hops, each with the fields `knowledge.get`'s `relations` publishes, after the same gate, plus `nodeId`. Each relation is published once. When its type is invertible, the form published is the one whose `relationType` equals `edgeType` if that is set, and otherwise the form listed at the end the walk reached first. A relation `knowledge.get` withholds is never published here.",
       "items": {
         "type": "object",
         "required": ["nodeId", "relationType", "targetItemId", "note"],
@@ -104,7 +104,7 @@
         "properties": {
           "nodeId": {
             "type": "string",
-            "description": "The item whose relation listing produced this row."
+            "description": "The source item of the form published, so the row reads as `nodeId`, then `relationType`, then `targetItemId`. It is not always the item whose listing reached the row: from the target of a relation whose type is not invertible, for instance, it is the far end."
           },
           "relationType": { "type": "string" },
           "targetItemId": { "type": "string" },
@@ -114,7 +114,7 @@
     },
     "truncated": {
       "type": "boolean",
-      "description": "Whether a limit of 100 nodes or 500 edges stopped the walk. It is set only by units that passed the gate."
+      "description": "Whether a limit of 100 nodes or 500 edges stopped the walk. It is set only by units that passed the gate. A `true` response is partial: once a limit is reached, no further frontier is listed."
     },
     "recordedEdgesCommit": {
       "type": ["string", "null"],

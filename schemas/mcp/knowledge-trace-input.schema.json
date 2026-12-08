@@ -28,7 +28,7 @@
     "edgeType": {
       "type": ["string", "null"],
       "maxLength": 200,
-      "description": "Keep only recorded edges and relations of this relation type, such as `related_to`. Omitted or null keeps every type. One of a closed set, named by the handler when it refuses another."
+      "description": "Keep only recorded edges and relations of this relation type, such as `related_to`; a relation of an invertible type also matches through its inverse, and is published in the form this names. Omitted or null keeps every type. One of a closed set, named by the handler when it refuses another."
     },
     "depth": {
       "type": "integer",
