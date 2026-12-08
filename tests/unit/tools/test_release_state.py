@@ -109,3 +109,18 @@ def test_planted_line_under_unreleased_not_reported_under_key4(tmp_path: Path) -
     )
     repo = _tree(tmp_path, {CORE: changelog}, tag="core-v9.9.8")
     assert not any(ln.startswith("key4\t") and PLANTED in ln for ln in _run(repo))
+
+
+def test_own_files_skipped_by_path_other_paths_reported(tmp_path: Path) -> None:
+    body = "it is not yet released and unreleased core\n"
+    repo = _tree(
+        tmp_path,
+        {
+            "tools/release_state.py": body,
+            "tests/unit/tools/test_release_state.py": body,
+            "notes.txt": body,
+        },
+    )
+    out = _run(repo)
+    assert any(ln.startswith(("key1\tnotes.txt:", "key2\tnotes.txt:")) for ln in out)
+    assert not any("release_state.py" in ln for ln in out)

@@ -11,6 +11,11 @@ reading list for the release-prep PR, not a gate. Keys:
 3. "Core" qualified by a release state
 4. release-state words in the newest dated Core CHANGELOG section and the
    plugin CHANGELOG's ``[Unreleased]`` body
+
+Recorded decision (WatchDog): this file and its test are skipped by path in
+every key, because they carry the keys' own grammar (14 hits at 539f912b).
+Two fixed paths, not an allowlist; it must not grow. Key 4 reads only the two
+CHANGELOGs, so the exclusion cannot touch it.
 """
 
 from __future__ import annotations
@@ -21,6 +26,7 @@ import sys
 import tomllib
 from pathlib import Path
 
+SELF = ("tools/release_state.py", "tests/unit/tools/test_release_state.py")
 CORE_CHANGELOG = "packages/theurian-core/CHANGELOG.md"
 PLUGIN_CHANGELOG = "plugins/claude-code/CHANGELOG.md"
 SKIP_LINE = "key2\t(no core-v* tag: version-literal sub-keys skipped)"
@@ -50,6 +56,9 @@ KEY4 = re.compile(
 DATED = re.compile(r"^## \[\d+\.\d+\.\d+\] - \d{4}-\d{2}-\d{2}\s*$")
 
 
+_SELF_SPEC = tuple(f":!{p}" for p in SELF)
+
+
 def _git(root: str, *args: str) -> str:
     return subprocess.run(  # noqa: S603 - fixed argv
         ["git", "-C", root, *args],  # noqa: S607 - resolved via PATH
@@ -64,7 +73,9 @@ def _hits(key: str, lines: list[str]) -> list[str]:
 
 
 def key1(root: str) -> list[str]:
-    out = _git(root, "grep", "-n", "-I", "-i", "-w", "unreleased").splitlines()
+    out = _git(
+        root, "grep", "-n", "-I", "-i", "-w", "unreleased", "--", ".", *_SELF_SPEC
+    ).splitlines()
     kept = [ln for ln in out if not re.search(r":## \[Unreleased\]$|:\[Unreleased\]: ", ln)]
     return _hits("key1", kept)
 
@@ -72,7 +83,7 @@ def key1(root: str) -> list[str]:
 def key3(root: str) -> list[str]:
     out = _git(
         root, "grep", "-n", "-I", "-i", "-P", KEY3,
-        "--", ":!*.theurian/knowledge*", ":!tests/fixtures/*",
+        "--", ".", ":!*.theurian/knowledge*", ":!tests/fixtures/*", *_SELF_SPEC,
     ).splitlines()  # fmt: skip
     return _hits("key3", [ln for ln in out if not ln.startswith("docs/work-logs/")])
 
@@ -103,6 +114,8 @@ def key2(root: str) -> list[str]:
     rx = re.compile(rf"(?<![\w-])({pattern})", re.I)
     out = [] if derived else [SKIP_LINE]
     for raw in _git(root, "ls-files", "-z").split("\0"):
+        if raw in SELF:
+            continue
         try:
             data = (Path(root) / raw).read_bytes() if raw else b"\0"
         except OSError:
