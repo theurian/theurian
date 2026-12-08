@@ -201,6 +201,7 @@ _TABLED: Final = {
         "MCP knowledge.proposeChange and review.generateKnowledgeCandidate",
         "_closed_value",
     ),
+    ("mcp/tools.py", "knowledge_trace"): ("MCP knowledge.trace", "_closed_value"),
     ("cli/propose_commands.py", "propose_draft"): ("theurian propose --kind", "--kind"),
 }
 
@@ -260,6 +261,7 @@ REFERENCES: Final = {
     ("infrastructure/sqlite/store.py", "_relation_from_row", "construction"): 1,
     ("infrastructure/sqlite/store.py", "_revision_from_row", "construction"): 1,
     ("mcp/tools.py", "knowledge_propose_change", "_closed_value"): 1,
+    ("mcp/tools.py", "knowledge_trace", "_closed_value"): 1,
     ("mcp/tools.py", "review_generate_knowledge_candidate", "_closed_value"): 1,
 }
 

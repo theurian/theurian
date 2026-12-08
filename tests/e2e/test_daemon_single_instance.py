@@ -428,6 +428,7 @@ def test_the_tool_set_is_exactly_the_published_ten(running_daemon: Daemon) -> No
         "knowledge.proposeChange",
         "knowledge.search",
         "knowledge.status",
+        "knowledge.trace",
         "project.list",
         "review.findings",
         "review.generateKnowledgeCandidate",
