@@ -58,7 +58,12 @@ def bounded(name: str, value: str, limit: int) -> str:
 
 
 class TraceDirection(StrEnum):
-    """Which way a recorded edge is followed from the node being expanded."""
+    """Which way a recorded traceability edge is followed from the node being expanded.
+
+    A relation hop ignores it (decided 2026-12-08, #1034): a node's
+    ``knowledge_relations`` rows are followed whichever end it holds, as ``knowledge.get``
+    lists them, because either end of an invertible type can state the relation.
+    """
 
     OUTGOING = "outgoing"
     INCOMING = "incoming"
@@ -196,12 +201,22 @@ class _Walk:
                 self._seen_edges.add(edge.edge_id.value)
                 self.edges.append(edge)
         if node.node_type is TraceNodeType.KNOWLEDGE:
-            for relation in self._store.list_relations_by_literal_id(
+            for listed in self._store.list_relations_by_literal_id(
                 self._context, ItemId(node.node_id)
             ):
-                if self._edge_type is not None and relation.relation_type is not self._edge_type:
-                    continue
-                if not self._relation_visible(relation):
+                # `edgeType` matches either form of an invertible row and publishes the
+                # form equal to it, so a filtered trace answers the same from either end
+                # (decided 2026-12-08, #1034). Unfiltered, the form listed is kept.
+                relation = next(
+                    (
+                        r
+                        for r in (listed, listed.inverse)
+                        if r is not None
+                        and (self._edge_type is None or r.relation_type is self._edge_type)
+                    ),
+                    None,
+                )
+                if relation is None or not self._relation_visible(relation):
                     continue
                 # One key for a row and its mirror, so both ends publish it once; a
                 # database storing both orientations of one pair publishes one row.
