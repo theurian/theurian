@@ -90,6 +90,15 @@ Update `packages/theurian-core/pyproject.toml` and `__version__`, then move the
 `[Unreleased]` section of `packages/theurian-core/CHANGELOG.md` under the new
 version with a date.
 
+Then, at the release-prep PR's head, run
+`uv run --frozen python tools/release_state.py <repo-root>` and read every hit.
+It lists prose that goes false when a version is tagged ("unreleased", "not yet
+released", the previous version's number); it is a reading list that always
+exits 0, not a gate. The four exclusions recorded in
+[#1118](https://github.com/theurian/theurian/issues/1118) are confirmed by the
+reader, not flagged again. Record in the PR that it ran and which hits were
+live.
+
 After the move, leave `[Unreleased]`'s body empty or exactly `Nothing yet.` —
 those are the only two states the release guard (§5, step 2) accepts. Anything
 else left there fails the tag, because it means something shipped in this
@@ -625,6 +634,8 @@ the moment someone is deciding whether to tag.
 - [ ] *(CI)* `pyproject.toml`, `__version__`, and the tag all agree
 - [ ] *(CI)* CHANGELOG has a non-empty section for the version
 - [ ] CHANGELOG written for an upgrade decision, not just present
+- [ ] *(no check)* `tools/release_state.py` run at the release-prep PR's head,
+      every hit read, and the PR records which were live (§2)
 - [ ] Protocol change, if any, called out
 - [ ] *(CI)* The bundled plugin's `coreCompatibility.maximumExclusive` admits
       the version being cut (§3) —
