@@ -54,12 +54,12 @@ UNAUTHENTICATED_PATHS: Final = frozenset({"/health"})
 #: it rather than left at a default.
 #:
 #: **Derived, not chosen.** The largest legitimate body this daemon is sized for
-#: is a write-intent one -- the seven read-side tools sit far below this, so the
+#: is a write-intent one -- the eight read-side tools sit far below this, so the
 #: sizing is for the surface ADR-0032 designs and slice B4 registered, which
 #: slice B5 joined additively
 #: (``git grep -c '^    @_tool($' -- packages/theurian-core/src`` answers
-#: ``mcp/tools.py:10``, 2026-09-19: seven read-side --
-#: ``knowledge.search``/``.get``/``.status``, ``project.list``,
+#: ``mcp/tools.py:11``, 2026-12-08: eight read-side --
+#: ``knowledge.search``/``.get``/``.status``/``.trace``, ``project.list``,
 #: ``review.findings``/``.search``, ``system.capabilities`` -- plus the two
 #: write-intent tools B4 registered, ``knowledge.proposeChange`` and
 #: ``knowledge.generateMigrationDraft``, plus the one B5 added,

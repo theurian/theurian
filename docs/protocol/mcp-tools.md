@@ -3,11 +3,12 @@
 Protocol version: `theurian/v1`. Transport: Streamable HTTP at
 `http://127.0.0.1:7419/mcp`.
 
-Today, Core registers ten callable MCP tools:
+Today, Core registers eleven callable MCP tools:
 
 - `knowledge.search`
 - `knowledge.get`
 - `knowledge.status`
+- `knowledge.trace`
 - `knowledge.proposeChange`
 - `knowledge.generateMigrationDraft`
 - `project.list`
@@ -24,9 +25,10 @@ are registered (ADR-0032); they emit a proposal a human reviews and merges and
 reach no approved-state write, which is what the capabilities note says.
 `review.generateKnowledgeCandidate` joined that surface additively (ADR-0033) and
 moved no flag: `writeTools` answers *whether any write-intent tool exists*, not
-how many. Only
-`traceability: false` still marks a tool described below as designed protocol
-shape rather than a callable tool in the current server. `reviewIngestion: true`
+how many. `traceability: true` reports `knowledge.trace`, a bounded walk over
+recorded edges and knowledge relations that claims no coverage (its section is
+below). No flag marks the tools a table below calls *Planned*: they are designed
+protocol shape, not callable tools in the current server. `reviewIngestion: true`
 is a statement about *callable tools* and nothing
 wider: it says an ingestion call surface exists that a client may call, published
 beside `reviewIngestionScope: "public-allowlisted"`, and it does not say a client
@@ -42,8 +44,8 @@ act through `theurian review ingest` (see below).
 ```
 
 `projectId` is **required** on every project-scoped tool that ships today:
-`knowledge.search`, `knowledge.get`, `knowledge.status`, `knowledge.proposeChange`,
-`knowledge.generateMigrationDraft`, `review.findings`,
+`knowledge.search`, `knowledge.get`, `knowledge.status`, `knowledge.trace`,
+`knowledge.proposeChange`, `knowledge.generateMigrationDraft`, `review.findings`,
 `review.generateKnowledgeCandidate` and
 `review.search`. Omitting it is a
 validation error, never a fallback to "the last one used". With ten subagents
@@ -83,6 +85,7 @@ is the only tier that still sees the keys a caller actually sent.
 | `knowledge.search` | [`knowledge-search-input.schema.json`](https://github.com/theurian/theurian/blob/main/schemas/mcp/knowledge-search-input.schema.json) |
 | `knowledge.get` | [`knowledge-get-input.schema.json`](https://github.com/theurian/theurian/blob/main/schemas/mcp/knowledge-get-input.schema.json) |
 | `knowledge.status` | [`knowledge-status-input.schema.json`](https://github.com/theurian/theurian/blob/main/schemas/mcp/knowledge-status-input.schema.json) |
+| `knowledge.trace` | [`knowledge-trace-input.schema.json`](https://github.com/theurian/theurian/blob/main/schemas/mcp/knowledge-trace-input.schema.json) |
 | `knowledge.proposeChange` | [`knowledge-propose-change-input.schema.json`](https://github.com/theurian/theurian/blob/main/schemas/mcp/knowledge-propose-change-input.schema.json) |
 | `knowledge.generateMigrationDraft` | [`knowledge-generate-migration-draft-input.schema.json`](https://github.com/theurian/theurian/blob/main/schemas/mcp/knowledge-generate-migration-draft-input.schema.json) |
 | `project.list` | [`project-list-input.schema.json`](https://github.com/theurian/theurian/blob/main/schemas/mcp/project-list-input.schema.json) |
@@ -118,7 +121,10 @@ and length. Vocabulary and numeric range stay tool-level refusals on purpose: a
 published `enum` answers "does not satisfy" where `review.findings` names the
 closed set it accepts and tells you to omit the filter, and a published range
 would turn `knowledge.search`'s deliberate clamps on `limit` and `maxTokens` into
-wire refusals. So a schema-valid request can still be refused by the tool, and
+wire refusals. The one range an input schema publishes is `knowledge.trace`'s
+`depth`, 1 to 4:
+a deeper walk is refused rather than truncated, so a request never silently asks
+for less than it names. So a schema-valid request can still be refused by the tool, and
 that is by design.
 
 ### Three behaviour changes a caller can observe
@@ -144,7 +150,7 @@ stays below this surface as a backstop and is unreachable through this contract.
 | `knowledge.get` | Shipped | Fetch one knowledge item's current revision, with provenance |
 | `knowledge.status` | Shipped | Canonical state hash, surfaceable item counts, applied-migration count, schema version, and optional integrity signal |
 | `knowledge.getContext` | Planned | Assemble a token-budgeted context pack |
-| `knowledge.trace` | Planned | Follow relations from an item |
+| `knowledge.trace` | Shipped | A bounded walk over the recorded traceability edges and knowledge relations around one node |
 | `knowledge.listChanges` | Planned | What changed between two snapshots |
 | `knowledge.checkFreshness` | Planned | Which knowledge is outside its validity window |
 | `knowledge.proposeChange` | Shipped write-intent | Draft a content change (a body and its revision) as a proposal; no approved-state write (ADR-0032) |
@@ -436,6 +442,64 @@ one thing always
 
 The reasoning, the measurements and what remains uncovered are in
 [the threat model](../security/threat-model.md) under T-17.
+
+### `knowledge.trace`
+
+A bounded walk over the **recorded** traceability edges and knowledge relations
+around one node. It reports what was recorded, not what is true of the code, and
+claims no coverage. The contract is
+[`knowledge-trace-input.schema.json`](https://github.com/theurian/theurian/blob/main/schemas/mcp/knowledge-trace-input.schema.json)
+and
+[`knowledge-trace-response.schema.json`](https://github.com/theurian/theurian/blob/main/schemas/mcp/knowledge-trace-response.schema.json).
+
+| Parameter | Meaning |
+| :-- | :-- |
+| `projectId` | Required, like every project-scoped tool |
+| `startId` | Where the walk starts, at most 1,000 characters. For a `knowledge` start, the item id it literally names: an alias id answers as absent, where `knowledge.get` resolves it. For any other type, the caller's own string, such as a file path, which is not looked up |
+| `startType` | The kind of node `startId` names, one of twelve; defaults to `knowledge` |
+| `direction` | `outgoing`, `incoming` or `both`, the default |
+| `edgeType` | Keep only edges and relations of this relation type; omitted or null keeps every type |
+| `depth` | How many hops, 1 to 4; defaults to 2 |
+
+**Bounds.** At most 100 nodes, the start among them, and at most 500 edges and
+relations together. Every limit and count is taken after the gate, so an
+endpoint the caller may not read takes no slot.
+
+**A `truncated` response is partial.** `truncated: true` means a limit was
+reached, and once one is, no further frontier is listed: the response holds what
+was admitted before the limit, not the whole neighbourhood.
+
+**How the two filters apply to the two kinds of hop.**
+
+- `direction` applies only to recorded traceability edges. A relation hop follows
+  a node's knowledge relations whichever end the node holds.
+- `edgeType` applies to both. A relation matches when its stored type, or for an
+  invertible type its inverse, equals the filter, and the row published is the
+  form whose `relationType` equals the filter.
+- With no `edgeType`, a relation is published once, in the form listed at the end
+  the walk reached first.
+
+**Every hop is gated, and so is the start.** An item endpoint is read as the row
+its id literally names and judged as `knowledge.get` judges a relation's
+endpoints when `includeUnapproved` is `false`; one that is absent, withheld or
+has no current revision is published and counted nowhere. A `knowledge` start
+that fails that judgement is refused with the message `knowledge.get` gives for
+an item it cannot return, so a withheld start and an absent one read the same
+(SEC-13). No title, body or excerpt of any item is published: content is read
+through `knowledge.get`.
+
+**Seven fields describe the recorded edges, not the walk.** Each of the four
+booleans reads `false` also when no walk is recorded.
+
+| Field | Meaning |
+| :-- | :-- |
+| `recordedEdgesCommit` | The commit the stored edges were collected at; `null` when no walk is recorded or the project has no Git history |
+| `recordedEdgesWalked` | How many recorded edges this trace walked, counted after the gate; not a count of edges stored |
+| `recordedEdgesHistoryShallow` | Whether collection stopped at a shallow boundary |
+| `recordedEdgesDepthBounded` | Whether collection stopped at its depth bound, which the state does not tell apart from a promisor clone's tree bound |
+| `recordedEdgesBudgetBounded` | Whether collection stopped at its read budget |
+| `recordedEdgesCapped` | Whether collection skipped a commit over a per-commit cap |
+| `recordedEdgesCoverage` | Always `"not-claimed"`: the response asserts nothing about edges that were never recorded |
 
 ## Review
 
@@ -941,8 +1005,10 @@ these declared outcomes has a test", and the outcomes must still exist as data
 
 ## Traceability
 
-Traceability graph queries are planned, not shipped. The current server reports
-`traceability: false`, and none of these tools are callable today.
+These graph queries are planned, not shipped, and none of them is callable
+today. `traceability: true` reports `knowledge.trace` alone (see *Knowledge*
+above), which answers none of their questions: it walks what was recorded and
+claims no coverage.
 
 | Tool | Status | Purpose |
 | :-- | :-- | :-- |
