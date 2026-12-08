@@ -1071,7 +1071,8 @@ packages/theurian-core/src/theurian/cli/propose_commands.py:152:        Knowledg
 >   prints only the two calls Amendment 2's run printed. The run below widens
 >   it by one alternative, a line opening with one of the three classes and a
 >   comma, and prints the three calls the claims pin's key finds; the other two
->   commands are run as written. Re-run on 2026-12-08 at `74a8d5a4`:
+>   commands are run as written. Re-run on 2026-12-08 at the same commit,
+>   `74a8d5a4`, on the branch of #1034's registration pull request:
 
 ```console
 $ git grep -n -E 'KnowledgeKind\(|RelationType\(|OperationKind\(' -- packages/theurian-core/src
