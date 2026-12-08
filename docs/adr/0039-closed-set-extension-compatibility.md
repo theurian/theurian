@@ -1123,7 +1123,13 @@ packages/theurian-core/src/theurian/cli/propose_commands.py:152:        Knowledg
 >   no `enum`. A client meets a member it does not know there as an
 >   unrecognised string, as in the other two, and *Context*'s key,
 >   `git grep -n -E '"operations"|"relationType"|\.value for ' -- packages/theurian-core/src/theurian/mcp`,
->   now also prints those two lines. *Context*'s scan still finds no
+>   now also prints those two lines.
+>   `test_a_governed_value_is_published_only_in_the_pinned_unenumerated_response_fields`
+>   (`test_adr_0039_wire.py`) holds the dict literals under `mcp/` that publish a
+>   `relationType` or `operations` key as exactly four, in `knowledge_get`,
+>   `_drafted_migration_payload`, and `mcp/trace.py`'s `_edge_payload` and
+>   `expand`, and the trace response schema's two `relationType` fields as a
+>   string with no `enum`. *Context*'s scan still finds no
 >   `relationType` member outside the migration schema, so decision 9's ground
 >   holds as far as that scan reaches. Under `mcp/`, `KnowledgeKind` still
 >   appears only as the two `_closed_value` inputs, so no MCP response
