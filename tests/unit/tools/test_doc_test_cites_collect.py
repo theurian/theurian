@@ -122,7 +122,7 @@ never trimmed):
 
 - ADR-0013's and ADR-0032's Milestone-3/4 tool-set names, each superseded in the
   same sentence that cites them ("it became ...", "(it was ...)"), landing at
-  today's ``test_the_tool_set_is_exactly_the_published_ten``.
+  today's ``test_the_tool_set_is_exactly_the_published_eleven``.
 - ADR-0033's "not files that exist today" B5 residue
   (``test_nothing_in_the_shipped_package_constructs_a_knowledge_candidate``,
   discharged by slice B5 into
