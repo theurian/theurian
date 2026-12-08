@@ -1273,13 +1273,9 @@ def _trace_gates(
     context: RequestContext,
     visible_sensitivities: frozenset[Sensitivity],
 ) -> tuple[dict[ItemId, KnowledgeItem | None], EndpointRead, RelationGate]:
-    """One request's fresh memo, and the only two gates that read and fill it.
-
-    Built together so every value in the memo is ``_gated_endpoint``'s answer
-    under the two axes both gates share, which ``_relation_is_visible``'s
-    ``memo`` requires: a handler given the memo alone could wire a different
-    read into it.
-    """
+    """One request's fresh memo and both gates over it, built together so every value
+    in the memo is ``_gated_endpoint``'s answer under the axes both gates share, as
+    ``_relation_is_visible``'s ``memo`` requires."""
     memo: dict[ItemId, KnowledgeItem | None] = {}
     read_endpoint = functools.partial(
         _gated_endpoint,
