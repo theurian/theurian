@@ -61,7 +61,13 @@ from theurian.infrastructure.determinism import SystemClock
 from theurian.infrastructure.sqlite.connection import create_database, write_transaction
 from theurian.infrastructure.sqlite.store import SqliteCanonicalStore, SqliteWriter
 from theurian.mcp.tools import _trace_gates
-from theurian.mcp.trace import MAX_DEPTH, TraceDirection, run_trace
+from theurian.mcp.trace import (
+    MAX_DEPTH,
+    MAX_START_ID_CHARS,
+    MAX_VOCABULARY_CHARS,
+    TraceDirection,
+    run_trace,
+)
 
 from mcp_wire_session import headers, mcp_session, open_client, payload  # isort: skip
 
@@ -687,6 +693,30 @@ async def test_a_value_outside_a_vocabulary_is_refused_naming_the_vocabulary(
 
 
 # -- AC6: bounds ---------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("field", "limit"),
+    [
+        ("startId", MAX_START_ID_CHARS),
+        ("startType", MAX_VOCABULARY_CHARS),
+        ("direction", MAX_VOCABULARY_CHARS),
+        ("edgeType", MAX_VOCABULARY_CHARS),
+    ],
+)
+async def test_a_value_past_its_bound_is_refused_by_its_length_below_the_schema(
+    a: ProjectRegistry, field: str, limit: int
+) -> None:
+    """The enforcing code `test_input_schema_bounds.BOUNDS` names for each trace bound, driven
+    past the middleware's `maxLength`: the length is given and the value never quoted."""
+    refused = await _text(a, **{"startId": START, field: "z" * (limit + 1)})
+
+    assert refused == (
+        f"refused: Error executing tool knowledge.trace: `{field}` is {limit + 1} characters "
+        f"long, and a trace accepts at most {limit}. Nothing was traced. Send a shorter "
+        f"`{field}`."
+    )
 
 
 def test_a_depth_beyond_four_is_refused_by_the_published_schema(tmp_path: Path) -> None:
