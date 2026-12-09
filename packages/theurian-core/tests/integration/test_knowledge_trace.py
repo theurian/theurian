@@ -105,7 +105,8 @@ CONFIDENCE: Final = 0.1 + 0.2
 runner = CliRunner()
 
 
-def _item(slug: str, index: int, status: str = "approved") -> str:
+def _item(slug: str, index: int, status: str = "approved", sensitivity: str | None = None) -> str:
+    ceiling = "" if sensitivity is None else f"      sensitivity: {sensitivity}\n"
     trust = "reviewed" if status == "approved" else "inferred"
     return f"""  - op: createItem
     itemId: architecture.{slug}
@@ -125,7 +126,7 @@ def _item(slug: str, index: int, status: str = "approved") -> str:
       status: {status}
       owner: platform-team
       trustLevel: {trust}
-      sourceAnchors:
+{ceiling}      sourceAnchors:
         - provider: git
           sourceUri: git://demo/{slug}.md
 """
@@ -166,14 +167,36 @@ SHARED: Final = _migration(
     "".join(_item(slug, index) for index, slug in enumerate(SHARED_SLUGS))
     + _relation(START, "related_to", PEER, "a visible note"),
 )
+#: An approved item that never had a revision (`test_revisionless_endpoint.REVISIONLESS`).
+REVISIONLESS_W: Final = f"""  - op: createItem
+    itemId: {W}
+    kind: architecture
+    namespace: backend
+    owner: platform-team
+  - op: restoreItem
+    itemId: {W}
+"""
+#: Why W is withheld: its status, a sensitivity above the default `internal` ceiling, or no
+#: revision to read. Each is a different axis of the one gate.
+W_ITEMS: Final = {
+    "draft": _item("withheld", 99, "draft"),
+    "confidential": _item("withheld", 99, sensitivity="confidential"),
+    "revisionless": REVISIONLESS_W,
+}
+
+
+def _withheld(item: str) -> str:
+    return _migration(
+        "01K1ZAAAAA01234567890ABCDE",
+        item
+        + _relation(START, "depends_on", W, "names the withheld item")
+        + _relation(W, "related_to", BEYOND)
+        + _relation(HUB_UNDER, "related_to", W),
+    )
+
+
 #: Corpus A's alone: W, and every relation naming it.
-WITHHELD: Final = _migration(
-    "01K1ZAAAAA01234567890ABCDE",
-    _item("withheld", 99, "draft")
-    + _relation(START, "depends_on", W, "names the withheld item")
-    + _relation(W, "related_to", BEYOND)
-    + _relation(HUB_UNDER, "related_to", W),
-)
+WITHHELD: Final = _withheld(W_ITEMS["draft"])
 
 
 def _code(path: str) -> TraceNode:
@@ -257,7 +280,7 @@ def _cli(base: Path) -> Iterator[Path]:
         yield root
 
 
-def _project(base: Path, *, holds_w: bool) -> ProjectRegistry:
+def _project(base: Path, *, holds_w: bool, withheld: str = WITHHELD) -> ProjectRegistry:
     with _cli(base) as root:
         subprocess.run(["git", "init", "-q", "-b", "main"], check=True, capture_output=True)  # noqa: S607
         _run("init")
@@ -266,7 +289,7 @@ def _project(base: Path, *, holds_w: bool) -> ProjectRegistry:
         migrations = root / ".theurian/migrations"
         (migrations / "01K1AAAAAA01234567890ABCDE-shared.yaml").write_text(SHARED)
         if holds_w:
-            (migrations / "01K1ZAAAAA01234567890ABCDE-withheld.yaml").write_text(WITHHELD)
+            (migrations / "01K1ZAAAAA01234567890ABCDE-withheld.yaml").write_text(withheld)
         _run("project", "register")
         commit_migrations(root)
         _run("migrate", "apply")
@@ -285,6 +308,19 @@ def corpora(tmp_path_factory: pytest.TempPathFactory) -> tuple[ProjectRegistry, 
     """(A, B): A holds W and the relations naming it, B never did."""
     base = tmp_path_factory.mktemp("trace")
     return _project(base / "a", holds_w=True), _project(base / "b", holds_w=False)
+
+
+@pytest.fixture(scope="module", params=list(W_ITEMS))
+def withheld_corpora(
+    request: pytest.FixtureRequest,
+    corpora: tuple[ProjectRegistry, ProjectRegistry],
+    tmp_path_factory: pytest.TempPathFactory,
+) -> tuple[ProjectRegistry, ProjectRegistry]:
+    """(A, B) with W withheld for ``request.param``; B is the shared corpus that never held it."""
+    if request.param == "draft":
+        return corpora
+    base = tmp_path_factory.mktemp(f"trace-{request.param}")
+    return _project(base, holds_w=True, withheld=_withheld(W_ITEMS[request.param])), corpora[1]
 
 
 @pytest.fixture
@@ -423,15 +459,18 @@ async def test_an_alias_at_the_start_answers_as_absent_though_get_resolves_it(
         "endpoint-via-edge",
     ],
 )
-async def test_a_draft_w_anywhere_answers_as_an_absent_id_does(
-    corpora: tuple[ProjectRegistry, ProjectRegistry], arguments: dict[str, Any]
+async def test_a_withheld_w_anywhere_answers_as_an_absent_id_does(
+    withheld_corpora: tuple[ProjectRegistry, ProjectRegistry], arguments: dict[str, Any]
 ) -> None:
-    """D9 rows 1 and 5, recorded decision 2: one query, two corpora, every byte equal.
+    """D9 rows 1 and 5, recorded decision 2: one query, two corpora, every byte equal, for each
+    reason W is withheld. A confidential W reaches the response only if the sensitivity
+    ceiling is widened at either gate, which neither the draft nor the revisionless W shows
+    (adversarial MEDIUM on #1140).
 
     From `BEYOND` the relation gate meets W first, and from `src/other.py` the
     edge gate does, so each gate is the one deciding in one pair of cases.
     """
-    a, b = corpora
+    a, b = withheld_corpora
 
     in_a, in_b = await _text(a, **arguments), await _text(b, **arguments)
 
@@ -731,6 +770,20 @@ def test_a_depth_beyond_four_is_refused_by_the_published_schema(tmp_path: Path) 
     assert "published input schema" in text, text
     assert "depth" in text, text
     assert "maximum" in text, text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("depth", [0, -1, 5, 1000])
+async def test_a_depth_outside_one_to_four_is_refused_by_the_trace_below_the_middleware(
+    a: ProjectRegistry, depth: int
+) -> None:
+    """Adversarial MEDIUM on #1140: `call_tool` skips the schema middleware, so this reaches
+    `run_trace`'s own check, the one a caller bypassing the published schema meets."""
+    refused = await _text(a, startId=START, depth=depth)
+
+    assert refused == (
+        f"refused: Error executing tool knowledge.trace: `depth` must be between 1 and {MAX_DEPTH}."
+    )
 
 
 @pytest.mark.asyncio
