@@ -16,7 +16,7 @@ from typing import Any, NoReturn
 import pytest
 
 from theurian.domain.context import RequestContext
-from theurian.domain.enums import RelationType, TraceNodeType
+from theurian.domain.enums import KnowledgeStatus, RelationType, TraceNodeType
 from theurian.domain.identifiers import EdgeId, ItemId
 from theurian.domain.specification import TraceabilityEdge, TraceNode
 from theurian.infrastructure.sqlite.connection import write_transaction
@@ -217,7 +217,43 @@ def test_edge_type_matches_either_form_of_a_relation_and_publishes_the_form_it_n
     assert _rows(response) == published
 
 
-LISTINGS = ("list_traceability_edges", "list_relations_by_literal_id")
+#: A gate read is counted beside the two listings: a withheld row read after the limit is the
+#: observable `knowledge.trace`'s own response cannot show.
+LISTINGS = ("list_traceability_edges", "list_relations_by_literal_id", "get_item_exact_metadata")
+
+
+def _code(path: str) -> TraceNode:
+    return TraceNode(TraceNodeType.CODE, path)
+
+
+def _knowledge(item: str) -> TraceNode:
+    return TraceNode(TraceNodeType.KNOWLEDGE, item)
+
+
+def _edge(
+    number: int,
+    source: TraceNode,
+    target: TraceNode,
+    relation_type: RelationType = RelationType.RELATED_TO,
+) -> TraceabilityEdge:
+    return TraceabilityEdge(
+        EdgeId(f"01K1TRACE{number:017d}"),
+        PROJECT,
+        source,
+        relation_type,
+        target,
+        (),
+        1.0,
+        NOW,
+        "a" * 40,
+    )
+
+
+def _record(database: Path, tmp_path: Path, edges: list[TraceabilityEdge]) -> None:
+    with write_transaction(database, tmp_path / "runtime" / "write.lock") as connection:
+        writer = SqliteWriter(connection)
+        for edge in edges:
+            writer.add_traceability_edge(edge)
 
 
 def _hub(tmp_path: Path) -> Path:
@@ -230,42 +266,19 @@ def _hub(tmp_path: Path) -> Path:
         ],
         [*(Edge("hub", f"n{i}") for i in range(1, 7)), Edge("n1", "m1"), Edge("n1", "m2")],
     )
-    with write_transaction(database, tmp_path / "runtime" / "write.lock") as connection:
-        writer = SqliteWriter(connection)
-        for i in range(3):
-            writer.add_traceability_edge(
-                TraceabilityEdge(
-                    EdgeId(f"01K1TRACE{i:017d}"),
-                    PROJECT,
-                    TraceNode(TraceNodeType.CODE, f"src/{i}.py"),
-                    RelationType.RELATED_TO,
-                    TraceNode(TraceNodeType.KNOWLEDGE, "hub"),
-                    (),
-                    1.0,
-                    NOW,
-                    "a" * 40,
-                )
-            )
+    _record(
+        database,
+        tmp_path,
+        [_edge(i, _code(f"src/{i}.py"), _knowledge("hub")) for i in range(3)],
+    )
     return database
 
 
-@pytest.mark.parametrize(
-    "max_nodes",
-    [
-        # The second code edge into `hub` truncates, before `hub` lists its relations.
-        2,
-        # One past the ten depth 1 reaches: `n1`'s second relation truncates, with
-        # `n2`..`n6` still on the frontier.
-        11,
-    ],
-    ids=["inside-a-nodes-own-expansion", "with-the-frontier-unexpanded"],
-)
-def test_nothing_is_listed_once_a_trace_is_truncated(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, max_nodes: int
-) -> None:
-    """Security LOW on #1136: a truncated walk went on listing and gating the rest of its
-    frontier, reads no published field could use (f008cbdd)."""
-    database = _hub(tmp_path)
+def _logged(
+    database: Path, monkeypatch: pytest.MonkeyPatch, start: str, *, max_nodes: int
+) -> tuple[dict[str, Any], list[str]]:
+    """The response and every listing and gate read, in order, with ``truncated`` entered
+    once at the first admission that sets it."""
     monkeypatch.setattr(trace, "MAX_NODES", max_nodes)
     log: list[str] = []
     admit = trace._Walk._admit
@@ -288,9 +301,196 @@ def test_nothing_is_listed_once_a_trace_is_truncated(
     with SqliteCanonicalStore(database) as store:
         for name in LISTINGS:
             monkeypatch.setattr(store, name, counting(name, getattr(store, name)))
-        response = _trace(store, "hub", MAX_DEPTH)
+        return _trace(store, start, MAX_DEPTH), log
+
+
+@pytest.mark.parametrize(
+    "max_nodes",
+    [
+        # The second code edge into `hub` truncates, before `hub` lists its relations.
+        2,
+        # One past the ten depth 1 reaches: `n1`'s second relation truncates, with
+        # `n2`..`n6` still on the frontier.
+        11,
+    ],
+    ids=["inside-a-nodes-own-expansion", "with-the-frontier-unexpanded"],
+)
+def test_nothing_is_read_or_listed_once_a_trace_is_truncated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, max_nodes: int
+) -> None:
+    """A truncated response holds what was admitted before the limit
+    (`docs/protocol/mcp-tools.md`), so no listing and no endpoint gate read may follow it:
+    each is work and a read of a row the response cannot show (f008cbdd, security LOW on
+    #1136). Dropping `expand`'s early return lists the unexpanded frontier."""
+    response, log = _logged(_hub(tmp_path), monkeypatch, "hub", max_nodes=max_nodes)
 
     assert response["truncated"] is True
     at = log.index("truncated")
     assert log[at + 1 :] == []
     assert log[:at], "positive control: the walk listed before it truncated"
+
+
+def _loop_corpus(tmp_path: Path, loop: str) -> Path:
+    """``hub``, with its rows in the order the cap trips inside one loop (``MAX_NODES`` 2).
+
+    Past the row that trips it: a row to ``w``, a draft the gate withholds, and a row
+    back to the node already admitted, which admission alone would publish.
+    """
+    rows = [Row("hub", 1), Row("n1", 2), Row("n2", 3), Row("w", 4, status=KnowledgeStatus.DRAFT)]
+    if loop == "relations":
+        return corpus(
+            tmp_path,
+            rows,
+            [
+                Edge("hub", "n1", RelationType.DEPENDS_ON),
+                Edge("hub", "n2", RelationType.DEPENDS_ON),
+                Edge("hub", "w", RelationType.DEPENDS_ON),
+                Edge("hub", "n1", RelationType.RELATED_TO),
+            ],
+        )
+    database = corpus(tmp_path, rows)
+    _record(
+        database,
+        tmp_path,
+        [
+            _edge(0, _code("src/0.py"), _knowledge("hub")),
+            _edge(1, _code("src/1.py"), _knowledge("hub")),
+            _edge(2, _knowledge("w"), _knowledge("hub")),
+            _edge(3, _code("src/0.py"), _knowledge("hub"), RelationType.DEPENDS_ON),
+        ],
+    )
+    return database
+
+
+@pytest.mark.parametrize(
+    ("loop", "published"),
+    [
+        ("edges", {"nodes": ["hub", "src/0.py"], "edges": 1, "relations": 0}),
+        ("relations", {"nodes": ["hub", "n1"], "edges": 0, "relations": 1}),
+    ],
+)
+def test_a_trace_truncated_inside_a_nodes_listing_ends_at_the_row_that_tripped_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, loop: str, published: dict[str, Any]
+) -> None:
+    """Adversarial HIGH on #1140: the loop went on past the refusal, reading the withheld
+    `w` and publishing a later row whose far end was already admitted, so what the response
+    held depended on which loop tripped the cap. Dropping either loop's `break` reddens the
+    case for that loop."""
+    response, log = _logged(_loop_corpus(tmp_path, loop), monkeypatch, "hub", max_nodes=2)
+
+    assert response["truncated"] is True
+    assert {
+        "nodes": [n["nodeId"] for n in response["nodes"]],
+        "edges": len(response["edges"]),
+        "relations": len(response["relations"]),
+    } == published
+    assert "get_item_exact_metadata" in log[: log.index("truncated")], "positive control"
+    assert log[log.index("truncated") + 1 :] == []
+
+
+def test_relations_spend_the_same_five_hundred_as_recorded_edges(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Adversarial MEDIUM on #1140: ADR-0040 D7 caps edges and relations together. Counting
+    recorded edges alone would let a hub publish every one of its relation rows. The node
+    cap is lifted so only the edge cap can bind."""
+    monkeypatch.setattr(trace, "MAX_NODES", 10 * trace.MAX_EDGES)
+    count = trace.MAX_EDGES + 1
+    database = corpus(
+        tmp_path,
+        [Row("hub", 1), *(Row(f"n{i:03d}", i + 2) for i in range(count))],
+        [Edge("hub", f"n{i:03d}") for i in range(count)],
+    )
+
+    with SqliteCanonicalStore(database) as store:
+        response = _trace(store, "hub", 1)
+
+    assert len(response["relations"]) == trace.MAX_EDGES
+    assert response["truncated"] is True
+
+
+EDGE_TYPES = {
+    1: RelationType.RELATED_TO,
+    2: RelationType.DEPENDS_ON,
+    3: RelationType.SUPERSEDES,
+}
+
+
+def _typed_hub(tmp_path: Path) -> Path:
+    database = corpus(tmp_path, [Row("hub", 1)])
+    _record(
+        database,
+        tmp_path,
+        [_edge(n, _code(f"src/{n}.py"), _knowledge("hub"), kind) for n, kind in EDGE_TYPES.items()],
+    )
+    return database
+
+
+@pytest.mark.parametrize(
+    ("edge_type", "published"),
+    [
+        (RelationType.DEPENDS_ON, ["src/2.py"]),
+        (RelationType.SUPERSEDES, ["src/3.py"]),
+        # Decision (b) applies the inverse rule to relation rows only: no recorded edge is
+        # stored as `superseded_by`, so none matches, whichever the stored one inverts to.
+        (RelationType.SUPERSEDED_BY, []),
+        (None, ["src/1.py", "src/2.py", "src/3.py"]),
+    ],
+    ids=["depends_on", "supersedes", "an-inverse-matches-nothing", "unfiltered-control"],
+)
+def test_edge_type_publishes_only_the_recorded_edges_of_that_type(
+    tmp_path: Path, edge_type: RelationType | None, published: list[str]
+) -> None:
+    """Adversarial MEDIUM on #1140: the filter on recorded edges had no pin, and a trace
+    ignoring it publishes every edge at the node."""
+    with SqliteCanonicalStore(_typed_hub(tmp_path)) as store:
+        response = _trace(store, "hub", 1, edge_type=edge_type)
+
+    assert [e["source"]["nodeId"] for e in response["edges"]] == published
+
+
+def test_a_node_cap_met_exactly_still_publishes_a_row_to_an_admitted_node(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Adversarial MEDIUM on #1140: nothing is refused at exactly ``MAX_NODES``, so a later
+    row whose far end is already admitted is published and the walk is not truncated.
+    Testing the limit before presence reports a refusal that never happened."""
+    monkeypatch.setattr(trace, "MAX_NODES", 3)
+    database = corpus(tmp_path, [Row("hub", 1)])
+    _record(
+        database,
+        tmp_path,
+        [
+            _edge(0, _code("src/0.py"), _knowledge("hub")),
+            _edge(1, _code("src/1.py"), _knowledge("hub")),
+            _edge(2, _code("src/0.py"), _knowledge("hub"), RelationType.DEPENDS_ON),
+        ],
+    )
+
+    with SqliteCanonicalStore(database) as store:
+        response = _trace(store, "hub", 1)
+
+    assert len(response["nodes"]) == trace.MAX_NODES
+    assert (len(response["edges"]), response["truncated"]) == (3, False)
+
+
+def test_a_row_published_in_its_inverse_form_is_followed_from_its_far_end(
+    tmp_path: Path,
+) -> None:
+    """Adversarial LOW on #1140: from ``a``, ``edgeType`` ``superseded_by`` publishes
+    ``b superseded_by a``, held by ``a`` as its *target*; its far end is ``b``. Always taking
+    the target admitted ``a`` again and never reached ``b`` or ``c``."""
+    database = corpus(
+        tmp_path,
+        [Row("a", 1), Row("b", 2), Row("c", 3)],
+        [Edge("a", "b", RelationType.SUPERSEDES), Edge("b", "c", RelationType.SUPERSEDES)],
+    )
+
+    with SqliteCanonicalStore(database) as store:
+        response = _trace(store, "a", 2, edge_type=RelationType.SUPERSEDED_BY)
+
+    assert [n["nodeId"] for n in response["nodes"]] == ["a", "b", "c"]
+    assert sorted(_rows(response)) == [
+        ("b", "superseded_by", "a"),
+        ("c", "superseded_by", "b"),
+    ]
