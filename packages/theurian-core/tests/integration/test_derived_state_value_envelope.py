@@ -476,6 +476,64 @@ def test_project_status_says_it_cannot_know_rather_than_reporting_no_built_state
     )
 
 
+#: The swept commands that read the pointer and publish a count or a flag.
+#: :func:`test_a_state_directory_no_process_can_read_never_reaches_a_traceback`
+#: lets them answer 0, which is its recorded limit; on CPython 3.14 at
+#: ``d162aead`` they did -- ``applied: 0``, ``built: false``, ``bytesReclaimed:
+#: 0`` -- because ``Path.exists()`` read the unreadable pointer as absent (#1042).
+_MUST_REFUSE_UNDER_THE_MODE_PLANT: Final = (
+    ("migrate", "status"),
+    ("index", "status"),
+    ("index", "gc"),
+)
+
+
+@pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root")
+@pytest.mark.parametrize(
+    "command",
+    _MUST_REFUSE_UNDER_THE_MODE_PLANT,
+    ids=[" ".join(c) for c in _MUST_REFUSE_UNDER_THE_MODE_PLANT],
+)
+def test_a_state_directory_no_process_can_read_is_refused_rather_than_reported_empty(
+    project: Path, command: tuple[str, ...]
+) -> None:
+    state = project / ".theurian/state"
+    state.chmod(0o000)
+    try:
+        ran = _run(*command)
+    finally:
+        state.chmod(0o700)
+
+    envelope = _refused_cleanly(ran)
+
+    assert ".theurian/state/active.json is unreadable" in envelope["error"]
+    assert "chmod" in envelope["remedy"], envelope["remedy"]
+
+
+@pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root")
+def test_search_over_an_unreadable_state_directory_does_not_claim_no_built_state(
+    project: Path,
+) -> None:
+    """The pointer's own cure, which starts with the ``chmod`` (#1042).
+
+    On 3.14 at ``d162aead`` this said "has no built knowledge state. Run
+    `theurian migrate apply`", and that apply then failed on the same directory.
+    """
+    registry = ProjectRegistry.default(project.parent / "datadir")
+    state = project / ".theurian/state"
+    state.chmod(0o000)
+    try:
+        with pytest.raises(SdkToolError) as raised:
+            asyncio.run(_search(registry))
+    finally:
+        state.chmod(0o700)
+
+    message = str(raised.value)
+    assert "has no built knowledge state" not in message
+    assert ".theurian/state/active.json is unreadable" in message
+    assert "chmod u+rwx .theurian/state" in message
+
+
 def test_every_swept_command_is_one_the_app_still_ships() -> None:
     """The vacuity guard for :data:`CLI_SWEEP`, since it is mirrored and not imported.
 
@@ -1050,6 +1108,48 @@ def test_the_state_probes_own_failure_is_published_under_its_own_keys(
     assert "chmod" not in payload["stateBuiltRemedy"], (
         "the length failure took the mode failure's cure, which fixes nothing here"
     )
+    assert "run `theurian project status` again" in payload["stateBuiltRemedy"]
+
+
+def _replace_the_state_database_with_a_link_loop(root: Path) -> Path:
+    """The applied state database, replaced by a symbolic link to itself (``ELOOP``)."""
+    state = root / ".theurian/state"
+    payload = json.loads((state / "active.json").read_text(encoding="utf-8"))
+    database = state / payload["databaseFilename"]
+    database.unlink()
+    database.symlink_to(database.name)
+    with pytest.raises(OSError) as raised:
+        database.stat()
+    assert raised.value.errno == errno.ELOOP, "the plant is not a link loop"
+    return database
+
+
+def test_migrate_status_refuses_a_state_database_that_is_a_link_loop(project: Path) -> None:
+    """A link loop is an error naming the link, not "no built state" (#1042).
+
+    ``Path.exists()`` reads ``ELOOP`` as absent on 3.13 and 3.14 alike, so at
+    ``d162aead`` this exited 0 with ``stateBuilt: false`` on both.
+    """
+    database = _replace_the_state_database_with_a_link_loop(project)
+
+    envelope = _refused_cleanly(_run("migrate", "status"), code=EXIT_STATE_ERROR)
+
+    assert "symbolic-link loop" in envelope["remedy"], envelope["remedy"]
+    assert str(database) in envelope["remedy"], "the cure names no link to act on"
+    assert "run `theurian migrate status` again" in envelope["remedy"]
+
+
+def test_project_status_reports_a_link_loop_as_unknown_with_its_own_rerun(
+    project: Path,
+) -> None:
+    database = _replace_the_state_database_with_a_link_loop(project)
+
+    payload = _run("project", "status").payload
+
+    assert payload is not None
+    assert payload["stateBuilt"] is None
+    assert str(database) in payload["stateBuiltRemedy"]
+    assert "run `theurian project status` again" in payload["stateBuiltRemedy"]
 
 
 @pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root")
