@@ -114,7 +114,7 @@
     },
     "truncated": {
       "type": "boolean",
-      "description": "Whether a limit of 100 nodes or 500 edges stopped the walk. It is set only by units that passed the gate. A `true` response is partial: once a limit is reached, no further frontier is listed."
+      "description": "Whether a limit of 100 nodes, or of 500 edges and relations together, stopped the walk. It is set only by units that passed the gate. A `true` response is partial: once a limit is reached, no further frontier is listed."
     },
     "recordedEdgesCommit": {
       "type": ["string", "null"],

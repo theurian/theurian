@@ -193,16 +193,18 @@ class _Walk:
 
     def expand(self, node: TraceNode) -> list[TraceNode]:
         added: list[TraceNode] = []
-        # Nothing is listed once truncated, so the rest of the frontier costs no reads.
+        # Once truncated, nothing more is listed, gate-read or admitted, in this node's
+        # loops or the rest of the frontier: the response holds what came before the limit.
         if self.truncated:
             return added
         for edge in self._edges_at(node):
             if not self._edge_passes(edge) or edge.edge_id.value in self._seen_edges:
                 continue
             other = edge.target if edge.source == node else edge.source
-            if self._admit(other, added):
-                self._seen_edges.add(edge.edge_id.value)
-                self.edges.append(edge)
+            if not self._admit(other, added):
+                break
+            self._seen_edges.add(edge.edge_id.value)
+            self.edges.append(edge)
         if node.node_type is TraceNodeType.KNOWLEDGE and not self.truncated:
             for listed in self._store.list_relations_by_literal_id(
                 self._context, ItemId(node.node_id)
@@ -232,18 +234,19 @@ class _Walk:
                     continue
                 near = relation.source_item_id.value == node.node_id
                 far = relation.target_item_id if near else relation.source_item_id
-                if self._admit(TraceNode(TraceNodeType.KNOWLEDGE, far.value), added):
-                    self._seen_relations.add(row)
-                    self.relations.append(
-                        {
-                            # Not `node`: an incoming non-invertible row is returned
-                            # unmirrored, and would read as a self-edge (#812).
-                            "nodeId": relation.source_item_id.value,
-                            "relationType": relation.relation_type.value,
-                            "targetItemId": relation.target_item_id.value,
-                            "note": relation.note,
-                        }
-                    )
+                if not self._admit(TraceNode(TraceNodeType.KNOWLEDGE, far.value), added):
+                    break
+                self._seen_relations.add(row)
+                self.relations.append(
+                    {
+                        # Not `node`: an incoming non-invertible row is returned
+                        # unmirrored, and would read as a self-edge (#812).
+                        "nodeId": relation.source_item_id.value,
+                        "relationType": relation.relation_type.value,
+                        "targetItemId": relation.target_item_id.value,
+                        "note": relation.note,
+                    }
+                )
         return added
 
     def _edges_at(self, node: TraceNode) -> list[TraceabilityEdge]:
@@ -261,8 +264,8 @@ class _Walk:
         return bool(items) and all(self.item(n.node_id) is not None for n in items)
 
     def _admit(self, node: TraceNode, added: list[TraceNode]) -> bool:
-        """Count a gated unit against its limit; a full limit sets ``truncated`` instead."""
-        if len(self.edges) + len(self.relations) >= MAX_EDGES:
+        """Count a gated unit against its limit; once one is full, refuse it and every later one."""
+        if self.truncated or len(self.edges) + len(self.relations) >= MAX_EDGES:
             self.truncated = True
             return False
         if _key(node) in self.nodes:
