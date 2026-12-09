@@ -1115,7 +1115,7 @@ def _replace_the_state_database_with_a_link_loop(root: Path) -> Path:
     """The applied state database, replaced by a symbolic link to itself (``ELOOP``)."""
     state = root / ".theurian/state"
     payload = json.loads((state / "active.json").read_text(encoding="utf-8"))
-    database = state / payload["databaseFilename"]
+    database = state / str(payload["databaseFilename"])
     database.unlink()
     database.symlink_to(database.name)
     with pytest.raises(OSError) as raised:
