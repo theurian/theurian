@@ -952,7 +952,7 @@ def _the_state_path_is_too_long(root: Path) -> bool:
     """
     probe = root / ".theurian/state/theurian-state-000000000000.sqlite"
     try:
-        probe.exists()
+        probe.stat()
     except OSError as exc:
         return exc.errno == errno.ENAMETOOLONG
     return False
