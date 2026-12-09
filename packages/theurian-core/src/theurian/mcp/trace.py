@@ -264,8 +264,8 @@ class _Walk:
         return bool(items) and all(self.item(n.node_id) is not None for n in items)
 
     def _admit(self, node: TraceNode, added: list[TraceNode]) -> bool:
-        """Count a gated unit against its limit; once one is full, refuse it and every later one."""
-        if self.truncated or len(self.edges) + len(self.relations) >= MAX_EDGES:
+        """Count a gated unit against its limit; a full limit sets ``truncated`` instead."""
+        if len(self.edges) + len(self.relations) >= MAX_EDGES:
             self.truncated = True
             return False
         if _key(node) in self.nodes:
