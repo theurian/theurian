@@ -3573,8 +3573,8 @@ def _verify_history(  # noqa: PLR0911 -- one early return per distinguishable ou
         # class as the `indexBuildId` faces and the third of the three joins on
         # this value). The helper converts only what `resolve()` itself rejects
         # -- an embedded NUL, a name the platform refuses outright -- and
-        # `resolve()` does not stat, so a name past `NAME_MAX` or under a
-        # refused mode still arrives here.
+        # non-strict `resolve()` swallows the failure of the `lstat`s it makes,
+        # so a name past `NAME_MAX` or under a refused mode still arrives here.
         #
         # Refused rather than returned, for this function's own recorded reason:
         # the early returns are for "there is genuinely nothing to check

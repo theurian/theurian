@@ -529,8 +529,9 @@ def _searchable_file(paths: ProjectPaths, build_id: str) -> Path | Fallback:
         # directory -- `active-index.json` is derived, git-ignored and unsigned,
         # so any local process can put `../` in it (SEC-7) -- but it cannot
         # refuse one that is merely too long, because `Path.resolve()` in
-        # non-strict mode never stats. An `indexBuildId` of 234 characters or
-        # more therefore came back from it as a `Path` whose `is_file()` raised
+        # non-strict mode swallows the failure of the `lstat`s it makes. An
+        # `indexBuildId` of 234 characters or more therefore came back from it
+        # as a `Path` whose `is_file()` raised
         # `ENAMETOOLONG`, and `mcp/tools.py`'s `except TheurianError` boundary
         # does not catch an `OSError`: measured, `knowledge.search` answered the
         # SDK's `UnexpectedToolError` -- "Error executing tool" with no remedy at

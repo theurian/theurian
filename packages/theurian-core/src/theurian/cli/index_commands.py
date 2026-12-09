@@ -1107,8 +1107,8 @@ def _the_published_build_is_on_disk(paths: ProjectPaths, published: str, *, as_j
     - an `indexBuildId` of ``"../../../../../../tmp/evil"``, which `index_for`
       refuses as a `ProjectError` (#551);
     - an `indexBuildId` of 234 characters or more, which `index_for` accepts --
-      ``Path.resolve()`` in non-strict mode never stats -- and which then makes
-      the caller's own `os.stat` raise ``OSError`` errno 63, ``ENAMETOOLONG``
+      ``Path.resolve()`` in non-strict mode swallows its `lstat` failures --
+      and which then makes the caller's own `os.stat` raise ``OSError`` errno 63, ``ENAMETOOLONG``
       (#388). CPython 3.13's ``Path.is_file()`` re-raised it and 3.14's answers
       ``False`` (#1042), which published the third case's rebuild cure for it
       (measured 2026-12-08), so the probe below is

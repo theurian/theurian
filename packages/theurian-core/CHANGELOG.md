@@ -68,16 +68,31 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   recorded (*Fixed*, below). An apply that records its own walk publishes the
   same keys as before.
 
-- **A symbolic-link loop on a path Core checks for existence is now an error,
-  not "not there", on every Python version**
+- **On the paths below, a symbolic-link loop is now an error, not "not there",
+  on every Python version**
   ([#1042](https://github.com/theurian/theurian/issues/1042)). The paths are the
-  state database, the state pointers (`active.json`, `active-index.json`) and
-  the project registry. A loop is not an absence, which is the stance Core
-  already takes for the migrations directory
-  (`MigrationsDirectoryUnreadableError`). `migrate status` with a looping state
-  database now exits 4 with a cure naming the link, where 0.6.0 reported
-  `stateBuilt: false`; `project status` publishes `stateBuilt: null` with a
-  reason and cure beside it.
+  state database, the state pointers (`active.json`, `active-index.json`), the
+  published index build (`.theurian/state/theurian-index-<id>.sqlite`) and the
+  project registry; other paths Core checks for existence are unchanged. A loop
+  is not an absence, which is the stance Core already takes for the migrations
+  directory (`MigrationsDirectoryUnreadableError`). Per input:
+  - A looping state database: `migrate status` exits 4 with a cure naming the
+    link, where 0.6.0 reported `stateBuilt: false`; `migrate apply` exits 4
+    with the loop's own error rather than SQLite's "unable to open database
+    file"; `project status` publishes `stateBuilt: null` with a reason and cure.
+  - A looping `active.json`: `migrate status` refuses, and `project status`
+    keeps `stateBuilt: true` and publishes `statePointerCorrupt: true` with a
+    reason and cure.
+  - A looping `active-index.json`: `index status` publishes
+    `indexPointerCorrupt: true`, and `index gc` refuses and reclaims nothing.
+  - A looping published index build: `knowledge.search`'s machine-readable
+    `fallbackReason` changes from `index-file-missing` to
+    `index-pointer-invalid`, and `index gc` changes from "that build's file is
+    not there" with a cure of `theurian index build` to "the operating system
+    will not answer whether that build's file exists" with a cure of deleting
+    `active-index.json` and rebuilding.
+  - A looping project registry: `project register` and `project list` refuse,
+    naming `projects.json`.
 
 ### Fixed
 
@@ -119,7 +134,7 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   `False` for any `OSError`, where 3.13 re-raised all but a few. Only
   installations running Core on Python 3.14 were affected; 0.6.0 does not list
   3.14 in its classifiers, and this is part of #1042's 3.14 support. What was
-  wrong, and is now refused:
+  wrong, and is now refused or reported as unknown:
   - `project register` (a traceback) and `project list` (`count: 0`), with a
     data directory the OS will not answer for: a path past the length limit, or
     an unreadable parent directory;
