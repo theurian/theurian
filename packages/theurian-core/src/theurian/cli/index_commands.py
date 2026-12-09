@@ -65,6 +65,7 @@ from theurian.infrastructure.raptor.extractive import ExtractiveSummarizer
 from theurian.infrastructure.secrets.file_store import default_data_dir
 from theurian.infrastructure.sqlite.index_store import SqliteIndexStore, fts5_available
 from theurian.infrastructure.sqlite.store import SqliteCanonicalStore
+from theurian.security.existence import is_file
 from theurian.security.no_follow import is_a_symbolic_link_refusal, symbolic_link_remedy
 from theurian.security.project_config import SecretScanPolicy, read_secret_scan_policy
 
@@ -1108,9 +1109,10 @@ def _the_published_build_is_on_disk(paths: ProjectPaths, published: str, *, as_j
     - an `indexBuildId` of 234 characters or more, which `index_for` accepts --
       ``Path.resolve()`` in non-strict mode never stats -- and which then makes
       the caller's own `os.stat` raise ``OSError`` errno 63, ``ENAMETOOLONG``
-      (#388). ``pathlib``'s ignored-errno set is
-      ``{ENOENT, EBADF, ENOTDIR, ELOOP}`` on CPython 3.13 (measured), so nothing
-      below swallows it;
+      (#388). CPython 3.13's ``Path.is_file()`` re-raised it and 3.14's answers
+      ``False`` (#1042), which published the third case's rebuild cure for it
+      (measured 2026-12-08), so the probe below is
+      :func:`~theurian.security.existence.is_file`, which raises it;
     - the build's file simply not being there, which was the one case this
       already answered.
 
@@ -1125,7 +1127,7 @@ def _the_published_build_is_on_disk(paths: ProjectPaths, published: str, *, as_j
     from theurian.cli.commands import _fail, _fail_a_path_escape  # noqa: PLC0415 - cycle
 
     try:
-        names_a_file = paths.index_for(published).is_file()
+        names_a_file = is_file(paths.index_for(published))
     except ProjectPathEscapeError as exc:
         # **Defensive, and unreachable through the shipped command** (round one,
         # adversarial M-4, correcting a comment that read as observed

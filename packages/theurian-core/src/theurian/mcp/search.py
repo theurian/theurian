@@ -111,6 +111,7 @@ from theurian.infrastructure.embedding import HashingEmbedding
 from theurian.infrastructure.sqlite.index_store import IndexBuildError, SqliteIndexStore
 from theurian.infrastructure.sqlite.store import SqliteCanonicalStore
 from theurian.mcp.results import excerpt, result_payload
+from theurian.security.existence import is_file
 
 #: Why the ranked path stood aside. Machine-readable, so a client can react
 #: without parsing prose — "rebuild your index" and "you asked for drafts an
@@ -521,7 +522,7 @@ def _searchable_file(paths: ProjectPaths, build_id: str) -> Path | Fallback:
     """
     try:
         path = paths.index_for(build_id)
-        present = path.is_file()
+        present = is_file(path)
     except (TheurianError, OSError):
         # Two families, one answer, and the `OSError` is the half #388 measured
         # missing. `index_for` refuses an id that resolves outside the state

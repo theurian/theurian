@@ -1237,25 +1237,35 @@ def _index_for_targets(body: list[ast.stmt]) -> frozenset[str]:
     return frozenset(targets)
 
 
+#: ``theurian.security.existence``'s predicates, which take the path as their
+#: first argument rather than as a receiver (#1042).
+_PROBES: Final = frozenset({"exists", "is_dir", "is_file", "is_symlink"})
+
+
 def _stats_that_target(body: list[ast.stmt], targets: frozenset[str]) -> bool:
     """Whether ``body`` stats the path ``index_for`` returned, rather than some other one.
 
     Round two: the first cut asked only that *a* stat shared the ``try`` body,
     so a function that resolved the build id and then stat-ed an unrelated path
     inside the handler read as guarded while the real probe sat below it. The
-    receiver has to be the bound name -- or the ``index_for`` call itself, which
-    is the chained spelling ``paths.index_for(id).is_file()``.
+    stat's subject has to be the bound name -- or the ``index_for`` call itself,
+    which is the chained spelling ``paths.index_for(id).is_file()``. The subject
+    is the receiver of a method stat and the first argument of a :data:`_PROBES`
+    call, ``is_file(paths.index_for(id))``.
     """
     for statement in body:
         for call in ast.walk(statement):
-            if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute):
+            if not isinstance(call, ast.Call):
                 continue
-            if call.func.attr not in _ASKS_THE_FILESYSTEM:
+            if isinstance(call.func, ast.Attribute) and call.func.attr in _ASKS_THE_FILESYSTEM:
+                subject = call.func.value
+            elif isinstance(call.func, ast.Name) and call.func.id in _PROBES and call.args:
+                subject = call.args[0]
+            else:
                 continue
-            receiver = call.func.value
-            if isinstance(receiver, ast.Name) and receiver.id in targets:
+            if isinstance(subject, ast.Name) and subject.id in targets:
                 return True
-            if _calls_named(receiver, {"index_for"}):
+            if _calls_named(subject, {"index_for"}):
                 return True
     return False
 
@@ -1471,10 +1481,11 @@ def test_every_index_for_caller_grades_the_stat_beside_the_call() -> None:
     )
 
 
-#: The four evasions round one measured against the first cut of these keys, as
-#: source a key can be run over. Each one is code the key **must** report; a key
-#: that passes any of them is a key whose green means nothing, which is what
-#: "zero only counts with a positive control" is about.
+#: The evasions round one measured against the first cut of these keys, and the
+#: probe spelling #1042 added to the index key, as source a key can be run over.
+#: Each one is code the key **must** report; a key that passes any of them is a
+#: key whose green means nothing, which is what "zero only counts with a
+#: positive control" is about.
 _EVASIONS: Final = {
     "stat-below-the-handler": (
         _grades_the_index_stat,
@@ -1506,6 +1517,17 @@ def register(paths, published):
 def resolve(paths, active):
     database = paths.state.joinpath(active.database_filename)
     return database.exists()
+""",
+    ),
+    "probe-below-the-handler": (
+        _grades_the_index_stat,
+        """
+def gc(paths, published):
+    try:
+        path = paths.index_for(published)
+    except (TheurianError, OSError):
+        return None
+    return is_file(path)
 """,
     ),
     "index-stat-on-a-different-path": (
@@ -1589,6 +1611,17 @@ def on_disk(paths, published):
     return names_a_file
 """)
     ).body[0]
+    correct_probe = ast.parse(
+        textwrap.dedent("""
+def searchable(paths, build_id):
+    try:
+        path = paths.index_for(build_id)
+        present = is_file(path)
+    except (TheurianError, OSError):
+        return None
+    return present
+""")
+    ).body[0]
     correct_join = ast.parse(
         textwrap.dedent("""
 def resolve(paths, active):
@@ -1601,6 +1634,7 @@ def resolve(paths, active):
     ).body[0]
 
     assert _grades_the_index_stat(correct_index) >= _BOTH_FAMILIES
+    assert _grades_the_index_stat(correct_probe) >= _BOTH_FAMILIES
     assert "OSError" in _grades_the_join_stat(correct_join)
 
 
