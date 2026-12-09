@@ -388,24 +388,30 @@ def test_a_trace_truncated_inside_a_nodes_listing_ends_at_the_row_that_tripped_i
     assert log[log.index("truncated") + 1 :] == []
 
 
-def test_relations_spend_the_same_five_hundred_as_recorded_edges(
+def test_edges_and_relations_spend_one_shared_five_hundred(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Adversarial MEDIUM on #1140: ADR-0040 D7 caps edges and relations together. Counting
-    recorded edges alone would let a hub publish every one of its relation rows. The node
-    cap is lifted so only the edge cap can bind."""
+    """ADR-0040 D7 caps edges and relations together (adversarial MEDIUM on #1140, code MEDIUM
+    on round 2). Neither kind reaches 500 alone here, so counting recorded edges only, or
+    each kind against its own 500, publishes all 600. The node cap is lifted so only the edge
+    cap can bind; edges are walked first, so the relations take what the edges leave."""
     monkeypatch.setattr(trace, "MAX_NODES", 10 * trace.MAX_EDGES)
-    count = trace.MAX_EDGES + 1
+    each = 300
     database = corpus(
         tmp_path,
-        [Row("hub", 1), *(Row(f"n{i:03d}", i + 2) for i in range(count))],
-        [Edge("hub", f"n{i:03d}") for i in range(count)],
+        [Row("hub", 1), *(Row(f"n{i:03d}", i + 2) for i in range(each))],
+        [Edge("hub", f"n{i:03d}") for i in range(each)],
+    )
+    _record(
+        database,
+        tmp_path,
+        [_edge(i, _code(f"src/{i:03d}.py"), _knowledge("hub")) for i in range(each)],
     )
 
     with SqliteCanonicalStore(database) as store:
         response = _trace(store, "hub", 1)
 
-    assert len(response["relations"]) == trace.MAX_EDGES
+    assert (len(response["edges"]), len(response["relations"])) == (each, trace.MAX_EDGES - each)
     assert response["truncated"] is True
 
 
