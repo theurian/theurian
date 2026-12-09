@@ -496,7 +496,7 @@ def test_the_relation_gate_withholds_a_missing_endpoint_and_reads_within_the_pro
     }
 
 
-def test_no_traceability_tool_is_registered_and_capabilities_publish_it_false() -> None:
+def test_the_one_traceability_tool_is_knowledge_trace_and_capabilities_publish_it_true() -> None:
     registered = {
         ast.literal_eval(keyword.value)
         for node in ast.walk(_trees()[TOOLS])
@@ -513,8 +513,8 @@ def test_no_traceability_tool_is_registered_and_capabilities_publish_it_false() 
     ]
 
     assert {"knowledge.get", "system.capabilities"} <= registered, "positive control"
-    assert [name for name in registered if "trace" in name.lower()] == []
-    assert published == [False]
+    assert [name for name in registered if "trace" in name.lower()] == ["knowledge.trace"]
+    assert published == [True]
 
 
 # -- Consequences: the two status vocabularies --------------------------------

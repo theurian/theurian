@@ -72,8 +72,10 @@ from theurian.application.retrieval_service import DEFAULT_BUDGET_TOKENS
 from theurian.domain.context import RequestContext
 from theurian.domain.enums import (
     KnowledgeKind,
+    RelationType,
     ReviewCommentCategory,
     Sensitivity,
+    TraceNodeType,
     TrustLevel,
     may_disclose,
     may_surface,
@@ -91,6 +93,7 @@ from theurian.domain.knowledge import KnowledgeItem, KnowledgeRelation, SourceAn
 from theurian.domain.ports.canonical_store import CanonicalReadSession
 from theurian.domain.ports.determinism import Clock
 from theurian.domain.proposal import Evidence
+from theurian.domain.specification import TraceNode
 from theurian.domain.state import ActiveState
 from theurian.domain.values import MediaType
 from theurian.infrastructure.determinism import SystemClock, UlidGenerator
@@ -123,6 +126,15 @@ from theurian.mcp.review_search import (
 from theurian.mcp.review_search import build_query as build_review_query
 from theurian.mcp.review_search import probing as review_probing
 from theurian.mcp.search import Fallback, hybrid_answer, substring_answer
+from theurian.mcp.trace import DEFAULT_DEPTH as DEFAULT_TRACE_DEPTH
+from theurian.mcp.trace import (
+    MAX_VOCABULARY_CHARS,
+    EndpointRead,
+    RelationGate,
+    TraceDirection,
+    bounded,
+    run_trace,
+)
 
 #: Cap on results per call, so one query cannot blow a caller's context budget.
 MAX_RESULTS: Final = 50
@@ -1134,9 +1146,9 @@ def _gated_endpoint(
     """The row ``endpoint_id`` literally names if this caller may see it, else ``None``.
 
     The one visibility decision on a referenced id: every relation
-    `knowledge.get` publishes is judged here, and so is every item `trace.run_trace`
-    starts from or reaches by a hop when this is its `read_endpoint`; a missing
-    row, or one with no current revision, is withheld like a hidden one.
+    `knowledge.get` publishes is judged here, and so is every item `knowledge.trace`
+    starts from or reaches by a hop; a missing row, or one with no current
+    revision, is withheld like a hidden one.
     `index_builder`'s `both_ends_visible` and the OKF export judge relations
     without calling it.
     """
@@ -1254,6 +1266,36 @@ def _relation_is_visible(  # noqa: PLR0913 -- `memo`, for a request judging one 
         if verdicts[endpoint_id] is None:
             return False
     return True
+
+
+def _trace_gates(
+    store: CanonicalReadSession,
+    context: RequestContext,
+    visible_sensitivities: frozenset[Sensitivity],
+) -> tuple[dict[ItemId, KnowledgeItem | None], EndpointRead, RelationGate]:
+    """One request's fresh memo and both gates over it, built together so every value
+    in the memo is ``_gated_endpoint``'s answer under the axes both gates share, as
+    ``_relation_is_visible``'s ``memo`` requires."""
+    memo: dict[ItemId, KnowledgeItem | None] = {}
+    read_endpoint = functools.partial(
+        _gated_endpoint,
+        store,
+        context,
+        include_unapproved=False,
+        visible_sensitivities=visible_sensitivities,
+    )
+    return (
+        memo,
+        read_endpoint,
+        lambda relation: _relation_is_visible(
+            store,
+            context,
+            relation,
+            include_unapproved=False,
+            visible_sensitivities=visible_sensitivities,
+            memo=memo,
+        ),
+    )
 
 
 def _tenant_boundary_refusal(grant: AuthorizationGrant) -> ToolError:
@@ -2530,6 +2572,59 @@ def register(  # noqa: PLR0915 -- one registration per tool; splitting hides the
 
     @_tool(
         server,
+        name="knowledge.trace",
+        description=(
+            "Walk the recorded traceability edges and knowledge relations around one "
+            "node, bounded in depth and size, every hop gated like knowledge.get."
+        ),
+    )
+    def knowledge_trace(  # noqa: PLR0913, PLR0917 -- the published input schema's fields
+        projectId: str,  # noqa: N803
+        startId: str,  # noqa: N803
+        startType: str = TraceNodeType.KNOWLEDGE.value,  # noqa: N803
+        direction: str = TraceDirection.BOTH.value,
+        edgeType: str | None = None,  # noqa: N803
+        depth: int = DEFAULT_TRACE_DEPTH,
+    ) -> dict[str, Any]:
+        _, database, active = _resolve(projectId)
+        context = RequestContext(project_id=ProjectId(projectId))
+        start_type = _closed_value(
+            TraceNodeType, bounded("startType", startType, MAX_VOCABULARY_CHARS), "startType"
+        )
+        way = _closed_value(
+            TraceDirection, bounded("direction", direction, MAX_VOCABULARY_CHARS), "direction"
+        )
+        edge_type = (
+            None
+            if edgeType is None
+            else _closed_value(
+                RelationType, bounded("edgeType", edgeType, MAX_VOCABULARY_CHARS), "edgeType"
+            )
+        )
+
+        with SqliteCanonicalStore(database) as store:
+
+            def refuse_start() -> NoReturn:
+                _refuse_unreadable_item(store, context, active, projectId, startId)
+
+            verdicts, read_endpoint, relation_visible = _trace_gates(
+                store, context, grant.sensitivities
+            )
+            return run_trace(
+                store,
+                context,
+                start=TraceNode(start_type, startId),
+                direction=way,
+                edge_type=edge_type,
+                depth=depth,
+                verdicts=verdicts,
+                read_endpoint=read_endpoint,
+                relation_visible=relation_visible,
+                refuse_start=refuse_start,
+            )
+
+    @_tool(
+        server,
         name="knowledge.status",
         description=(
             "Report a project's knowledge state: item counts by status, the "
@@ -3395,7 +3490,7 @@ def register(  # noqa: PLR0915 -- one registration per tool; splitting hides the
                 # withholding, and `public-allowlisted` describes the ingestion
                 # scope of every build alike.
                 "reviewIngestionScope": "public-allowlisted",
-                "traceability": False,
+                "traceability": True,
                 # **The narrowed meaning, now that it is `true`: a write-intent
                 # tool exists that a client may call.** ADR-0032 decision 5 ties
                 # this flip to the first registration, in one commit and in both

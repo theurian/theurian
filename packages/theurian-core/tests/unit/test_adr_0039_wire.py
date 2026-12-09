@@ -124,6 +124,8 @@ def test_a_governed_value_is_published_only_in_the_pinned_unenumerated_response_
         if isinstance(key, ast.Constant) and key.value in {"relationType", "operations"}
     }
 
+    trace = _schema(SCHEMAS / "mcp" / "knowledge-trace-response.schema.json")
+
     assert published == {
         ("mcp/tools.py", "knowledge_get", "relationType"),
         ("mcp/tools.py", "_drafted_migration_payload", "operations"),
@@ -132,6 +134,15 @@ def test_a_governed_value_is_published_only_in_the_pinned_unenumerated_response_
     }
     for tool in ("knowledge-get", "knowledge-generate-migration-draft"):
         assert not (SCHEMAS / "mcp" / f"{tool}-response.schema.json").exists()
+    assert {
+        pointer: node for pointer, node in _nodes(trace) if pointer.endswith("/relationType")
+    } == {
+        "#/properties/edges/items/properties/relationType": {
+            "type": "string",
+            "description": "The edge's relation type, as a string.",
+        },
+        "#/properties/relations/items/properties/relationType": {"type": "string"},
+    }
 
 
 def test_no_mcp_response_publishes_a_knowledge_kind() -> None:

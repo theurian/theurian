@@ -246,11 +246,13 @@ but also:
 > “Why did the team decide this, what evidence supports it, and is that
 > decision still valid?”
 
-**That graph is not built.** `system.capabilities` reports
-`traceability: false`, there is no `knowledge.trace` or `knowledge.impact` tool,
-and nothing reads the `traceability_edges` table, which `theurian migrate apply`
-fills from `Refs:` commit trailers. Collecting the graph and querying it is
-Phase C of the adopted roadmap, whose collecting has landed; impact analysis and drift detection are Phase E.
+**Only the first slice of that graph is built.** `system.capabilities` reports
+`traceability: true` for one read tool, `knowledge.trace`: a bounded walk over
+the edges `theurian migrate apply` collects from `Refs:` commit trailers into the
+`traceability_edges` table, and over the knowledge relations migrations declare.
+It claims no coverage, and there is no `knowledge.impact` tool. Collecting the
+graph and querying it is Phase C of the adopted roadmap, which is not complete;
+impact analysis and drift detection are Phase E.
 
 Nothing on this page describes **as shipped** a capability that does not exist
 today. Where

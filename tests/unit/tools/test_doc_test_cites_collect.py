@@ -120,9 +120,9 @@ collect on purpose because the prose around it explicitly retires it as part of
 an "Amended ..." governed record (CLAUDE.md: amendment blocks are amended,
 never trimmed):
 
-- ADR-0013's and ADR-0032's Milestone-3/4 tool-set names, each superseded in the
-  same sentence that cites them ("it became ...", "(it was ...)"), landing at
-  today's ``test_the_tool_set_is_exactly_the_published_ten``.
+- ADR-0013's and ADR-0032's earlier tool-set names, each superseded where it is
+  cited ("it became ...", "(it was ...)", or the dated *Amended* marker beside
+  ``…_ten``), landing at today's ``test_the_tool_set_is_exactly_the_published_eleven``.
 - ADR-0033's "not files that exist today" B5 residue
   (``test_nothing_in_the_shipped_package_constructs_a_knowledge_candidate``,
   discharged by slice B5 into
@@ -341,12 +341,20 @@ KNOWN_EXCEPTIONS: dict[tuple[str, str], int] = {
         "test_the_tool_set_is_exactly_the_published_nine",
     ): 1,
     (
+        "docs/adr/0013-ai-writes-produce-proposals.md",
+        "test_the_tool_set_is_exactly_the_published_ten",
+    ): 1,
+    (
         "docs/adr/0032-the-write-intent-mcp-tool-surface.md",
         "test_capabilities_report_no_write_tools",
     ): 1,
     (
         "docs/adr/0032-the-write-intent-mcp-tool-surface.md",
         "test_the_tool_set_is_exactly_the_published_nine",
+    ): 1,
+    (
+        "docs/adr/0032-the-write-intent-mcp-tool-surface.md",
+        "test_the_tool_set_is_exactly_the_published_ten",
     ): 1,
     ("docs/adr/0032-the-write-intent-mcp-tool-surface.md", "test_the_tool_set_is_read_only"): 1,
     (

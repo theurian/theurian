@@ -214,6 +214,7 @@ def test_a_method_that_is_not_a_tool_call_passes_through_untouched(
         "knowledge.search",
         "knowledge.get",
         "knowledge.status",
+        "knowledge.trace",
         "knowledge.proposeChange",
         "knowledge.generateMigrationDraft",
         "project.list",

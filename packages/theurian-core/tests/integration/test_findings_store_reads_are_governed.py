@@ -469,6 +469,10 @@ _DRIVE: Final[dict[str, tuple[dict[str, Any], ...]]] = {
     "knowledge.search": ({"projectId": "demo", "query": "signed token"},),
     "knowledge.get": ({"projectId": "demo", "itemId": ITEM_ID},),
     "knowledge.status": ({"projectId": "demo"},),
+    "knowledge.trace": (
+        {"projectId": "demo", "startId": ITEM_ID},
+        {"projectId": "demo", "startId": "src/auth.py", "startType": "code"},
+    ),
     "project.list": ({},),
     "review.findings": (
         {"projectId": "demo"},

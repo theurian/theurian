@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://theurian.dev/schemas/mcp/knowledge-trace-input.schema.json",
+  "title": "Input to the `knowledge.trace` MCP tool",
+  "x-theurian-tool": "knowledge.trace",
+  "description": "What a caller may send to `knowledge.trace`. SEC-12 validates every call against this file before it reaches application code, in the MCP server middleware (ADR-0031 decision 2).\n\n**Unknown keys are refused rather than dropped.** The SDK sets no `extra=\"forbid\"` on the argument model it derives from the handler, so a key it does not recognise is discarded before any Theurian code runs, and a filtered traversal answered without one of its filters reads as the whole answer (ADR-0031 decision 4).\n\n**Composition.** The context — `projectId`, and the optional `snapshotId`, `agentId` and `taskId` — arrives by `$ref` to `tool-context.schema.json`. The closure is `unevaluatedProperties: false` and not `additionalProperties: false`, which under a `$ref` composition rejects the very context fields it referenced (ADR-0031 decision 1). `projectId` is required by the referent and is not repeated in this file's `required`. `snapshotId`, `agentId` and `taskId` are accepted and read by no handler in this build.\n\n**The vocabularies are deliberately not published here as `enum`s.** `startType`, `direction` and `edgeType` are drawn from closed sets, and the handler names every member when it refuses one. A published `enum` would answer \"does not satisfy\" in its place, and would put a new member on the wire contract the day it is added (ADR-0040 decision 8, ADR-0039 decision 9).\n\nWhat this file holds is shape, length and the depth bound.",
+  "type": "object",
+  "allOf": [{ "$ref": "https://theurian.dev/schemas/mcp/tool-context.schema.json" }],
+  "required": ["startId"],
+  "unevaluatedProperties": false,
+  "properties": {
+    "startId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000,
+      "description": "Where the traversal starts. For a `knowledge` start, an item id: it is read as the row it literally names, so **an alias id answers as absent** here, unlike `knowledge.get`, which resolves it (T-21: a visibility decision never resolves an alias). An item this caller may not read and one that was never stored are the same refusal, the one `knowledge.get` gives, deliberately (SEC-13). For any other `startType`, the caller's own string, such as a file path: it is not looked up or gated, and reaches only what its recorded edges reach through the gate.\n\nAt most 1000 characters."
+    },
+    "startType": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "The kind of node `startId` names. Defaults to `knowledge`. One of a closed set of twelve trace node types, named by the handler when it refuses another; `code` is the type of the only edge source this build records."
+    },
+    "direction": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "Which way recorded traceability edges are followed from each node: `outgoing` (the node is the edge's source), `incoming` (its target) or `both`. Defaults to `both`. It does not filter `knowledge_relations` hops, which are always followed both ways."
+    },
+    "edgeType": {
+      "type": ["string", "null"],
+      "maxLength": 200,
+      "description": "Keep only recorded edges and relations of this relation type, such as `related_to`; a relation of an invertible type also matches through its inverse, and is published in the form this names. Omitted or null keeps every type. One of a closed set, named by the handler when it refuses another."
+    },
+    "depth": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4,
+      "default": 2,
+      "description": "How many hops to follow from the start. Defaults to 2; more than 4 is refused rather than truncated, so a request never silently asks for less than it names."
+    }
+  }
+}

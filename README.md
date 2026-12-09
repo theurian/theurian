@@ -212,11 +212,14 @@ files or enforce how an agent follows either source.
 | **Reproducible knowledge state** | State is content-addressed and no revision is ever overwritten, so a citation to a revision id means the same thing forever. `knowledge.search` names the `snapshotId` that answered it, and `knowledge.status` publishes that same string as `stateHash`, so two answers can be compared. *Passing one back* to query that state is not implemented (FR-R7). ([ADR-0006](docs/adr/0006-immutable-revisions-and-optimistic-concurrency.md), [ADR-0016](docs/adr/0016-state-hash-covers-the-working-tree.md)) |
 
 Specification traceability — requirement → spec → ADR → PR → review → code →
-test → evidence, as a queryable graph — is the design this is built toward and
-**is not built**. `system.capabilities` reports `traceability: false`, no
-`knowledge.trace` or `knowledge.impact` tool exists, and nothing reads the
-`traceability_edges` table, which `theurian migrate apply` fills from `Refs:`
-commit trailers since #1033. It is [Phase C](docs/roadmap.md) of the adopted roadmap.
+test → evidence, as a queryable graph — is the design this is built toward, and
+**only its first slice is built**. `system.capabilities` reports
+`traceability: true` for one read tool, `knowledge.trace`: a bounded walk over
+the edges `theurian migrate apply` collects from `Refs:` commit trailers into
+the `traceability_edges` table since #1033, and over the knowledge relations
+migrations declare. It claims no coverage — every response says
+`recordedEdgesCoverage: "not-claimed"` — and no `knowledge.impact` tool exists.
+It is [Phase C](docs/roadmap.md) of the adopted roadmap, which is not complete.
 
 ## Quick start
 
@@ -409,9 +412,9 @@ theurian project register --project-id team-two-api
 
 Theurian exposes no client-specific surface: anything that speaks **MCP over
 Streamable HTTP** to `http://127.0.0.1:7419/mcp` can use it, and gets the same
-ten tools this daemon exposes — `knowledge.generateMigrationDraft`,
+eleven tools this daemon exposes — `knowledge.generateMigrationDraft`,
 `knowledge.get`, `knowledge.proposeChange`, `knowledge.search`,
-`knowledge.status`, `project.list`, `review.findings`,
+`knowledge.status`, `knowledge.trace`, `project.list`, `review.findings`,
 `review.generateKnowledgeCandidate`, `review.search`, `system.capabilities`.
 Most read; the `knowledge.proposeChange` and
 `knowledge.generateMigrationDraft` write-intent tools emit a proposal a human
@@ -663,8 +666,9 @@ From B, the write-intent MCP tools have shipped and emit proposals for human
 review (`writeTools: true`), and GitHub review ingestion has shipped as
 `theurian review ingest`, with `review.search` callable over MCP
 (`reviewIngestion: true`); B is complete, and the roadmap records its exit
-demonstration as run from a plain MCP client on 2026-10-22. C has not shipped
-(`traceability: false`). From
+demonstration as run from a plain MCP client on 2026-10-22. From C,
+`knowledge.trace` is callable over MCP (`traceability: true`); C is not
+complete, and the roadmap records no exit demonstration for it. From
 F, context export has shipped as `theurian okf export`, with
 `theurian okf import`. D and E have not shipped, nor have F's second client
 adapter and experimental work, and no flag reports any of them.

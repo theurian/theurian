@@ -60,6 +60,7 @@ KNOWN_TOOL_NAMES = frozenset(
         "knowledge.search",
         "knowledge.get",
         "knowledge.status",
+        "knowledge.trace",
         "project.list",
         "review.findings",
         # `review.search` (ADR-0030 decision 6). It serves review *evidence* from

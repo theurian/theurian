@@ -1314,9 +1314,10 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   registered while the flag lags each redden. The nine names this release
   published were pinned over a real client by
   `tests/e2e/test_daemon_single_instance.py::test_the_tool_set_is_exactly_the_published_nine`;
-  that test's name carries its count and is
+  that test's name carries its count: it was
   `::test_the_tool_set_is_exactly_the_published_ten` since Phase B slice B5
-  registered the tenth. The value is pinned by
+  registered the tenth, and is `::test_the_tool_set_is_exactly_the_published_eleven`
+  since `knowledge.trace` (#1034) registered the eleventh. The value is pinned by
   `::test_capabilities_report_write_tools`. **The records that
   narrate the value are held to it too**, by
   `::test_each_record_narrates_the_flag_the_capability_dict_publishes` in the same

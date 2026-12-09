@@ -78,7 +78,7 @@
         },
         "traceability": {
           "type": "boolean",
-          "description": "Whether any tool answers FR-T3's questions — which code implements a spec, which tests verify one. `false` in this build: the port declares the read and nothing calls it, and `knowledge.get`'s `relations` walk knowledge-to-knowledge relations rather than traceability edges. A client reading `true` would offer a query the server cannot serve."
+          "description": "Whether `knowledge.trace` serves a bounded traversal of the recorded traceability edges and knowledge relations around one node. It does not claim FR-T3's questions — which code implements a spec, which tests verify one — and no edge a build never recorded is implied: every `knowledge.trace` response says so itself in `recordedEdgesCoverage`."
         },
         "writeTools": {
           "type": "boolean",
