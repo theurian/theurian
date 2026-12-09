@@ -90,15 +90,6 @@ Update `packages/theurian-core/pyproject.toml` and `__version__`, then move the
 `[Unreleased]` section of `packages/theurian-core/CHANGELOG.md` under the new
 version with a date.
 
-Then, at the release-prep PR's head, run
-`uv run --frozen python tools/release_state.py <repo-root>` and read every hit.
-It lists prose that goes false when a version is tagged ("unreleased", "not yet
-released", the previous version's number); it is a reading list that always
-exits 0, not a gate. The four exclusions recorded in
-[#1118](https://github.com/theurian/theurian/issues/1118) are confirmed by the
-reader, not flagged again. Record in the PR that it ran and which hits were
-live.
-
 After the move, leave `[Unreleased]`'s body empty or exactly `Nothing yet.` —
 those are the only two states the release guard (§5, step 2) accepts. Anything
 else left there fails the tag, because it means something shipped in this
@@ -108,6 +99,17 @@ generated from.
 Write the changelog for someone deciding whether to upgrade. "Fixed a bug" tells
 them nothing; "index builds no longer publish a partially built RAPTOR tree when
 cancelled mid-build" tells them whether they were affected.
+
+Once the changelog prose is final, at the release-prep PR's head and from the
+repo root, run `uv run --frozen python tools/release_state.py <repo-root>` and
+read every hit. It lists prose that goes false when a version is tagged
+("unreleased", "not yet released", phrases around the previous version's
+number). It is a reading list, not a gate: hits never fail it, but a non-zero
+exit means the list is incomplete, so fix the cause and re-run before reading.
+The four exclusions recorded in
+[#1118](https://github.com/theurian/theurian/issues/1118) are confirmed by the
+reader, not flagged again. Record in the PR that it ran and which hits were
+live.
 
 ### 3. Protocol check
 
