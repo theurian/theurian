@@ -82,7 +82,11 @@ from mcp.types import CallToolResult, TextContent
 from migration_fixtures import body_pin
 from typer.testing import CliRunner
 
-from theurian.application.project_service import INDEX_POINTER_REMEDY, ProjectRegistry
+from theurian.application.project_service import (
+    ACTIVE_POINTER_UNREADABLE_REMEDY,
+    INDEX_POINTER_REMEDY,
+    ProjectRegistry,
+)
 from theurian.cli.commands import EXIT_STATE_ERROR
 from theurian.cli.main import app
 from theurian.daemon.runner import build_server
@@ -1111,17 +1115,20 @@ def test_the_state_probes_own_failure_is_published_under_its_own_keys(
     assert "run `theurian project status` again" in payload["stateBuiltRemedy"]
 
 
+def _replace_with_a_link_loop(path: Path) -> Path:
+    """``path``, replaced by a symbolic link to itself (``ELOOP``)."""
+    path.unlink()
+    path.symlink_to(path.name)
+    with pytest.raises(OSError) as raised:
+        path.stat()
+    assert raised.value.errno == errno.ELOOP, "the plant is not a link loop"
+    return path
+
+
 def _replace_the_state_database_with_a_link_loop(root: Path) -> Path:
-    """The applied state database, replaced by a symbolic link to itself (``ELOOP``)."""
     state = root / ".theurian/state"
     payload = json.loads((state / "active.json").read_text(encoding="utf-8"))
-    database = state / str(payload["databaseFilename"])
-    database.unlink()
-    database.symlink_to(database.name)
-    with pytest.raises(OSError) as raised:
-        database.stat()
-    assert raised.value.errno == errno.ELOOP, "the plant is not a link loop"
-    return database
+    return _replace_with_a_link_loop(state / str(payload["databaseFilename"]))
 
 
 def test_migrate_status_refuses_a_state_database_that_is_a_link_loop(project: Path) -> None:
@@ -1150,6 +1157,89 @@ def test_project_status_reports_a_link_loop_as_unknown_with_its_own_rerun(
     assert payload["stateBuilt"] is None
     assert str(database) in payload["stateBuiltRemedy"]
     assert "run `theurian project status` again" in payload["stateBuiltRemedy"]
+
+
+def test_migrate_apply_refuses_a_state_database_that_is_a_link_loop_with_its_errno(
+    project: Path,
+) -> None:
+    """The loop's own errno, not sqlite's "unable to open database file" (#1042, M-2).
+
+    At ``d162aead`` both existence checks in the locked section read the loop as
+    absent, so ``create_database`` met it instead.
+    """
+    _replace_the_state_database_with_a_link_loop(project)
+
+    envelope = _refused_cleanly(_run("migrate", "apply"), code=EXIT_STATE_ERROR)
+
+    assert os.strerror(errno.ELOOP) in envelope["error"], envelope["error"]
+    assert "unable to open database file" not in envelope["error"]
+
+
+# -- A link loop at a state pointer (#1042, adversarial M-1) -----------------
+#
+# `Path.exists()` reads `ELOOP` as absent on 3.13 and 3.14 alike, so at
+# `d162aead` each of these read the looping pointer as "no pointer": `index gc`
+# exited 0, `migrate status` exited 0 with `stateBuilt: true`, and search said
+# "has no built knowledge state". The mode-000 plant cannot tell these probes
+# apart, because `read_active_state` refuses it first.
+
+_ACTIVE_POINTER: Final = ".theurian/state/active.json"
+_ACTIVE_INDEX_POINTER: Final = ".theurian/state/active-index.json"
+
+
+def test_index_status_reads_a_looping_index_pointer_as_corrupt(project: Path) -> None:
+    _replace_with_a_link_loop(project / _ACTIVE_INDEX_POINTER)
+
+    ran = _run("index", "status")
+
+    assert ran.exit_code == 0 and ran.payload is not None, ran.stderr
+    assert ran.payload["indexPointerCorrupt"] is True
+    assert ran.payload["remedy"] == INDEX_POINTER_REMEDY
+
+
+def test_index_gc_refuses_a_looping_index_pointer_and_reclaims_nothing(project: Path) -> None:
+    before = _builds(project)
+    _replace_with_a_link_loop(project / _ACTIVE_INDEX_POINTER)
+
+    envelope = _refused_cleanly(_run("index", "gc"))
+
+    assert envelope["remedy"] == INDEX_POINTER_REMEDY
+    assert _builds(project) == before
+
+
+def test_migrate_status_refuses_a_looping_state_pointer(project: Path) -> None:
+    _replace_with_a_link_loop(project / _ACTIVE_POINTER)
+
+    envelope = _refused_cleanly(_run("migrate", "status"))
+
+    assert envelope["error"] == f"{_ACTIVE_POINTER} is unreadable: {os.strerror(errno.ELOOP)}"
+    assert envelope["remedy"] == ACTIVE_POINTER_UNREADABLE_REMEDY
+
+
+def test_project_status_reports_a_looping_state_pointer_as_corrupt(project: Path) -> None:
+    """``stateBuilt`` stays ``true``: it asks about the database, which is intact."""
+    _replace_with_a_link_loop(project / _ACTIVE_POINTER)
+
+    payload = _run("project", "status").payload
+
+    assert payload is not None
+    assert payload["statePointerCorrupt"] is True
+    assert payload["reason"] == f"{_ACTIVE_POINTER} is unreadable: {os.strerror(errno.ELOOP)}"
+    assert payload["remedy"] == ACTIVE_POINTER_UNREADABLE_REMEDY
+
+
+def test_search_over_a_looping_state_pointer_does_not_claim_no_built_state(
+    project: Path,
+) -> None:
+    registry = ProjectRegistry.default(project.parent / "datadir")
+    _replace_with_a_link_loop(project / _ACTIVE_POINTER)
+
+    with pytest.raises(SdkToolError) as raised:
+        asyncio.run(_search(registry))
+
+    message = str(raised.value)
+    assert "has no built knowledge state" not in message
+    assert f"{_ACTIVE_POINTER} is unreadable: {os.strerror(errno.ELOOP)}" in message
 
 
 @pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root")

@@ -26,7 +26,7 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, NamedTuple
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError as SdkToolError
@@ -246,7 +246,14 @@ async def test_the_daemon_and_the_cli_report_the_same_unreadable_set(data_dir: P
 # `ProjectRegistry._raw_entries` asked `theurian.security.existence` these read
 # as an empty registry: `project register` crashed writing into it, `project
 # list` published `count: 0` at exit 0, and `knowledge.search` said "not
-# registered" (measured on 3.14 at d162aead).
+# registered" (measured on 3.14 at d162aead). A link loop read the same way on
+# 3.13 too, whose `Path.exists()` swallowed `ELOOP`, and `register` then wrote a
+# fresh registry over the link.
+
+
+class Unanswerable(NamedTuple):
+    directory: Path
+    refusal: int
 
 
 @pytest.fixture(
@@ -258,14 +265,20 @@ async def test_the_daemon_and_the_cli_report_the_same_unreadable_set(data_dir: P
                 _CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root"
             ),
         ),
+        "link-loop",
     ]
 )
-def unanswerable_data_dir(
+def unanswerable(
     request: pytest.FixtureRequest, data_dir: Path, monkeypatch: pytest.MonkeyPatch
-) -> Iterator[Path]:
-    """``THEURIAN_DATA_DIR`` where the registry's stat raises ``ENAMETOOLONG`` or ``EACCES``."""
+) -> Iterator[Unanswerable]:
+    """``THEURIAN_DATA_DIR`` whose registry stat raises the plant's ``refusal``."""
+    locked = None
     if request.param == "over-long":
-        directory, locked, refusal = data_dir.parent / ("x" * 300), None, errno.ENAMETOOLONG
+        directory, refusal = data_dir.parent / ("x" * 300), errno.ENAMETOOLONG
+    elif request.param == "link-loop":
+        directory, refusal = data_dir, errno.ELOOP
+        directory.mkdir()
+        (directory / "projects.json").symlink_to("projects.json")
     else:
         locked = data_dir.parent / "locked"
         locked.mkdir()
@@ -277,7 +290,7 @@ def unanswerable_data_dir(
         with pytest.raises(OSError) as raised:
             (directory / "projects.json").stat()
         assert raised.value.errno == refusal, "the plant does not refuse the stat it is for"
-        yield directory
+        yield Unanswerable(directory, refusal)
     finally:
         if locked is not None:
             locked.chmod(0o700)
@@ -298,7 +311,7 @@ def _refused(*args: str) -> dict[str, Any]:
 
 
 def test_project_register_refuses_a_registry_the_os_will_not_answer_for(
-    unanswerable_data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    unanswerable: Unanswerable, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repository = tmp_path / "repo"
     repository.mkdir()
@@ -308,21 +321,23 @@ def test_project_register_refuses_a_registry_the_os_will_not_answer_for(
     envelope = _refused("project", "register")
 
     assert "projects.json" in envelope["error"]
+    assert os.strerror(unanswerable.refusal) in envelope["error"]
     assert envelope.get("remedy"), "the refusal carries no cure"
 
 
-def test_project_list_refuses_rather_than_counting_zero(unanswerable_data_dir: Path) -> None:
+def test_project_list_refuses_rather_than_counting_zero(unanswerable: Unanswerable) -> None:
     envelope = _refused("project", "list")
 
     assert "projects.json" in envelope["error"]
+    assert os.strerror(unanswerable.refusal) in envelope["error"]
     assert envelope.get("remedy"), "the refusal carries no cure"
 
 
 @pytest.mark.asyncio
 async def test_search_over_a_registry_the_os_will_not_answer_for_does_not_say_not_registered(
-    unanswerable_data_dir: Path,
+    unanswerable: Unanswerable,
 ) -> None:
-    registry = ProjectRegistry.default(unanswerable_data_dir)
+    registry = ProjectRegistry.default(unanswerable.directory)
 
     message = await _failing(
         registry, "knowledge.search", projectId=READABLE_ID, query="signed token"
@@ -330,3 +345,4 @@ async def test_search_over_a_registry_the_os_will_not_answer_for_does_not_say_no
 
     assert "is not registered" not in message, "a registry nobody could read is not empty"
     assert "projects.json cannot be opened" in message
+    assert os.strerror(unanswerable.refusal) in message
