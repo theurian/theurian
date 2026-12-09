@@ -7064,9 +7064,9 @@ when it began returning the item's labels as well (T-28). It reads
 `get_item_metadata`, not the
 body-joining `get_item`, so a withheld item's `expectedRevision` refusal
 materialises no body and its timing does not scale with the withheld body's
-size — the write path never shipped the leak (`proposeChange` is unreleased,
-landing at 0.3.0). Pinned by the same zero-body-read counter over the real
-handler
+size — the write path never shipped the leak (`proposeChange` first shipped
+in 0.3.0, built this way). Pinned by the same zero-body-read counter over
+the real handler
 (`test_pre_gate_body_materialization.py::test_the_real_propose_change_handler_reads_no_body_before_a_withheld_refusal`,
 RED when the closure's `get_item_metadata` reverts to `get_item`). The accepted
 residual is the read paths' shape: a content-independent existence term (~9 µs —

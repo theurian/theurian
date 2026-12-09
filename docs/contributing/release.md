@@ -100,6 +100,17 @@ Write the changelog for someone deciding whether to upgrade. "Fixed a bug" tells
 them nothing; "index builds no longer publish a partially built RAPTOR tree when
 cancelled mid-build" tells them whether they were affected.
 
+Once the changelog prose is final, at the release-prep PR's head and from the
+repo root, run `uv run --frozen python tools/release_state.py <repo-root>` and
+read every hit. It lists prose that goes false when a version is tagged
+("unreleased", "not yet released", phrases around the previous version's
+number). It is a reading list, not a gate: hits never fail it, but a non-zero
+exit means the list is incomplete, so fix the cause and re-run before reading.
+The four exclusions recorded in
+[#1118](https://github.com/theurian/theurian/issues/1118) are confirmed by the
+reader, not flagged again. Record in the PR that it ran and which hits were
+live.
+
 ### 3. Protocol check
 
 Pre-1.0, every Core MINOR cut raises the bundled plugin's
@@ -625,6 +636,8 @@ the moment someone is deciding whether to tag.
 - [ ] *(CI)* `pyproject.toml`, `__version__`, and the tag all agree
 - [ ] *(CI)* CHANGELOG has a non-empty section for the version
 - [ ] CHANGELOG written for an upgrade decision, not just present
+- [ ] *(no check)* `tools/release_state.py` run at the release-prep PR's head,
+      every hit read, and the PR records which were live (§2)
 - [ ] Protocol change, if any, called out
 - [ ] *(CI)* The bundled plugin's `coreCompatibility.maximumExclusive` admits
       the version being cut (§3) —
