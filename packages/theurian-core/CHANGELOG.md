@@ -68,6 +68,17 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   recorded (*Fixed*, below). An apply that records its own walk publishes the
   same keys as before.
 
+- **A symbolic-link loop on a path Core checks for existence is now an error,
+  not "not there", on every Python version**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). The paths are the
+  state database, the state pointers (`active.json`, `active-index.json`) and
+  the project registry. A loop is not an absence, which is the stance Core
+  already takes for the migrations directory
+  (`MigrationsDirectoryUnreadableError`). `migrate status` with a looping state
+  database now exits 4 with a cure naming the link, where 0.6.0 reported
+  `stateBuilt: false`; `project status` publishes `stateBuilt: null` with a
+  reason and cure beside it.
+
 ### Fixed
 
 - **In #1101's race, a `migrate apply` that walked an older `HEAD` no longer
@@ -100,6 +111,26 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   such an endpoint as it withholds an absent one, and the relation is left out
   of `relations`. `index build`'s secret scan no longer scans the note on that
   relation either, because `knowledge.get` no longer publishes it.
+
+- **On Python 3.14, several commands answered "nothing there" for a path the
+  operating system would not answer for; they now refuse with the real error and
+  its cure, as on 3.13** ([#1042](https://github.com/theurian/theurian/issues/1042)).
+  3.14's `Path.exists()`, `is_file()`, `is_dir()` and `is_symlink()` answer
+  `False` for any `OSError`, where 3.13 re-raised all but a few. Only
+  installations running Core on Python 3.14 were affected; 0.6.0 does not list
+  3.14 in its classifiers, and this is part of #1042's 3.14 support. What was
+  wrong, and is now refused:
+  - `project register` (a traceback) and `project list` (`count: 0`), with a
+    data directory the OS will not answer for: a path past the length limit, or
+    an unreadable parent directory;
+  - `migrate status`, `index build` and `migrate apply`, with a state database
+    name the OS will not answer for. `migrate apply` skipped its FR-K5 history
+    check;
+  - `project status`, `migrate status`, `index status` and `index gc`, with
+    `.theurian/state` unreadable: they reported no built state (`stateBuilt:
+    false`, `applied: 0`, `built: false`, `bytesReclaimed: 0`). `knowledge.search` said
+    the project "has no built knowledge state" and recommended `theurian migrate
+    apply`, which then failed on the same directory.
 
 ## [0.6.0] - 2026-12-02
 
