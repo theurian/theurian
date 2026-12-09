@@ -59,15 +59,20 @@ def _tree(tmp_path: Path, files: dict[str, str], *, tag: str | None = None) -> P
     return repo
 
 
-def _run(repo: Path) -> list[str]:
-    done = subprocess.run(  # noqa: S603 - fixed argv
+def _proc(repo: Path | str, cwd: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(  # noqa: S603 - fixed argv
         [sys.executable, str(TOOL), str(repo)],
-        cwd=repo,
+        cwd=cwd,
         capture_output=True,
         text=True,
-        check=True,
-        env={**os.environ, "GIT_CEILING_DIRECTORIES": str(repo.parent)},
+        check=False,
+        env={**os.environ, "GIT_CEILING_DIRECTORIES": str(cwd.parent)},
     )
+
+
+def _run(repo: Path) -> list[str]:
+    done = _proc(repo, repo)
+    assert done.returncode == 0, done.stdout + done.stderr
     return done.stdout.splitlines()
 
 
@@ -112,7 +117,7 @@ def test_planted_line_under_unreleased_not_reported_under_key4(tmp_path: Path) -
 
 
 def test_own_files_skipped_by_path_other_paths_reported(tmp_path: Path) -> None:
-    body = "it is not yet released and unreleased core\n"
+    body = "it is not yet released and unreleased core and shipped Core\n"
     repo = _tree(
         tmp_path,
         {
@@ -122,5 +127,58 @@ def test_own_files_skipped_by_path_other_paths_reported(tmp_path: Path) -> None:
         },
     )
     out = _run(repo)
-    assert any(ln.startswith(("key1\tnotes.txt:", "key2\tnotes.txt:")) for ln in out)
+    for key in ("key1", "key2", "key3"):
+        assert any(ln.startswith(f"{key}\tnotes.txt:") for ln in out), key
     assert not any("release_state.py" in ln for ln in out)
+
+
+def test_non_root_prints_stderr_and_exits_2(tmp_path: Path) -> None:
+    repo = _tree(tmp_path, {"sub/x.txt": "x\n"})
+    for target in (repo / "sub", tmp_path / "missing"):
+        done = _proc(target, repo)
+        assert done.returncode == 2
+        assert done.stdout == ""
+        assert "not a git work-tree root" in done.stderr
+
+
+def test_help_and_no_argument_print_docstring_and_exit_0(tmp_path: Path) -> None:
+    for argv in (["--help"], ["-h"], []):
+        done = subprocess.run(  # noqa: S603 - fixed argv
+            [sys.executable, str(TOOL), *argv], capture_output=True, text=True, check=False
+        )
+        assert done.returncode == 0
+        assert "exits 1" in done.stdout
+        assert not done.stdout.startswith("key")
+
+
+def test_missing_pyproject_is_its_own_line_and_exits_1(tmp_path: Path) -> None:
+    repo = _tree(tmp_path, {}, tag="core-v9.9.8")
+    _git(repo, "rm", "-q", "packages/theurian-core/pyproject.toml")
+    done = _proc(repo, repo)
+    assert done.returncode == 1
+    lines = done.stdout.splitlines()
+    assert any(ln.startswith("key2\t(could not run: pyproject.toml") for ln in lines)
+    assert SKIP not in lines
+
+
+def test_missing_core_changelog_is_a_visible_line_and_exits_1(tmp_path: Path) -> None:
+    repo = _tree(tmp_path, {}, tag="core-v9.9.8")
+    _git(repo, "rm", "-q", CORE)
+    done = _proc(repo, repo)
+    assert done.returncode == 1
+    assert f"key4\t(could not run: {CORE}: FileNotFoundError)" in done.stdout.splitlines()
+
+
+def test_changelog_without_dated_section_is_not_a_failure(tmp_path: Path) -> None:
+    repo = _tree(tmp_path, {CORE: "# Changelog\n\n## [Unreleased]\n"}, tag="core-v9.9.8")
+    assert f"key4\t({CORE}: no section to read)" in _run(repo)
+
+
+def test_newest_dev_heading_is_the_dated_section(tmp_path: Path) -> None:
+    changelog = (
+        "# Changelog\n\n## [Unreleased]\n\n"
+        f"## [9.9.9.dev1] - 2026-01-02\n\n- {PLANTED}\n\n"
+        "## [9.9.8] - 2025-12-01\n\n- plain\n"
+    )
+    repo = _tree(tmp_path, {CORE: changelog}, tag="core-v9.9.8")
+    assert any(ln.startswith("key4\t") and PLANTED in ln for ln in _run(repo))

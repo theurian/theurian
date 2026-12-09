@@ -2,8 +2,11 @@
 
 ``uv run --frozen python tools/release_state.py <repo-root>``
 
-Prints ``key<N>\\t<path>:<line>: <text>`` per hit and always exits 0: it is a
-reading list for the release-prep PR, not a gate. Keys:
+Prints ``key<N>\\t<path>:<line>: <text>`` per hit. Hits never change the exit
+code: it is a reading list for the release-prep PR, not a gate. A key that
+could not run prints ``key<N>\\t(could not run: <reason>)`` and the process
+exits 1 after printing everything else; a root that is not a git work-tree
+root prints one line on stderr and exits 2. Otherwise it exits 0. Keys:
 
 1. every tracked text file: ``unreleased``, minus Keep-a-Changelog headings
 2. wrap-tolerant release-state phrases, plus version literals derived from
@@ -29,6 +32,7 @@ from pathlib import Path
 SELF = ("tools/release_state.py", "tests/unit/tools/test_release_state.py")
 CORE_CHANGELOG = "packages/theurian-core/CHANGELOG.md"
 PLUGIN_CHANGELOG = "plugins/claude-code/CHANGELOG.md"
+COULD_NOT = "(could not run: "
 SKIP_LINE = "key2\t(no core-v* tag: version-literal sub-keys skipped)"
 
 KEY2_STATIC = (
@@ -53,19 +57,26 @@ KEY4 = re.compile(
     r"\b(?:released?|yet|next|will|main|shipped|tag(?:ged)?|cut|after|before|from\s+Core)\b",
     re.I,
 )
-DATED = re.compile(r"^## \[\d+\.\d+\.\d+\] - \d{4}-\d{2}-\d{2}\s*$")
+DATED = re.compile(r"^## \[\d+\.\d+\.\d+[^\]\s]*\] - \d{4}-\d{2}-\d{2}\s*$")
 
 
 _SELF_SPEC = tuple(f":!{p}" for p in SELF)
 
 
-def _git(root: str, *args: str) -> str:
-    return subprocess.run(  # noqa: S603 - fixed argv
+class Failed(Exception):  # noqa: N818 - control flow, not an error type
+    """A key could not run; the message is the reason printed for it."""
+
+
+def _git(root: str, *args: str, ok: tuple[int, ...] = (0,)) -> str:
+    done = subprocess.run(  # noqa: S603 - fixed argv
         ["git", "-C", root, *args],  # noqa: S607 - resolved via PATH
         capture_output=True,
         text=True,
         check=False,
-    ).stdout
+    )
+    if done.returncode not in ok:
+        raise Failed(f"git {args[0]} exited {done.returncode}: {done.stderr.strip()}")
+    return done.stdout
 
 
 def _hits(key: str, lines: list[str]) -> list[str]:
@@ -74,7 +85,7 @@ def _hits(key: str, lines: list[str]) -> list[str]:
 
 def key1(root: str) -> list[str]:
     out = _git(
-        root, "grep", "-n", "-I", "-i", "-w", "unreleased", "--", ".", *_SELF_SPEC
+        root, "grep", "-n", "-I", "-i", "-w", "unreleased", "--", ".", *_SELF_SPEC, ok=(0, 1)
     ).splitlines()
     kept = [ln for ln in out if not re.search(r":## \[Unreleased\]$|:\[Unreleased\]: ", ln)]
     return _hits("key1", kept)
@@ -84,21 +95,29 @@ def key3(root: str) -> list[str]:
     out = _git(
         root, "grep", "-n", "-I", "-i", "-P", KEY3,
         "--", ".", ":!*.theurian/knowledge*", ":!tests/fixtures/*", *_SELF_SPEC,
+        ok=(0, 1),
     ).splitlines()  # fmt: skip
     return _hits("key3", [ln for ln in out if not ln.startswith("docs/work-logs/")])
 
 
-def _derived(root: str) -> str | None:
-    tag = _git(root, "describe", "--tags", "--abbrev=0", "--match", "core-v*").strip()
+def _tag(root: str) -> str:
     try:
-        data = tomllib.loads(
-            (Path(root) / "packages/theurian-core/pyproject.toml").read_text("utf-8")
-        )
-        cur = str(data["project"]["version"])
-    except (OSError, KeyError, tomllib.TOMLDecodeError):
-        return None
-    if not tag:
-        return None
+        return _git(root, "describe", "--tags", "--abbrev=0", "--match", "core-v*").strip()
+    except Failed as e:
+        if "No names found" in str(e) or "No tags can describe" in str(e):
+            return ""
+        raise
+
+
+def _version(root: str) -> str:
+    path = Path(root) / "packages/theurian-core/pyproject.toml"
+    try:
+        return str(tomllib.loads(path.read_text("utf-8"))["project"]["version"])
+    except (OSError, KeyError, tomllib.TOMLDecodeError) as e:
+        raise Failed(f"{path.name}: {type(e).__name__}: {e}") from e
+
+
+def _derived(cur: str, tag: str) -> str:
     prev = re.escape(tag.removeprefix("core-v"))
     minor = re.escape(".".join(cur.split(".")[:2]))
     return (
@@ -109,15 +128,23 @@ def _derived(root: str) -> str | None:
 
 
 def key2(root: str) -> list[str]:
-    derived = _derived(root)
-    pattern = KEY2_STATIC if derived is None else f"{KEY2_STATIC}|{derived}"
+    pattern, out = KEY2_STATIC, []
+    try:
+        cur = _version(root)
+    except Failed as e:
+        out.append(f"key2\t{COULD_NOT}{e})")
+    else:
+        tag = _tag(root)
+        if tag:
+            pattern = f"{KEY2_STATIC}|{_derived(cur, tag)}"
+        else:
+            out.append(SKIP_LINE)
     rx = re.compile(rf"(?<![\w-])({pattern})", re.I)
-    out = [] if derived else [SKIP_LINE]
     for raw in _git(root, "ls-files", "-z").split("\0"):
-        if raw in SELF:
+        if not raw or raw in SELF:
             continue
         try:
-            data = (Path(root) / raw).read_bytes() if raw else b"\0"
+            data = (Path(root) / raw).read_bytes()
         except OSError:
             continue
         if b"\0" in data[:8192]:
@@ -132,10 +159,10 @@ def key2(root: str) -> list[str]:
     return out
 
 
-def _section(lines: list[str], is_start: re.Pattern[str]) -> range:
+def _section(lines: list[str], is_start: re.Pattern[str]) -> range | None:
     begin = next((i + 1 for i, ln in enumerate(lines) if is_start.match(ln)), None)
     if begin is None:
-        return range(0)
+        return None
     end = next((i for i in range(begin, len(lines)) if lines[i].startswith("## [")), len(lines))
     return range(begin, end)
 
@@ -148,25 +175,49 @@ def key4(root: str) -> list[str]:
     ):
         try:
             lines = (Path(root) / path).read_text("utf-8").splitlines()
-        except OSError:
+        except OSError as e:
+            out.append(f"key4\t{COULD_NOT}{path}: {type(e).__name__})")
+            continue
+        section = _section(lines, start)
+        if section is None:
+            out.append(f"key4\t({path}: no section to read)")
             continue
         out += [
             f"key4\t{path}:{i + 1}: {lines[i].strip()[:160]}"
-            for i in _section(lines, start)
+            for i in section
             if KEY4.search(lines[i])
         ]
     return out
 
 
+def _is_root(root: str) -> bool:
+    done = subprocess.run(  # noqa: S603 - fixed argv
+        ["git", "-C", root, "rev-parse", "--show-toplevel"],  # noqa: S607 - PATH
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.returncode == 0 and Path(done.stdout.strip()).resolve() == Path(root).resolve()
+
+
 def main(argv: list[str]) -> int:
-    if len(argv) < 2:  # noqa: PLR2004 - argv[0] plus the repo root
+    if len(argv) < 2 or argv[1] in ("-h", "--help"):  # noqa: PLR2004 - argv[0] plus root
         print(__doc__)
         return 0
     root = argv[1]
-    for fn in (key1, key2, key3, key4):
-        for line in fn(root):
+    if not _is_root(root):
+        print(f"release_state: {root!r} is not a git work-tree root", file=sys.stderr)
+        return 2
+    failed = False
+    for name, fn in (("key1", key1), ("key2", key2), ("key3", key3), ("key4", key4)):
+        try:
+            lines = fn(root)
+        except Failed as e:
+            lines = [f"{name}\t{COULD_NOT}{e})"]
+        failed = failed or any(ln.split("\t", 1)[1].startswith(COULD_NOT) for ln in lines)
+        for line in lines:
             print(line)
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
