@@ -3394,9 +3394,10 @@ def test_status_answers_for_a_pointer_naming_a_filename_the_platform_refuses(
     """A pointer that names an unusable filename is a status, not a traceback.
 
     ``index_schema_version`` (``cli/index_status_report.py``) probed the build
-    with ``path.is_file()`` *outside* its ``try``. ``Path.is_file()`` swallows
-    only the errnos ``pathlib`` lists as "this is not a file", and
-    ``ENAMETOOLONG`` is not among them, so an over-long ``indexBuildId`` in the
+    with ``path.is_file()`` *outside* its ``try``. CPython 3.13's
+    ``Path.is_file()`` swallowed only the errnos ``pathlib`` lists as "this is
+    not a file", and ``ENAMETOOLONG`` was not among them (3.14's swallows every
+    ``OSError``, #1042), so an over-long ``indexBuildId`` in the
     unsigned, git-ignored pointer (SEC-7) escaped as a bare ``OSError``: exit 1,
     empty stdout, none of the ``{error, remedy}`` shape CP-2 promises -- from
     ``theurian project status``, which had answered this at exit 0 before this
@@ -3416,11 +3417,10 @@ def test_status_answers_for_a_pointer_naming_a_filename_the_platform_refuses(
     """
     probe = tmp_path / f"theurian-index-{_OVERLONG_BUILD_ID}.sqlite"
     try:
-        probe.is_file()
-    except OSError:
-        pass
-    else:
-        pytest.skip("this filesystem accepts the name, so there is no refusal to answer for")
+        probe.stat()
+    except OSError as exc:
+        if exc.errno != errno.ENAMETOOLONG:
+            pytest.skip("this filesystem accepts the name, so there is no refusal to answer for")
 
     _invoke("init")
     _invoke("project", "register")

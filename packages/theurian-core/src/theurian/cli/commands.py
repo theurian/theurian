@@ -116,6 +116,7 @@ from theurian.infrastructure.sqlite.connection import (
 from theurian.infrastructure.sqlite.index_store import SqliteIndexStore
 from theurian.infrastructure.sqlite.schema import SCHEMA_VERSION
 from theurian.infrastructure.sqlite.store import SqliteCanonicalStore, SqliteWriter
+from theurian.security.existence import exists
 from theurian.security.no_follow import (
     is_a_symbolic_link_refusal,
     symbolic_link_remedy,
@@ -1618,22 +1619,26 @@ def _state_built_failure_fields(failure: TheurianError | None) -> dict[str, str]
     return {"stateBuiltReason": str(failure), "stateBuiltRemedy": failure.remedy}
 
 
-def _state_database_is_built(database: Path) -> tuple[bool | None, TheurianError | None]:
+def _state_database_is_built(
+    database: Path, *, rerun: str
+) -> tuple[bool | None, TheurianError | None]:
     """Whether the state database is on disk, or ``None`` when the OS would not say.
 
     Returns the answer and, when there is none, the failure to publish beside it.
 
-    ``Path.exists()`` swallows the errnos ``pathlib`` reads as "not there" --
-    ``{ENOENT, EBADF, ENOTDIR, ELOOP}`` on CPython 3.13, measured -- and
-    re-raises everything else, so a ``.theurian/state`` at mode ``000`` reached
-    ``project status`` as a ``PermissionError`` from inside its payload literal
-    (#389, measured at ``75fe9b4f``: exit 1, zero bytes on stdout). Converted
+    On CPython 3.13 ``Path.exists()`` swallowed only ``{ENOENT, EBADF, ENOTDIR,
+    ELOOP}`` (measured) and re-raised everything else, so a ``.theurian/state``
+    at mode ``000`` reached ``project status`` as a ``PermissionError`` from
+    inside its payload literal (#389, measured at ``75fe9b4f``: exit 1, zero
+    bytes on stdout); 3.14's swallows every ``OSError`` and published
+    ``stateBuilt: false`` (#1042). The probe is
+    :func:`~theurian.security.existence.exists`, and its failure is converted
     rather than swallowed into ``False``: this command's contract is to report
     what it can and name what it could not, and "no built state" is a claim
     whose cure -- `theurian migrate apply` -- cannot run in the condition that
     produced it either.
 
-    **Two errnos reach here and they have opposite cures**, which is why the
+    **Two of the errnos that reach here have opposite cures**, which is why the
     remedy is chosen rather than fixed. ``EACCES`` is a mode on some directory
     above the file, and the cure is the ``chmod``;
     :data:`ACTIVE_POINTER_REMEDY`'s "delete the pointer" is not something the
@@ -1642,19 +1647,20 @@ def _state_database_is_built(database: Path) -> tuple[bool | None, TheurianError
     -- reachable with the state directory perfectly readable, which is how the
     limb is driven -- and `chmod` cures nothing there. Publishing one cure for
     both is the "a remedy that names a non-cause" defect this project has shipped
-    three times.
+    three times. ``ELOOP`` has a third cure, and anything else takes
+    :func:`_state_probe_remedy`'s fallback.
     """
     try:
-        return database.exists(), None
+        return exists(database), None
     except OSError as exc:
         return None, ProjectError(
             f"Whether {database.name} exists could not be established: "
             f"{exc.strerror or type(exc).__name__}.",
-            remedy=_state_probe_remedy(database, exc),
+            remedy=_state_probe_remedy(database, exc, rerun=rerun),
         )
 
 
-def _state_probe_remedy(database: Path, exc: OSError) -> str:
+def _state_probe_remedy(database: Path, exc: OSError, *, rerun: str) -> str:
     """The cure for the errno that actually stopped the probe.
 
     Keyed on ``errno`` rather than on the message, for the reason
@@ -1667,17 +1673,23 @@ def _state_probe_remedy(database: Path, exc: OSError) -> str:
         return (
             "Move this repository to a shorter path -- the state database's full path "
             "is past the limit the operating system accepts -- then run "
-            "`theurian project status` again."
+            f"`theurian {rerun}` again."
         )
     if exc.errno == errno.EACCES:
         return (
             f"Make {database.parent} readable -- `chmod u+rx` on it and every directory "
-            f"above it -- then run `theurian project status` again."
+            f"above it -- then run `theurian {rerun}` again."
+        )
+    if exc.errno == errno.ELOOP:
+        return (
+            f"The path to {database} runs through a symbolic-link loop, or a chain longer "
+            f"than the operating system follows. Find the link with `ls -la` along that "
+            f"path and repoint or remove it -- removing a link deletes no file -- then run "
+            f"`theurian {rerun}` again."
         )
     return (
         f"Inspect {database.parent} and the directories above it: the operating system "
-        f"refused the question rather than answering it. Then run `theurian project "
-        f"status` again."
+        f"refused the question rather than answering it. Then run `theurian {rerun}` again."
     )
 
 
@@ -2072,14 +2084,14 @@ def project_status(as_json: JsonOption = False) -> None:
         return
 
     # Hoisted for the reason `index_stale` above it was, and met the same way:
-    # `Path.exists()` re-raises `EACCES` rather than answering "not there"
-    # (CPython 3.13's ignored set is `{ENOENT, EBADF, ENOTDIR, ELOOP}`), so a
+    # CPython 3.13's `Path.exists()` re-raised `EACCES` rather than answering
+    # "not there", as the existence probe does on every version, so a
     # `.theurian/state` at mode 000 raised `PermissionError` from inside the
     # payload literal below -- exit 1, zero bytes on stdout, measured at
     # `75fe9b4f` (#389's third face). This is the one probe of the three that
     # `read_active_state`'s own fix does not cover: it stats the database, not
     # the pointer.
-    state_built, probe_failure = _state_database_is_built(database)
+    state_built, probe_failure = _state_database_is_built(database, rerun="project status")
 
     _emit(
         {
@@ -2217,7 +2229,16 @@ def migrate_status(as_json: JsonOption = False) -> None:
     context, database = _require_project(as_json)
     refused_ids = _refused_migration_ids(context.loaded.migration_set)
 
-    if not database.exists():
+    state_built, probe_failure = _state_database_is_built(database, rerun="migrate status")
+    if probe_failure is not None:
+        _fail(
+            str(probe_failure),
+            remedy=probe_failure.remedy,
+            as_json=as_json,
+            code=EXIT_STATE_ERROR,
+        )
+        return
+    if not state_built:
         _emit(
             {
                 "stateHash": str(context.state_hash),
@@ -2673,12 +2694,12 @@ def migrate_apply(  # noqa: PLR0911, PLR0912, PLR0915 -- one early return (and n
             # own docstring for why that is what makes the discard branch
             # correct now (#468 round two).
             try:
-                if database.exists() and not provenance.has_state(
+                if exists(database) and not provenance.has_state(
                     context.paths.root, str(context.state_hash)
                 ):
                     _discard_untrusted_state(database)
 
-                if not database.exists():
+                if not exists(database):
                     create_database(database, str(context.state_hash), MIGRATION_ENGINE_VERSION)
                     created = True
             except (OSError, sqlite3.Error) as exc:
@@ -3540,26 +3561,28 @@ def _verify_history(  # noqa: PLR0911 -- one early return per distinguishable ou
         )
         return
     try:
-        there = previous.exists()
+        there = exists(previous)
     except OSError as exc:
         # `databaseFilename` is a value out of `active.json`, and `ActiveState
         # .from_json` only `str()`s it -- so the helper above builds whatever the
         # pointer says and this is the first line that asks the OS about it. A
-        # 260-character one made `exists()` raise `ENAMETOOLONG`, which
-        # `pathlib` does not swallow, through `migrate status`, `migrate apply`
-        # and `index build` -- every command `_require_project` routes -- as a
-        # Rich traceback at exit 1 with zero bytes on stdout (measured at
-        # `75fe9b4f`; the same class as the `indexBuildId` faces and the third
-        # of the three joins on this value). The helper converts the *unusable
-        # name* now, so what still arrives here is a name the OS accepts and
-        # then declines to answer about -- a mode, or a length past `PATH_MAX`
-        # that `NAME_MAX` did not catch.
+        # 260-character one made `exists()` raise `ENAMETOOLONG` through
+        # `migrate status`, `migrate apply` and `index build` -- every command
+        # `_require_project` routes -- as a Rich traceback at exit 1 with zero
+        # bytes on stdout (measured at `75fe9b4f` on CPython 3.13; the same
+        # class as the `indexBuildId` faces and the third of the three joins on
+        # this value). The helper converts only what `resolve()` itself rejects
+        # -- an embedded NUL, a name the platform refuses outright -- and
+        # non-strict `resolve()` swallows the failure of the `lstat`s it makes,
+        # so a name past `NAME_MAX` or under a refused mode still arrives here.
         #
         # Refused rather than returned, for this function's own recorded reason:
         # the early returns are for "there is genuinely nothing to check
         # against", and a name the OS will not answer for is not that. Treating
         # it as absent would report a clean history at exit 0 for a project
-        # whose FR-K5 evidence was never read.
+        # whose FR-K5 evidence was never read -- what 3.14's `Path.exists()`
+        # did, answering `False` for every `OSError` (#1042), and why the probe
+        # is `theurian.security.existence.exists`.
         _fail(
             f"Theurian cannot confirm that no applied migration has been edited "
             f"(FR-K5): the previously active state pointer names a database the "

@@ -34,6 +34,7 @@ from theurian.domain.project import (
     Project,
 )
 from theurian.domain.state import ActiveState, StateHash, compute_state_hash, state_inputs_from
+from theurian.security.existence import exists
 from theurian.security.no_follow import (
     is_a_symbolic_link_refusal,
     open_for_reading_without_following_a_link,
@@ -1995,8 +1996,8 @@ class ProjectPaths:
         # `index_build_id` of 234 characters or more (15 + 234 + 7 past a
         # 255-byte `NAME_MAX`) comes back from here as a `Path` whose first
         # `os.stat` raises `OSError` errno 63, `ENAMETOOLONG`. CPython 3.13's
-        # `pathlib._abc._IGNORED_ERRNOS` is `{ENOENT, EBADF, ENOTDIR, ELOOP}`
-        # (measured 2026-09-05), so `is_file()` does not swallow it either.
+        # `Path.is_file()` re-raised it; 3.14's answers `False` (#1042), and
+        # `theurian.security.existence`'s predicates raise it on both.
         # Callers therefore grade `OSError` beside `TheurianError` at the probe,
         # and which of them do is derived from the source rather than listed:
         # `test_derived_state_value_envelope.py`'s
@@ -2627,12 +2628,12 @@ def read_active_state(paths: ProjectPaths) -> ActiveState | None:
       which reached the same tools as ``[Errno 13] Permission denied`` naming the
       absolute path.
 
-    **The ``Path.exists`` probe is inside the ``try``, and moving it there is
-    what #389's last face needed.** This docstring used to say it "swallows the
+    **The existence probe is inside the ``try``, and moving it there is what
+    #389's last face needed.** This docstring used to say it "swallows the
     stat failure and answers ``False``" and "does not, in practice, get the
-    chance to", and both are measured false: CPython 3.13's
+    chance to", and on CPython 3.13 both were measured false: its
     ``pathlib._abc._IGNORED_ERRNOS`` is ``{ENOENT, EBADF, ENOTDIR, ELOOP}``
-    (measured 2026-09-05), so ``EACCES`` is re-raised, and the probe runs
+    (measured 2026-09-05), so ``EACCES`` was re-raised, and the probe runs
     *before* the ``read_text`` the sentence deferred to. With
     ``.theurian/state`` at mode ``000`` the ``PermissionError`` left this
     function above the handler written for it, and seven of the nine commands in
@@ -2640,8 +2641,11 @@ def read_active_state(paths: ProjectPaths) -> ActiveState | None:
     traceback at exit 1 with **zero bytes on stdout** -- measured at ``75fe9b4f``
     through the real CLI, everything but ``project list`` and ``version``.
     Inside the ``try`` the probe's failure takes the same conversion the read's
-    already did; ``False`` still means "no pointer", and now only when the OS
-    said so.
+    already did. On 3.14 the first quoted sentence came true -- ``Path.exists``
+    answers ``False`` for every ``OSError``, so the mode-``000`` directory read
+    as "no pointer" (#1042) -- which is why the probe is
+    :func:`~theurian.security.existence.exists`: ``False`` means "no pointer"
+    only when the OS said so.
 
     **A fourth way to fail arrives as a ``TypeError``, and the guard below is
     what stops it.** ``json.loads`` answers any JSON value, not only an object:
@@ -2674,7 +2678,7 @@ def read_active_state(paths: ProjectPaths) -> ActiveState | None:
     """
     pointer = paths.active_pointer
     try:
-        if not pointer.exists():
+        if not exists(pointer):
             return None
         loaded = json.loads(read_text_from_a_regular_file(pointer))
         if not isinstance(loaded, dict):
@@ -2787,7 +2791,8 @@ def read_active_index_pointer(paths: ProjectPaths) -> ActiveIndexPointer:
     :func:`read_active_state` records in full.** It sat above it until #389's
     third face, and a ``.theurian/state`` at mode ``000`` made it raise
     ``PermissionError`` past the ``except`` written for exactly that errno one
-    line down -- ``pathlib`` re-raises ``EACCES``. A probe that cannot be
+    line down -- CPython 3.13's ``pathlib`` re-raised ``EACCES``, as the
+    existence probe does on every version. A probe that cannot be
     answered is now ``unreadable`` rather than a crash.
 
     **``unreadable`` over ``None``, and the reason is not that one cure works
@@ -2821,7 +2826,7 @@ def read_active_index_pointer(paths: ProjectPaths) -> ActiveIndexPointer:
     """
     pointer = paths.active_index_pointer
     try:
-        if not pointer.exists():
+        if not exists(pointer):
             return ActiveIndexPointer()
         loaded = json.loads(read_text_from_a_regular_file(pointer))
     except (json.JSONDecodeError, OSError, UnicodeDecodeError):
@@ -3093,23 +3098,26 @@ class ProjectRegistry:
 
         ``OSError`` is the third, from the read below -- and, one level up,
         from the ``.exists()`` probe that used to sit ahead of the ``try``
-        entirely. That docstring claim was false: ``.exists()`` swallows
-        ``ENOENT`` but re-raises ``EACCES`` the same way ``Path.is_dir()``
-        does, so a *registry file* at mode ``000`` was already covered by the
-        read below raising on it, while a *data directory* at mode ``000`` --
-        `.exists()` must traverse it to stat the file inside -- escaped
-        every reader here, one directory level up from where this docstring
-        said the gap was closed (issue #205's Class 1c, measured against the
-        real CLI). Because *every* reader reaches this method both escaped all
-        of them at once -- ``project.list`` and every project-scoped MCP tool
-        as ``[Errno 13] Permission denied``, ``theurian project list`` and
-        ``project status`` as a traceback with an empty stdout. Both are
+        entirely. That docstring claim was false on CPython 3.13: ``.exists()``
+        swallowed ``ENOENT`` but re-raised ``EACCES`` the same way
+        ``Path.is_dir()`` did, so a *registry file* at mode ``000`` was already
+        covered by the read below raising on it, while a *data directory* at
+        mode ``000`` -- `.exists()` must traverse it to stat the file inside --
+        escaped every reader here, one directory level up from where this
+        docstring said the gap was closed (issue #205's Class 1c, measured
+        against the real CLI). Because *every* reader reaches this method both
+        escaped all of them at once -- ``project.list`` and every project-scoped
+        MCP tool as ``[Errno 13] Permission denied``, ``theurian project list``
+        and ``project status`` as a traceback with an empty stdout. On 3.14
+        ``.exists()`` answers ``False`` instead, and the same directory read as
+        an empty registry -- ``project list`` at ``count: 0`` (#1042) -- which is
+        why the probe is :func:`~theurian.security.existence.exists`. Both are
         separated from the parse failures only so the message can say which
         happened; the cure is the same, because a file this process cannot
         open is a file whose ids it cannot know.
         """
         try:
-            exists = self.path.exists()
+            present = exists(self.path)
         except OSError as exc:
             raise ProjectError(
                 f"{self.path} cannot be opened: {exc}",
@@ -3120,7 +3128,7 @@ class ProjectRegistry:
                     ),
                 ),
             ) from exc
-        if not exists:
+        if not present:
             return {}
         try:
             loaded = json.loads(self.path.read_text(encoding="utf-8"))
@@ -3646,7 +3654,7 @@ class BuildProvenance:
 
         **The ``exists`` probe is inside the ``try``, swept here with the three
         pointer readers under ``.theurian/state/``** (round one, MEDIUM-4). Same
-        shape: ``pathlib`` re-raises ``EACCES`` rather than answering "not
+        shape: the existence probe re-raises ``EACCES`` rather than answering "not
         there", so an unreadable *data* directory would raise past the ``except``
         written for it. Unreachable today -- every caller resolves the registry
         out of the same directory first, and that read refuses earlier -- so this
@@ -3656,7 +3664,7 @@ class BuildProvenance:
         here: ``.theurian/state``'s is driven end to end, this one is not.
         """
         try:
-            if not self.path.exists():
+            if not exists(self.path):
                 return {}
             loaded = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError, UnicodeDecodeError):

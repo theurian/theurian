@@ -82,7 +82,11 @@ from mcp.types import CallToolResult, TextContent
 from migration_fixtures import body_pin
 from typer.testing import CliRunner
 
-from theurian.application.project_service import INDEX_POINTER_REMEDY, ProjectRegistry
+from theurian.application.project_service import (
+    ACTIVE_POINTER_UNREADABLE_REMEDY,
+    INDEX_POINTER_REMEDY,
+    ProjectRegistry,
+)
 from theurian.cli.commands import EXIT_STATE_ERROR
 from theurian.cli.main import app
 from theurian.daemon.runner import build_server
@@ -474,6 +478,64 @@ def test_project_status_says_it_cannot_know_rather_than_reporting_no_built_state
         f"the cure names the delete without the `chmod` that a mode failure may "
         f"require before it can be carried out: {payload.get('remedy')!r}"
     )
+
+
+#: The swept commands that read the pointer and publish a count or a flag.
+#: :func:`test_a_state_directory_no_process_can_read_never_reaches_a_traceback`
+#: lets them answer 0, which is its recorded limit; on CPython 3.14 at
+#: ``d162aead`` they did -- ``applied: 0``, ``built: false``, ``bytesReclaimed:
+#: 0`` -- because ``Path.exists()`` read the unreadable pointer as absent (#1042).
+_MUST_REFUSE_UNDER_THE_MODE_PLANT: Final = (
+    ("migrate", "status"),
+    ("index", "status"),
+    ("index", "gc"),
+)
+
+
+@pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root")
+@pytest.mark.parametrize(
+    "command",
+    _MUST_REFUSE_UNDER_THE_MODE_PLANT,
+    ids=[" ".join(c) for c in _MUST_REFUSE_UNDER_THE_MODE_PLANT],
+)
+def test_a_state_directory_no_process_can_read_is_refused_rather_than_reported_empty(
+    project: Path, command: tuple[str, ...]
+) -> None:
+    state = project / ".theurian/state"
+    state.chmod(0o000)
+    try:
+        ran = _run(*command)
+    finally:
+        state.chmod(0o700)
+
+    envelope = _refused_cleanly(ran)
+
+    assert ".theurian/state/active.json is unreadable" in envelope["error"]
+    assert "chmod" in envelope["remedy"], envelope["remedy"]
+
+
+@pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root")
+def test_search_over_an_unreadable_state_directory_does_not_claim_no_built_state(
+    project: Path,
+) -> None:
+    """The pointer's own cure, which starts with the ``chmod`` (#1042).
+
+    On 3.14 at ``d162aead`` this said "has no built knowledge state. Run
+    `theurian migrate apply`", and that apply then failed on the same directory.
+    """
+    registry = ProjectRegistry.default(project.parent / "datadir")
+    state = project / ".theurian/state"
+    state.chmod(0o000)
+    try:
+        with pytest.raises(SdkToolError) as raised:
+            asyncio.run(_search(registry))
+    finally:
+        state.chmod(0o700)
+
+    message = str(raised.value)
+    assert "has no built knowledge state" not in message
+    assert ".theurian/state/active.json is unreadable" in message
+    assert "chmod u+rwx .theurian/state" in message
 
 
 def test_every_swept_command_is_one_the_app_still_ships() -> None:
@@ -952,7 +1014,7 @@ def _the_state_path_is_too_long(root: Path) -> bool:
     """
     probe = root / ".theurian/state/theurian-state-000000000000.sqlite"
     try:
-        probe.exists()
+        probe.stat()
     except OSError as exc:
         return exc.errno == errno.ENAMETOOLONG
     return False
@@ -1050,6 +1112,134 @@ def test_the_state_probes_own_failure_is_published_under_its_own_keys(
     assert "chmod" not in payload["stateBuiltRemedy"], (
         "the length failure took the mode failure's cure, which fixes nothing here"
     )
+    assert "run `theurian project status` again" in payload["stateBuiltRemedy"]
+
+
+def _replace_with_a_link_loop(path: Path) -> Path:
+    """``path``, replaced by a symbolic link to itself (``ELOOP``)."""
+    path.unlink()
+    path.symlink_to(path.name)
+    with pytest.raises(OSError) as raised:
+        path.stat()
+    assert raised.value.errno == errno.ELOOP, "the plant is not a link loop"
+    return path
+
+
+def _replace_the_state_database_with_a_link_loop(root: Path) -> Path:
+    state = root / ".theurian/state"
+    payload = json.loads((state / "active.json").read_text(encoding="utf-8"))
+    return _replace_with_a_link_loop(state / str(payload["databaseFilename"]))
+
+
+def test_migrate_status_refuses_a_state_database_that_is_a_link_loop(project: Path) -> None:
+    """A link loop is an error naming the link, not "no built state" (#1042).
+
+    ``Path.exists()`` reads ``ELOOP`` as absent on 3.13 and 3.14 alike, so at
+    ``d162aead`` this exited 0 with ``stateBuilt: false`` on both.
+    """
+    database = _replace_the_state_database_with_a_link_loop(project)
+
+    envelope = _refused_cleanly(_run("migrate", "status"), code=EXIT_STATE_ERROR)
+
+    assert "symbolic-link loop" in envelope["remedy"], envelope["remedy"]
+    assert str(database) in envelope["remedy"], "the cure names no link to act on"
+    assert "run `theurian migrate status` again" in envelope["remedy"]
+
+
+def test_project_status_reports_a_link_loop_as_unknown_with_its_own_rerun(
+    project: Path,
+) -> None:
+    database = _replace_the_state_database_with_a_link_loop(project)
+
+    payload = _run("project", "status").payload
+
+    assert payload is not None
+    assert payload["stateBuilt"] is None
+    assert str(database) in payload["stateBuiltRemedy"]
+    assert "run `theurian project status` again" in payload["stateBuiltRemedy"]
+
+
+def test_migrate_apply_refuses_a_state_database_that_is_a_link_loop_with_its_errno(
+    project: Path,
+) -> None:
+    """The loop's own errno, not sqlite's "unable to open database file" (#1042, M-2).
+
+    At ``d162aead`` both existence checks in the locked section read the loop as
+    absent, so ``create_database`` met it instead.
+    """
+    _replace_the_state_database_with_a_link_loop(project)
+
+    envelope = _refused_cleanly(_run("migrate", "apply"), code=EXIT_STATE_ERROR)
+
+    assert os.strerror(errno.ELOOP) in envelope["error"], envelope["error"]
+    assert "unable to open database file" not in envelope["error"]
+
+
+# -- A link loop at a state pointer (#1042, adversarial M-1) -----------------
+#
+# `Path.exists()` reads `ELOOP` as absent on 3.13 and 3.14 alike, so at
+# `d162aead` each of these read the looping pointer as "no pointer": `index gc`
+# exited 0, `migrate status` exited 0 with `stateBuilt: true`, and search said
+# "has no built knowledge state". The mode-000 plant cannot tell these probes
+# apart, because `read_active_state` refuses it first.
+
+_ACTIVE_POINTER: Final = ".theurian/state/active.json"
+_ACTIVE_INDEX_POINTER: Final = ".theurian/state/active-index.json"
+
+
+def test_index_status_reads_a_looping_index_pointer_as_corrupt(project: Path) -> None:
+    _replace_with_a_link_loop(project / _ACTIVE_INDEX_POINTER)
+
+    ran = _run("index", "status")
+
+    assert ran.exit_code == 0 and ran.payload is not None, ran.stderr
+    assert ran.payload["indexPointerCorrupt"] is True
+    assert ran.payload["remedy"] == INDEX_POINTER_REMEDY
+
+
+def test_index_gc_refuses_a_looping_index_pointer_and_reclaims_nothing(project: Path) -> None:
+    before = _builds(project)
+    _replace_with_a_link_loop(project / _ACTIVE_INDEX_POINTER)
+
+    envelope = _refused_cleanly(_run("index", "gc"))
+
+    assert envelope["remedy"] == INDEX_POINTER_REMEDY
+    assert _builds(project) == before
+
+
+def test_migrate_status_refuses_a_looping_state_pointer(project: Path) -> None:
+    _replace_with_a_link_loop(project / _ACTIVE_POINTER)
+
+    envelope = _refused_cleanly(_run("migrate", "status"))
+
+    assert envelope["error"] == f"{_ACTIVE_POINTER} is unreadable: {os.strerror(errno.ELOOP)}"
+    assert envelope["remedy"] == ACTIVE_POINTER_UNREADABLE_REMEDY
+
+
+def test_project_status_reports_a_looping_state_pointer_as_corrupt(project: Path) -> None:
+    """``stateBuilt`` stays ``true``: it asks about the database, which is intact."""
+    _replace_with_a_link_loop(project / _ACTIVE_POINTER)
+
+    payload = _run("project", "status").payload
+
+    assert payload is not None
+    assert payload["statePointerCorrupt"] is True
+    assert payload["reason"] == f"{_ACTIVE_POINTER} is unreadable: {os.strerror(errno.ELOOP)}"
+    assert payload["remedy"] == ACTIVE_POINTER_UNREADABLE_REMEDY
+
+
+def test_search_over_a_looping_state_pointer_does_not_claim_no_built_state(
+    project: Path,
+) -> None:
+    registry = ProjectRegistry.default(project.parent / "datadir")
+    _replace_with_a_link_loop(project / _ACTIVE_POINTER)
+
+    with pytest.raises(SdkToolError) as raised:
+        asyncio.run(_search(registry))
+
+    message = str(raised.value)
+    assert "has no built knowledge state" not in message
+    assert f"{_ACTIVE_POINTER} is unreadable: {os.strerror(errno.ELOOP)}" in message
 
 
 @pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root")
@@ -1237,25 +1427,35 @@ def _index_for_targets(body: list[ast.stmt]) -> frozenset[str]:
     return frozenset(targets)
 
 
+#: ``theurian.security.existence``'s predicates, which take the path as their
+#: first argument rather than as a receiver (#1042).
+_PROBES: Final = frozenset({"exists", "is_dir", "is_file", "is_symlink"})
+
+
 def _stats_that_target(body: list[ast.stmt], targets: frozenset[str]) -> bool:
     """Whether ``body`` stats the path ``index_for`` returned, rather than some other one.
 
     Round two: the first cut asked only that *a* stat shared the ``try`` body,
     so a function that resolved the build id and then stat-ed an unrelated path
     inside the handler read as guarded while the real probe sat below it. The
-    receiver has to be the bound name -- or the ``index_for`` call itself, which
-    is the chained spelling ``paths.index_for(id).is_file()``.
+    stat's subject has to be the bound name -- or the ``index_for`` call itself,
+    which is the chained spelling ``paths.index_for(id).is_file()``. The subject
+    is the receiver of a method stat and the first argument of a :data:`_PROBES`
+    call, ``is_file(paths.index_for(id))``.
     """
     for statement in body:
         for call in ast.walk(statement):
-            if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute):
+            if not isinstance(call, ast.Call):
                 continue
-            if call.func.attr not in _ASKS_THE_FILESYSTEM:
+            if isinstance(call.func, ast.Attribute) and call.func.attr in _ASKS_THE_FILESYSTEM:
+                subject = call.func.value
+            elif isinstance(call.func, ast.Name) and call.func.id in _PROBES and call.args:
+                subject = call.args[0]
+            else:
                 continue
-            receiver = call.func.value
-            if isinstance(receiver, ast.Name) and receiver.id in targets:
+            if isinstance(subject, ast.Name) and subject.id in targets:
                 return True
-            if _calls_named(receiver, {"index_for"}):
+            if _calls_named(subject, {"index_for"}):
                 return True
     return False
 
@@ -1471,10 +1671,11 @@ def test_every_index_for_caller_grades_the_stat_beside_the_call() -> None:
     )
 
 
-#: The four evasions round one measured against the first cut of these keys, as
-#: source a key can be run over. Each one is code the key **must** report; a key
-#: that passes any of them is a key whose green means nothing, which is what
-#: "zero only counts with a positive control" is about.
+#: The evasions round one measured against the first cut of these keys, and the
+#: probe spelling #1042 added to the index key, as source a key can be run over.
+#: Each one is code the key **must** report; a key that passes any of them is a
+#: key whose green means nothing, which is what "zero only counts with a
+#: positive control" is about.
 _EVASIONS: Final = {
     "stat-below-the-handler": (
         _grades_the_index_stat,
@@ -1506,6 +1707,17 @@ def register(paths, published):
 def resolve(paths, active):
     database = paths.state.joinpath(active.database_filename)
     return database.exists()
+""",
+    ),
+    "probe-below-the-handler": (
+        _grades_the_index_stat,
+        """
+def gc(paths, published):
+    try:
+        path = paths.index_for(published)
+    except (TheurianError, OSError):
+        return None
+    return is_file(path)
 """,
     ),
     "index-stat-on-a-different-path": (
@@ -1589,6 +1801,17 @@ def on_disk(paths, published):
     return names_a_file
 """)
     ).body[0]
+    correct_probe = ast.parse(
+        textwrap.dedent("""
+def searchable(paths, build_id):
+    try:
+        path = paths.index_for(build_id)
+        present = is_file(path)
+    except (TheurianError, OSError):
+        return None
+    return present
+""")
+    ).body[0]
     correct_join = ast.parse(
         textwrap.dedent("""
 def resolve(paths, active):
@@ -1601,6 +1824,7 @@ def resolve(paths, active):
     ).body[0]
 
     assert _grades_the_index_stat(correct_index) >= _BOTH_FAMILIES
+    assert _grades_the_index_stat(correct_probe) >= _BOTH_FAMILIES
     assert "OSError" in _grades_the_join_stat(correct_join)
 
 

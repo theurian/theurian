@@ -123,6 +123,7 @@ from theurian.mcp.review_search import (
 from theurian.mcp.review_search import build_query as build_review_query
 from theurian.mcp.review_search import probing as review_probing
 from theurian.mcp.search import Fallback, hybrid_answer, substring_answer
+from theurian.security.existence import exists
 
 #: Cap on results per call, so one query cannot blow a caller's context budget.
 MAX_RESULTS: Final = 50
@@ -1953,7 +1954,7 @@ def register(  # noqa: PLR0915 -- one registration per tool; splitting hides the
             )
             raise ToolError(msg) from exc
         try:
-            present = database.exists()
+            present = exists(database)
         except OSError as exc:
             # The exception's type name and never `str(exc)`, which appends the
             # filename and so the operator's absolute path -- the rule
