@@ -2768,10 +2768,10 @@ class ProposalService:
         if looking_up:
             filename = error.filename
             parent = str(Path(filename).parent) if isinstance(filename, str) else filename
-            above = _names([_project_relative(parent, self._paths.root)])
             return (
-                f"No permission change cures that: correct {above}, or a directory above it, "
-                f"so that {named} can be reached, then run theurian propose accept "
+                "No permission change cures that: correct "
+                f"{_names([_project_relative(parent, self._paths.root)])}, or a directory above "
+                f"it, so that {named} can be reached, then run theurian propose accept "
                 f"again.{self._MIGRATIONS_TAIL}"
             )
         if error.errno == errno.ELOOP:
