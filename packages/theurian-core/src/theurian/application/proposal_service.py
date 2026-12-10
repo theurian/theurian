@@ -2744,7 +2744,7 @@ class ProposalService:
         "proposal drafted before re-drafting: a refused read is not evidence that nothing landed."
     )
 
-    def _read_failure_remedy(self, error: OSError, named: str, *, looking_up: bool = False) -> str:
+    def _read_failure_remedy(self, error: OSError, named: str, *, looking_up: bool) -> str:
         """The cure for one accept-path read failure, chosen by its errno and its call.
 
         Permission failures earn a ``chmod``. Every other errno earns a remedy
@@ -2759,7 +2759,6 @@ class ProposalService:
           directory itself the body source, and that ``EISDIR`` is the
           ``contentFile``'s
           (``test_the_unreadable_remedy_does_not_prescribe_chmod_for_a_non_permission_fault``).
-        * ``ELOOP`` is a link to replace, not a ``contentFile`` to correct.
         * The rest earns the ``contentFile`` remedy, written for the ``EISDIR``
           and ``ENAMETOOLONG`` an authored ``contentFile`` produces.
         """
@@ -2773,12 +2772,6 @@ class ProposalService:
                 f"{_names([_project_relative(parent, self._paths.root)])}, or a directory above "
                 f"it, so that {named} can be reached, then run theurian propose accept "
                 f"again.{self._MIGRATIONS_TAIL}"
-            )
-        if error.errno == errno.ELOOP:
-            return (
-                f"{named} is reached through a loop of symbolic links, at it or in a directory "
-                "above it, and no permission change cures that. Replace the link with the real "
-                f"file or directory, then run theurian propose accept again.{self._MIGRATIONS_TAIL}"
             )
         return (
             f"The migration names a contentFile the filesystem cannot read as a file ({named}); "
@@ -2971,6 +2964,11 @@ class ProposalService:
             destination = self._destination_of(content_file)
             tail = destination.relative_to(knowledge)
             source = directory / tail
+            # Before the probe and the `stat`, both of which follow a link: a
+            # symlinked body or body directory got its target's answer -- a
+            # permission remedy, "not in the proposal directory" -- instead of
+            # this refusal.
+            self._reject_symlink_in_chain(source)
             if not exists(source):
                 raise ProposalError(
                     f"The migration names {_names([content_file])}, but "
