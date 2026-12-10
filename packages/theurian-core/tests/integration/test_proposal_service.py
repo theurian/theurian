@@ -2200,12 +2200,16 @@ def test_an_evidence_link_into_an_unsearchable_directory_is_refused_not_raised(
 ) -> None:
     """E1 / E2: ``evidence.json`` links to a file a directory outside the project hides.
 
-    3.13's ``exists()`` on the link follows it into the unsearchable directory
-    and raised EACCES, and in ``_read_evidence_record`` / ``_scan_for_secrets``
-    that call sat outside the clause that translates the failure, so ``accept``
-    ended in a traceback and ``--json`` published nothing. The record is present
-    but unreadable, so it is the symlinked-record refusal, and the remedy for a
-    link must not be a ``chmod`` on the link.
+    On main, with the migration present, 3.13's ``exists()`` followed the link
+    into the unsearchable directory and its EACCES left ``accept`` as a traceback
+    under ``block`` and ``warn``. With no migration the same fault was translated,
+    but into a ``chmod u+rX`` remedy aimed at the link. What fixes both is
+    ``exists(..., follow_symlinks=False)``, which stats the link and never its
+    target; the call's placement inside the translating clause matters only to an
+    lstat failure on the record itself (EIO, a race), which this test cannot
+    reach. Pinned: the symlinked-record refusal, and no ``chmod`` on the link.
+    Reverting the argument alone or the placement alone leaves it green; both
+    together (main's code) turn it RED.
     """
     drafted = service.draft(_request())
     locked = tmp_path / "locked"
