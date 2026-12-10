@@ -1993,8 +1993,9 @@ def test_a_directory_that_lists_but_does_not_stat_is_examined_not_declared_absen
 # Every probe on the accept path asks ``theurian.security.existence``: only
 # ENOENT and ENOTDIR mean "absent", and any other ``OSError`` is a refusal. The
 # bare ``Path`` predicates this replaced answered ``False`` for EACCES on 3.14
-# (declaring an unexaminable proposal "accepted") and for ELOOP / ENAMETOOLONG on
-# 3.13 (declaring a proposal that exists "not found", or accepting past it).
+# (declaring an unexaminable proposal "accepted"), and for ELOOP on 3.13 ("not
+# found", or accepting past it). 3.13's ``exists()`` raised ENAMETOOLONG where
+# 3.14's answered ``False``; main's ENAMETOOLONG answers were the wrong remedy.
 
 
 @contextlib.contextmanager
@@ -2150,10 +2151,10 @@ def test_a_proposals_directory_linked_to_an_overlong_name_is_refused_with_its_ow
 ) -> None:
     """N1 / N2: an in-tree link naming a 300-character entry (ENAMETOOLONG).
 
-    The same swallow as the loops: 3.13's ``exists()`` read it as absent. The
-    remedy must name the location to correct, not the ``contentFile`` remedy
-    written for an authored body path, which would send the author to a
-    migration that has nothing wrong with it.
+    Main on 3.13 already refused this (``exists()`` raises ENAMETOOLONG there; only
+    3.14's swallowed it), but with the ``contentFile`` remedy written for an
+    authored body path, which sends the author to a migration with nothing wrong
+    with it. The remedy must name the location to correct instead.
     """
     drafted = service.draft(_request())
     _link_to_an_overlong_name(paths.root / ".theurian" / parent)
@@ -2193,35 +2194,60 @@ def test_a_body_reached_through_a_loop_of_links_names_the_loop_not_a_redraft(
     assert "chmod" not in error.remedy.lower(), error.remedy
 
 
-@pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root")
 @pytest.mark.parametrize("migration_present", [True, False], ids=["migration", "no-migration"])
-def test_an_evidence_link_into_an_unsearchable_directory_is_refused_not_raised(
-    service: ProposalService, paths: ProjectPaths, tmp_path: Path, migration_present: bool
+@pytest.mark.parametrize(
+    "target",
+    [
+        pytest.param(
+            "unsearchable",
+            marks=pytest.mark.skipif(
+                _CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root"
+            ),
+        ),
+        "overlong",
+    ],
+)
+def test_an_evidence_link_whose_target_cannot_be_resolved_is_refused_not_raised(
+    service: ProposalService,
+    paths: ProjectPaths,
+    tmp_path: Path,
+    target: str,
+    migration_present: bool,
 ) -> None:
-    """E1 / E2: ``evidence.json`` links to a file a directory outside the project hides.
+    """E1-E4: ``evidence.json`` is a link whose target cannot be resolved.
 
-    On main, with the migration present, 3.13's ``exists()`` followed the link
-    into the unsearchable directory and its EACCES left ``accept`` as a traceback
-    under ``block`` and ``warn``. With no migration the same fault was translated,
-    but into a ``chmod u+rX`` remedy aimed at the link. What fixes both is
-    ``exists(..., follow_symlinks=False)``, which stats the link and never its
-    target; the call's placement inside the translating clause matters only to an
-    lstat failure on the record itself (EIO, a race), which this test cannot
-    reach. Pinned: the symlinked-record refusal, and no ``chmod`` on the link.
-    Reverting the argument alone or the placement alone leaves it green; both
-    together (main's code) turn it RED.
+    Two targets: a file inside a directory outside the project that is unsearchable
+    (EACCES), and an in-tree name 300 characters long (ENAMETOOLONG). On main under
+    3.13, with the migration present, ``exists()`` followed the link and the
+    ``OSError`` left ``accept`` as a traceback (EACCES under ``block`` and
+    ``warn``, ENAMETOOLONG under ``block``); with no migration the fault was
+    translated, but into a remedy aimed at the link (``chmod u+rX`` for EACCES, the
+    ``contentFile`` remedy for ENAMETOOLONG). Main on 3.14 already refuses the
+    overlong target as the branch does, so those two cases are 3.13-RED only.
+    What fixes the class is ``exists(..., follow_symlinks=False)``, which stats the
+    link and never its target; the call's placement inside the translating clause
+    matters only to an lstat failure on the record itself (EIO, a race), which this
+    test cannot reach. Pinned: the symlinked-record refusal, and no ``chmod`` and no
+    ``contentFile`` remedy for the link.
     """
     drafted = service.draft(_request())
     locked = tmp_path / "locked"
-    locked.mkdir()
-    (locked / "evidence.json").write_bytes(drafted.evidence_file.read_bytes())
-    drafted.evidence_file.unlink()
-    drafted.evidence_file.symlink_to(locked / "evidence.json")
+    if target == "unsearchable":
+        locked.mkdir()
+        (locked / "evidence.json").write_bytes(drafted.evidence_file.read_bytes())
+        drafted.evidence_file.unlink()
+        drafted.evidence_file.symlink_to(locked / "evidence.json")
+    else:
+        drafted.evidence_file.unlink()
+        drafted.evidence_file.symlink_to("../" + "z" * 300)
     if not migration_present:
         drafted.migration_file.unlink()
 
     error = _refused_with_nothing_moved(
-        service, paths, drafted.proposal_id, lambda: _mode(locked, 0o000)
+        service,
+        paths,
+        drafted.proposal_id,
+        (lambda: _mode(locked, 0o000)) if target == "unsearchable" else None,
     )
 
     assert "present but could not be read" in str(error)
@@ -2229,6 +2255,7 @@ def test_an_evidence_link_into_an_unsearchable_directory_is_refused_not_raised(
         f"{error} {error.remedy}"
     )
     assert "chmod" not in error.remedy.lower(), error.remedy
+    assert "contentFile" not in error.remedy, error.remedy
     assert str(locked) not in f"{error} {error.remedy}", "the absolute path must not leak"
 
 
