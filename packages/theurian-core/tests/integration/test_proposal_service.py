@@ -7,6 +7,7 @@ it directly, so a defect is located in the packaging rather than in Typer.
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import functools
 import json
@@ -1695,14 +1696,15 @@ def test_a_proposal_directory_whose_entries_cannot_be_examined_is_answered(
     """#227 at a second unguarded call: the directory lists, but nothing stats.
 
     At mode ``0o444`` the directory can be *listed* -- ``iterdir()`` returns the
-    migration -- while every ``stat`` under it is refused. Measured: the raw
-    ``path.is_symlink()`` probe in :meth:`ProposalService._require_migration` is
-    what raises here, not the evidence read the sibling above reaches.
+    migration -- while every ``stat`` under it is refused. Measured: the ``is_symlink``
+    probe in :meth:`ProposalService._require_migration` (the
+    ``theurian.security.existence`` one, which raises EACCES where pathlib's
+    answered ``False`` on 3.14) is what raises here, not the evidence read the
+    sibling above reaches.
 
-    One defect, several unguarded calls: the accept path probes the filesystem
-    with raw ``iterdir`` / ``is_symlink`` / ``is_file`` / read calls and
-    translates none of their ``OSError``s, so *which* one fires is an accident of
-    the mode.
+    One defect, several unguarded calls: the accept path probed the filesystem
+    with ``iterdir`` / ``is_symlink`` / ``is_file`` / read calls and translated
+    none of their ``OSError``s, so *which* one fired was an accident of the mode.
     A fix that guards only the call the first test happens to reach leaves this
     one crashing, which is why the mode that selects a different probe is pinned
     separately rather than folded into a parametrize.
@@ -1984,6 +1986,270 @@ def test_a_directory_that_lists_but_does_not_stat_is_examined_not_declared_absen
     remedy = caught.value.remedy
     assert any(word in remedy.lower() for word in _PERMISSION_REMEDY_WORDS), remedy
     assert "could not be examined" in str(caught.value)
+
+
+# -- the accept path grades what it cannot examine (#1042 cluster 1b) -------
+#
+# Every probe on the accept path asks ``theurian.security.existence``: only
+# ENOENT and ENOTDIR mean "absent", and any other ``OSError`` is a refusal. The
+# bare ``Path`` predicates this replaced answered ``False`` for EACCES on 3.14
+# (declaring an unexaminable proposal "accepted") and for ELOOP / ENAMETOOLONG on
+# 3.13 (declaring a proposal that exists "not found", or accepting past it).
+
+
+@contextlib.contextmanager
+def _mode(path: Path, mode: int) -> Iterator[None]:
+    original = path.stat().st_mode & 0o7777
+    path.chmod(mode)
+    try:
+        yield
+    finally:
+        path.chmod(original)
+
+
+def _snapshot(root: Path) -> dict[str, bytes | str]:
+    """Every entry under ``root`` by its own lstat: a link is its target text, not what it reaches.
+
+    Read with ``os.walk`` (which does not follow links) so a self-loop is one
+    entry rather than a traversal, and compared before and after ``accept``.
+    """
+    entries: dict[str, bytes | str] = {}
+    for directory, directories, files in os.walk(root):
+        for name in (*directories, *files):
+            path = Path(directory) / name
+            key = path.relative_to(root).as_posix()
+            if path.is_symlink():
+                entries[key] = f"-> {path.readlink()}"
+            elif path.is_dir():
+                entries[key] = "directory"
+            else:
+                entries[key] = path.read_bytes()
+    return entries
+
+
+def _refused_with_nothing_moved(
+    service: ProposalService,
+    paths: ProjectPaths,
+    proposal_id: ProposalId,
+    hold: Callable[[], contextlib.AbstractContextManager[None]] | None = None,
+) -> ProposalError:
+    """Run ``accept`` expecting a refusal, and prove ``.theurian/`` is byte-identical after.
+
+    ``hold`` is entered after the first snapshot and left before the second, so a
+    mode that blocks the snapshot itself is never in force while it is taken.
+    """
+    state = paths.root / ".theurian"
+    before = _snapshot(state)
+    with contextlib.ExitStack() as stack:
+        if hold is not None:
+            stack.enter_context(hold())
+        with pytest.raises(ProposalError) as caught:
+            service.accept(proposal_id)
+
+    assert not isinstance(caught.value, ProposalAlreadyAcceptedError | ChangeAlreadyInPlaceError)
+    assert _snapshot(state) == before, "a refused accept must move nothing"
+    return caught.value
+
+
+def _link_to_itself(path: Path) -> None:
+    """Replace ``path`` with a symlink to its own name, keeping what was there beside it."""
+    if path.exists() or path.is_symlink():
+        path.rename(path.with_name(f"{path.name}.aside"))
+    path.symlink_to(path.name)
+
+
+def _link_to_an_overlong_name(path: Path) -> None:
+    """Replace ``path`` with an in-tree link whose target names a 300-character entry."""
+    if path.exists() or path.is_symlink():
+        path.rename(path.with_name(f"{path.name}.aside"))
+    path.symlink_to("../" + "p" * 300)
+
+
+@pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root")
+def test_a_searchless_proposal_directory_with_no_body_directory_is_not_called_accepted(
+    service: ProposalService, paths: ProjectPaths
+) -> None:
+    """G2: at ``0o444`` every ``stat`` under the proposal is refused, and 3.14 said "accepted".
+
+    The body-file probe in ``_body_moves`` was a bare ``exists()``, and on 3.14
+    it answers ``False`` for EACCES: with the body directory gone, the "no drafted
+    body is left" inference concluded the change had landed and told the author
+    to confirm a migration that was never moved. RED before the fix on 3.14 only;
+    on 3.13 pathlib already raised, which is why the 0o444 sibling above passes
+    on both without pinning this.
+    """
+    drafted = service.draft(_request())
+    shutil.rmtree(drafted.body_file.parent)
+
+    error = _refused_with_nothing_moved(
+        service, paths, drafted.proposal_id, lambda: _mode(drafted.directory, 0o444)
+    )
+
+    assert "could not be examined" in str(error)
+    assert "appears to have been accepted" not in str(error)
+    assert os.strerror(errno.EACCES) in str(error)
+    assert "Nothing has been moved" in str(error)
+    assert f".theurian/proposals/{drafted.proposal_id.value}" in error.remedy
+
+
+@pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root")
+def test_a_searchless_proposal_directory_with_no_migration_is_not_called_accepted(
+    service: ProposalService, paths: ProjectPaths
+) -> None:
+    """G2b: the evidence record is present and the migration is gone, at ``0o444``.
+
+    The same 3.14 face reached through ``_read_evidence_record``'s absent-test
+    instead of the body probe: ``exists()`` answered ``False`` for EACCES, so the
+    record was treated as missing and the answer fell to inference. RED before
+    the fix on 3.14 only.
+    """
+    drafted = service.draft(_request())
+    drafted.migration_file.unlink()
+    shutil.rmtree(drafted.body_file.parent)
+
+    error = _refused_with_nothing_moved(
+        service, paths, drafted.proposal_id, lambda: _mode(drafted.directory, 0o444)
+    )
+
+    assert "could not be examined" in str(error)
+    assert "appears to have been accepted" not in str(error)
+    assert os.strerror(errno.EACCES) in str(error)
+    assert "Nothing has been moved" in str(error)
+    assert "evidence.json" in str(error)
+    assert f".theurian/proposals/{drafted.proposal_id.value}" in error.remedy
+
+
+@pytest.mark.parametrize("parent", ["proposals", "proposals-local"])
+def test_a_proposals_directory_that_is_a_loop_of_links_is_refused_not_declared_absent(
+    service: ProposalService, paths: ProjectPaths, parent: str
+) -> None:
+    """L1 / L2: a self-referential link where the proposal is looked up.
+
+    ``Path.exists()`` swallows ELOOP on 3.13, so the lookup answered "No
+    proposal" for a ``proposals`` loop (the author is told to list a directory
+    that cannot be listed) and *accepted* the proposal past a ``proposals-local``
+    loop it never examined, the other location reading absent. Both are now an
+    ELOOP refusal naming the location the loop is in, and neither moves a file.
+    """
+    drafted = service.draft(_request())
+    _link_to_itself(paths.root / ".theurian" / parent)
+
+    error = _refused_with_nothing_moved(service, paths, drafted.proposal_id)
+
+    assert os.strerror(errno.ELOOP) in str(error)
+    assert f".theurian/{parent}/{drafted.proposal_id.value}" in str(error)
+    assert "Nothing has been moved" in str(error)
+    assert f"'.theurian/{parent}'" in error.remedy, error.remedy
+    assert "No proposal" not in str(error)
+    assert "chmod" not in error.remedy.lower(), error.remedy
+
+
+@pytest.mark.parametrize("parent", ["proposals", "proposals-local"])
+def test_a_proposals_directory_linked_to_an_overlong_name_is_refused_with_its_own_remedy(
+    service: ProposalService, paths: ProjectPaths, parent: str
+) -> None:
+    """N1 / N2: an in-tree link naming a 300-character entry (ENAMETOOLONG).
+
+    The same swallow as the loops: 3.13's ``exists()`` read it as absent. The
+    remedy must name the location to correct, not the ``contentFile`` remedy
+    written for an authored body path, which would send the author to a
+    migration that has nothing wrong with it.
+    """
+    drafted = service.draft(_request())
+    _link_to_an_overlong_name(paths.root / ".theurian" / parent)
+
+    error = _refused_with_nothing_moved(service, paths, drafted.proposal_id)
+
+    assert os.strerror(errno.ENAMETOOLONG) in str(error)
+    assert f".theurian/{parent}/{drafted.proposal_id.value}" in str(error)
+    assert "Nothing has been moved" in str(error)
+    assert f"'.theurian/{parent}'" in error.remedy, error.remedy
+    assert "contentFile" not in error.remedy, error.remedy
+    assert "No proposal" not in str(error)
+
+
+@pytest.mark.parametrize("target", ["body-file", "body-directory"])
+def test_a_body_reached_through_a_loop_of_links_names_the_loop_not_a_redraft(
+    service: ProposalService, paths: ProjectPaths, target: str
+) -> None:
+    """L3 / L4: the body file, or the directory holding it, is a self-loop.
+
+    3.13's ``exists()`` read the loop as "the body is not in the proposal
+    directory" and answered *"Restore the body file, or draft the proposal
+    again"* -- re-drafting is exactly what the migrations pointer exists to
+    prevent (#89). The cure is to replace the link, and the remedy says so.
+    """
+    drafted = service.draft(_request())
+    _link_to_itself(drafted.body_file if target == "body-file" else drafted.body_file.parent)
+    named = drafted.body_file.relative_to(paths.root).as_posix()
+
+    error = _refused_with_nothing_moved(service, paths, drafted.proposal_id)
+
+    assert os.strerror(errno.ELOOP) in str(error)
+    assert named in str(error)
+    assert "Nothing has been moved" in str(error)
+    assert "loop of symbolic links" in error.remedy, error.remedy
+    assert "draft the proposal again" not in error.remedy.lower(), error.remedy
+    assert "chmod" not in error.remedy.lower(), error.remedy
+
+
+@pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root")
+@pytest.mark.parametrize("migration_present", [True, False], ids=["migration", "no-migration"])
+def test_an_evidence_link_into_an_unsearchable_directory_is_refused_not_raised(
+    service: ProposalService, paths: ProjectPaths, tmp_path: Path, migration_present: bool
+) -> None:
+    """E1 / E2: ``evidence.json`` links to a file a directory outside the project hides.
+
+    3.13's ``exists()`` on the link follows it into the unsearchable directory
+    and raised EACCES, and in ``_read_evidence_record`` / ``_scan_for_secrets``
+    that call sat outside the clause that translates the failure, so ``accept``
+    ended in a traceback and ``--json`` published nothing. The record is present
+    but unreadable, so it is the symlinked-record refusal, and the remedy for a
+    link must not be a ``chmod`` on the link.
+    """
+    drafted = service.draft(_request())
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    (locked / "evidence.json").write_bytes(drafted.evidence_file.read_bytes())
+    drafted.evidence_file.unlink()
+    drafted.evidence_file.symlink_to(locked / "evidence.json")
+    if not migration_present:
+        drafted.migration_file.unlink()
+
+    error = _refused_with_nothing_moved(
+        service, paths, drafted.proposal_id, lambda: _mode(locked, 0o000)
+    )
+
+    assert "present but could not be read" in str(error)
+    assert f".theurian/proposals/{drafted.proposal_id.value}/evidence.json" in (
+        f"{error} {error.remedy}"
+    )
+    assert "chmod" not in error.remedy.lower(), error.remedy
+    assert str(locked) not in f"{error} {error.remedy}", "the absolute path must not leak"
+
+
+@pytest.mark.parametrize("migration_present", [True, False], ids=["migration", "no-migration"])
+def test_an_evidence_record_that_is_a_loop_of_links_is_refused_as_a_symlinked_record(
+    service: ProposalService, paths: ProjectPaths, migration_present: bool
+) -> None:
+    """P1: ``lstat`` sees a link, so ELOOP never reaches ``_reject_symlink_in_chain``.
+
+    A pin, GREEN before and after the fix on both interpreters: a self-looping
+    ``evidence.json`` is *present* by ``exists(follow_symlinks=False)`` and the
+    chain walk refuses it as a symlink, so the loop is never followed. It guards
+    the conversion of the chain walk's ``is_symlink`` from growing an ELOOP arm
+    that would reach the lookup's wording instead.
+    """
+    drafted = service.draft(_request())
+    _link_to_itself(drafted.evidence_file)
+    if not migration_present:
+        drafted.migration_file.unlink()
+
+    error = _refused_with_nothing_moved(service, paths, drafted.proposal_id)
+
+    assert "present but could not be read" in str(error)
+    assert "symlink" in str(error)
+    assert os.strerror(errno.ELOOP) not in f"{error} {error.remedy}"
 
 
 # -- has this proposal been accepted? (#253) -------------------------------
@@ -2484,10 +2750,12 @@ def test_a_dangling_symlink_evidence_file_is_indeterminate_not_absent(
 ) -> None:
     """A broken symlink named ``evidence.json`` is present, not a missing record.
 
-    ``exists()`` is ``False`` for a dangling link, so without the ``is_symlink()``
-    half of the absent test it reads as "no record" and drops to inference -- which
-    can conclude accepted from a directory a contributor placed the link in. It is
-    indeterminate. Dies if ``and not evidence.is_symlink()`` is removed.
+    ``exists()`` follows a link, so a dangling one is ``False`` and would read as
+    "no record" and drop to inference -- which can conclude accepted from a
+    directory a contributor placed the link in. ``_read_evidence_record`` asks
+    ``exists(..., follow_symlinks=False)`` so the link itself counts as present;
+    it is indeterminate. Dies if that argument becomes ``True`` (measured: this
+    test goes RED under that one-token mutation on 3.13 and 3.14).
     """
     drafted = service.draft(_request())
     drafted.migration_file.unlink()
