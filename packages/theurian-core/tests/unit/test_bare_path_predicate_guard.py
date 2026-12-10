@@ -150,7 +150,7 @@ ALLOWED: Final[dict[Key, str]] = {
         "at the leaf itself always answers `True`."
     ),
     ("cli/commands.py", "_applied_migration_ids", "is_dir", 1): (
-        "This function only chooses a remedy string. For an unreadable `.theurian` (EACCES) "
+        "This function only chooses a remedy string. For an unsearchable `.theurian` (EACCES) "
         "or a self-looping `.theurian/state` (ELOOP) the `state.glob` below returns `[]` "
         "as well, so a `False` here adds no answer. Raising would replace the caller's "
         "`UnenforceableScopeError` report with an unrelated crash."
