@@ -7,8 +7,7 @@ unreadable or over-long path then reads as absent: ``project list`` at
 :mod:`theurian.security.existence` -- whose calls are ``Name`` calls and so
 outside this population -- or holds a row in :data:`ALLOWED` saying why
 ``False`` on ``EACCES``/``ENAMETOOLONG``/``ELOOP``/``EIO`` is right there, or
-which later cluster owes the conversion. Each cluster deletes its deferral rows:
-the allowlist only shrinks.
+which later cluster owes the conversion. Each cluster deletes its deferral rows.
 
 **Key.** A member is an ``ast.Call`` whose ``func`` is an ``Attribute`` named in
 :data:`PATH_PREDICATES`, a call spelled ``os.path.<p>``, ``posixpath.<p>`` or
