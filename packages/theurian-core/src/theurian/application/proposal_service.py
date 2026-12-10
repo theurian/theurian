@@ -1802,9 +1802,9 @@ class ProposalService:
         reached.append(_AT_EVIDENCE)
         evidence = location.directory / EVIDENCE_FILE
         try:
-            # Inside the clause: on 3.13 a raw `exists()` here raised past it,
-            # and a symlinked record whose target sat in an unsearchable
-            # directory escaped `accept` as a traceback.
+            # Not followed: the `evidence.exists()` this replaced stat-ed a
+            # symlinked record's target, and on 3.13 a target in an unsearchable
+            # directory made it raise out of `accept` as a traceback.
             if not exists(evidence, follow_symlinks=False):
                 return
             data = self._read_within_project(evidence)
