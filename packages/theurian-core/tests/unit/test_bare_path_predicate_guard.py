@@ -129,8 +129,9 @@ _1D: Final = "deferred: #1042 cluster 1d"
 ALLOWED: Final[dict[Key, str]] = {
     ("application/project_service.py", "initialize_project", "exists", 1): (
         "It is only an occupant check before the `mkdir`. A `False` on EACCES, "
-        "ENAMETOOLONG, EIO or ELOOP reaches that `mkdir`, which raises the real `OSError`, "
-        "and `init_command` grades it into its envelope."
+        "ENAMETOOLONG or EIO, or on ELOOP at an ancestor, reaches that `mkdir`, which "
+        "raises the real `OSError` into `init_command`'s envelope. On ELOOP at the leaf, "
+        "`is_symlink` is `True` and refuses with the link-specific cure before the `mkdir`."
     ),
     ("application/project_service.py", "initialize_project", "exists", 2): (
         "`.gitkeep` is touched only when absent. A `False` on EACCES, ENAMETOOLONG, EIO or "
@@ -140,8 +141,9 @@ ALLOWED: Final[dict[Key, str]] = {
     ("application/project_service.py", "initialize_project", "is_dir", 1): (
         "A `False` on EACCES, ENAMETOOLONG or EIO falls through to the `mkdir`, which "
         "raises the real `OSError` for the same path, and `init_command` grades that into "
-        "its `{error, remedy}` envelope. On ELOOP, the `is_symlink` arm refuses with the "
-        "link-specific cure, which a raising probe would pre-empt."
+        "its `{error, remedy}` envelope, ELOOP at an ancestor included, where `lstat` fails "
+        "too and `is_symlink` is `False`. On ELOOP at the leaf, the `is_symlink` arm refuses "
+        "with the link-specific cure, which a raising probe would pre-empt."
     ),
     ("application/project_service.py", "initialize_project", "is_symlink", 1): (
         "`lstat` fails only when an ancestor fails, and then the `mkdir` that follows "
@@ -149,9 +151,10 @@ ALLOWED: Final[dict[Key, str]] = {
         "at the leaf itself always answers `True`."
     ),
     ("cli/commands.py", "_applied_migration_ids", "is_dir", 1): (
-        "This function only chooses a remedy string. Its docstring grades every failure to "
-        'read a database as "nothing recorded there" rather than an unrelated crash, so a '
-        "`False` on any errno is its stated contract."
+        "This function only chooses a remedy string. For an unreadable `.theurian` (EACCES) "
+        "or a self-looping `.theurian/state` (ELOOP) the `state.glob` below returns `[]` "
+        "as well, so a `False` here adds no answer. Raising would replace the caller's "
+        "`UnenforceableScopeError` report with an unrelated crash."
     ),
     ("cli/commands.py", "ingest_command", "exists", 1): (
         "The manifest is a disposable cache. A `False` costs a full reparse, which is the "
@@ -172,8 +175,10 @@ ALLOWED: Final[dict[Key, str]] = {
     ),
     ("cli/index_commands.py", "_reclaimable", "exists", 1): (
         "A `False` only omits a `-wal`/`-shm` sidecar from the reclaim list. The failure "
-        "mode is leaving a derived file behind, never deleting one, and the build beside it "
-        "goes through `_reclaim`'s graded unlink."
+        "mode is leaving a derived file behind, never deleting one. Outside `--dry-run`, "
+        "the build beside it goes through `_reclaim`'s graded unlink. Under `--dry-run` "
+        "nothing is unlinked, and the only effect is that the sidecar is missing from the "
+        "reported list."
     ),
     ("cli/index_commands.py", "_the_scan_record_paths_are_usable", "is_symlink", 1): (
         "It is a refusal-only precheck for a planted link. A `False` lets the build proceed "
