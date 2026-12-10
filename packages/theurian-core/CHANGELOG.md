@@ -72,10 +72,13 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   on every Python version**
   ([#1042](https://github.com/theurian/theurian/issues/1042)). The paths are the
   state database, the state pointers (`active.json`, `active-index.json`), the
-  published index build (`.theurian/state/theurian-index-<id>.sqlite`) and the
-  project registry; other paths Core checks for existence are unchanged. A loop
-  is not an absence, which is the stance Core already takes for the migrations
-  directory (`MigrationsDirectoryUnreadableError`). Per input:
+  published index build (`.theurian/state/theurian-index-<id>.sqlite`), the
+  project registry, and, for `propose accept`, the two proposal locations
+  (`.theurian/proposals`, `.theurian/proposals-local`) and a proposal's body
+  files and the directories they sit in; other paths Core checks for existence
+  are unchanged. A loop is not an absence, which is the stance Core already
+  takes for the migrations directory (`MigrationsDirectoryUnreadableError`).
+  Per input:
   - A looping state database: `migrate status` exits 4 with a cure naming the
     link, where 0.6.0 reported `stateBuilt: false`; `migrate apply` exits 4
     with the loop's own error rather than SQLite's "unable to open database
@@ -93,6 +96,16 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     `active-index.json` and rebuilding.
   - A looping project registry: `project register` and `project list` refuse,
     naming `projects.json`.
+  - A looping `.theurian/proposals` or `.theurian/proposals-local`:
+    `propose accept` exits 1 and names that location as the thing to correct.
+    0.6.0 answered "No proposal <id> under .theurian/proposals/ or
+    .theurian/proposals-local/" when the proposal was not in the other
+    location, and accepted it (exit 0) when it was, without the ADR-0028 check
+    that the id is not in both.
+  - A looping body file in a proposal, or a looping directory it sits in:
+    `propose accept` exits 1 with a cure to replace the link, where 0.6.0 said
+    the file "is not in the proposal directory" and to "Restore the body file,
+    or draft the proposal again".
 
 ### Fixed
 
@@ -146,6 +159,57 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     false`, `applied: 0`, `built: false`, `bytesReclaimed: 0`). `knowledge.search` said
     the project "has no built knowledge state" and recommended `theurian migrate
     apply`, which then failed on the same directory.
+
+- **On Python 3.14, `theurian propose accept` also read a path the operating
+  system would not answer for as absent; it now refuses with the real error and
+  its cure** ([#1042](https://github.com/theurian/theurian/issues/1042)). Only
+  installations running Core on Python 3.14 got these answers; the last input
+  was also wrong on 3.13, differently (next bullet). What 0.6.0 answered, per
+  input:
+  - The proposal directory readable but not searchable (mode `0444`), at either
+    location: with a body subdirectory, the error named that subdirectory and
+    the remedy said to `chmod u+rx` "the path above"; without one, `accept`
+    exited 4, saying the proposal "appears to have been accepted". It now exits
+    1 and names the proposal directory to `chmod u+x`.
+  - `.theurian/proposals` or `.theurian/proposals-local` at mode `000`: "No
+    proposal" when the proposal was not in the other location, and accepted
+    (exit 0) when it was, without the ADR-0028 check that the id is not in
+    both. It now exits 1 and names the location to `chmod u+x`.
+  - A body file's directory in the proposal at mode `000`: the file "is not in
+    the proposal directory", with a remedy to restore it "or draft the proposal
+    again". It now names that directory to `chmod u+x`.
+  - A `knowledge/` directory a body would be written to, at mode `000`:
+    `accept` read the destination as absent and failed only at the write
+    ("accept could not write …: Permission denied", with a remedy to check the
+    `contentFile`). It now refuses before writing and names the directory to
+    `chmod u+x`.
+  - A `contentFile` whose path in the proposal is too long for the filesystem:
+    "is not in the proposal directory … draft the proposal again". It now gets
+    the remedy to correct the `contentFile`, as on 3.13.
+  - A symbolic link at `.theurian/proposals` or `.theurian/proposals-local`
+    whose target inside the project has a name too long for the filesystem:
+    "No proposal" when the proposal was not in the other location, and
+    accepted (exit 0) when it was. It now exits 1 and names the location to
+    correct.
+
+- **`theurian propose accept` now answers two inputs correctly that it
+  mis-answered on Python 3.13** ([#1042](https://github.com/theurian/theurian/issues/1042)).
+  Neither comes from a link loop or from 3.14's `pathlib`:
+  - The over-long link target in the bullet above: the remedy said to correct
+    the `contentFile` the migration names, naming the proposal directory as
+    that file, before any migration had been read. It now names the location
+    to correct.
+  - `evidence.json` as a symbolic link to a file in a directory Core cannot
+    search. With the proposal's migration present and `security.secretScan`
+    at `block`, the default, or `warn`, `accept` ended in a traceback and
+    `--json` published no `{error, remedy}`. It now refuses under `block`:
+    the record "is present but could not be read (it is, or is reached
+    through, a symlink)"; under `warn` it accepts and lists the record in
+    `secretScanSkipped`. With the migration missing, under every setting, the
+    remedy was `chmod u+rX` on the link; it is now that the record "is present
+    but could not be read … so whether it has been accepted cannot be
+    answered". On 3.14, 0.6.0 already answered this input as Core now does on
+    both.
 
 ## [0.6.0] - 2026-12-02
 
