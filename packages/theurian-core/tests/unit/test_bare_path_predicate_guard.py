@@ -417,6 +417,12 @@ def test_the_key_spells_qualnames_and_counts_ordinals_in_source_order() -> None:
         ("planted.py", "Store.load.<locals>.inner", "is_file", 1),
     ]
 
+    # The AST visits an `IfExp`'s test before its body; the column says otherwise.
+    assert _members_of("def probe(a, b):\n    return b.is_dir() if a.exists() else None\n") == [
+        ("planted.py", "probe", "is_dir", 1),
+        ("planted.py", "probe", "exists", 1),
+    ]
+
 
 def test_a_row_the_source_no_longer_produces_is_flagged() -> None:
     stale: Key = ("planted.py", "gone", "exists", 1)
