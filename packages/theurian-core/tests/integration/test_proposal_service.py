@@ -2072,12 +2072,14 @@ def test_a_searchless_proposal_directory_with_no_body_directory_is_not_called_ac
 ) -> None:
     """G2: at ``0o444`` every ``stat`` under the proposal is refused, and 3.14 said "accepted".
 
-    The body-file probe in ``_body_moves`` was a bare ``exists()``, and on 3.14
-    it answers ``False`` for EACCES: with the body directory gone, the "no drafted
-    body is left" inference concluded the change had landed and told the author
-    to confirm a migration that was never moved. RED before the fix on 3.14 only;
-    on 3.13 pathlib already raised, which is why the 0o444 sibling above passes
-    on both without pinning this.
+    On 3.14 the bare ``is_symlink`` / ``is_file`` in ``_require_migration`` answered
+    ``False`` (no candidate), and the bare probe in ``_read_evidence_record``
+    answered ``False`` (no record), so the answer fell to ``_inferred_answer``:
+    with the body directory gone, "no drafted body is left" read as the change
+    having landed. Measured by single-site reverts on 3.14: both sites must be
+    reverted for this to go RED; either alone leaves it green (the migration read
+    fails first, so ``_body_moves``'s probe is never reached). RED before the fix
+    on 3.14 only; on 3.13 pathlib already raised.
     """
     drafted = service.draft(_request())
     shutil.rmtree(drafted.body_file.parent)
@@ -2099,10 +2101,11 @@ def test_a_searchless_proposal_directory_with_no_migration_is_not_called_accepte
 ) -> None:
     """G2b: the evidence record is present and the migration is gone, at ``0o444``.
 
-    The same 3.14 face reached through ``_read_evidence_record``'s absent-test
-    instead of the body probe: ``exists()`` answered ``False`` for EACCES, so the
-    record was treated as missing and the answer fell to inference. RED before
-    the fix on 3.14 only.
+    The same 3.14 face with the migration gone: ``_require_migration`` finds no
+    candidate either way, so only ``_read_evidence_record``'s probe decides. It
+    answered ``False`` for EACCES, the record was treated as missing, and the
+    answer fell to inference. Measured: reverting that one probe turns this RED on
+    3.14 (and G2 stays green). RED before the fix on 3.14 only.
     """
     drafted = service.draft(_request())
     drafted.migration_file.unlink()
@@ -2224,11 +2227,16 @@ def test_an_evidence_link_whose_target_cannot_be_resolved_is_refused_not_raised(
     translated, but into a remedy aimed at the link (``chmod u+rX`` for EACCES, the
     ``contentFile`` remedy for ENAMETOOLONG). Main on 3.14 already refuses the
     overlong target as the branch does, so those two cases are 3.13-RED only.
-    What fixes the class is ``exists(..., follow_symlinks=False)``, which stats the
-    link and never its target; the call's placement inside the translating clause
-    matters only to an lstat failure on the record itself (EIO, a race), which this
-    test cannot reach. Pinned: the symlinked-record refusal, and no ``chmod`` and no
-    ``contentFile`` remedy for the link.
+    ``exists(..., follow_symlinks=False)`` stats the link and never its target, at
+    two sites, and which one pins a case depends on the parameter (measured by
+    single-site reverts on 3.13 and 3.14). With no migration only
+    ``_read_evidence_record``'s probe is reached, it has no translating clause, and
+    its argument alone pins both ``no-migration`` cases. With the migration present
+    ``_scan_for_secrets``'s probe is reached, inside the clause that translates the
+    fault: reverting its argument alone, or its placement alone, leaves all four
+    ``migration`` cases green (the self-loop pin goes RED instead), and only both
+    together -- main's code -- turn them RED. Pinned: the symlinked-record refusal,
+    and no ``chmod`` and no ``contentFile`` remedy for the link.
     """
     drafted = service.draft(_request())
     locked = tmp_path / "locked"
@@ -2281,6 +2289,74 @@ def test_an_evidence_record_that_is_a_loop_of_links_is_refused_as_a_symlinked_re
     assert "present but could not be read" in str(error)
     assert "symlink" in str(error)
     assert os.strerror(errno.ELOOP) not in f"{error} {error.remedy}"
+
+
+@pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root")
+def test_a_destination_directory_that_cannot_be_searched_refuses_before_anything_is_written(
+    service: ProposalService, paths: ProjectPaths
+) -> None:
+    """``_body_moves`` asks ``exists(destination)``, and that is what refuses here.
+
+    With ``knowledge/architecture`` at ``0o000`` the destination probe raises
+    EACCES. Pathlib's 3.14 ``exists()`` answered ``False`` instead, so the body
+    counted as new, the pre-check passed, and ``accept`` died at the write with
+    "could not write ... Permission denied" and the ``contentFile`` remedy -- after
+    the examination phase had cleared it. Measured on 3.13, main already raised at
+    the probe; the face is 3.14's. Dies if ``replaced=exists(destination)`` becomes
+    ``destination.exists()`` (3.14).
+    """
+    drafted = service.draft(_request())
+    destination = drafted.body_destination.parent
+    destination.mkdir(parents=True, exist_ok=True)
+
+    error = _refused_with_nothing_moved(
+        service, paths, drafted.proposal_id, lambda: _mode(destination, 0o000)
+    )
+
+    assert "could not be examined" in str(error)
+    assert os.strerror(errno.EACCES) in str(error)
+    assert "Nothing has been moved" in str(error)
+    assert "chmod u+x" in error.remedy, error.remedy
+    assert ".theurian/knowledge/architecture" in error.remedy, error.remedy
+    assert "contentFile" not in error.remedy, error.remedy
+
+
+def test_a_directory_named_like_a_migration_is_not_a_migration(
+    service: ProposalService, paths: ProjectPaths
+) -> None:
+    """``_require_migration`` filters on ``is_file``, so a directory never counts.
+
+    Beside the real migration, a directory whose name passes
+    ``is_migration_file_name`` must be ignored and the proposal accepted; counted
+    as a candidate it is a second migration and refuses the proposal. Dies if
+    ``is_file(path)`` becomes ``exists(path)``.
+    """
+    drafted = service.draft(_request())
+    (drafted.directory / "00000000000000000000000009-other.yaml").mkdir()
+
+    accepted = service.accept(drafted.proposal_id)
+
+    assert (paths.migrations / drafted.migration_file.name).is_file()
+    assert accepted is not None
+
+
+def test_a_directory_named_like_a_migration_does_not_stand_in_for_a_missing_one(
+    service: ProposalService, paths: ProjectPaths
+) -> None:
+    """Alone, the directory is no migration: the answer is "none drafted landed".
+
+    Counted as a candidate it would be read as the migration and fail with
+    ``EISDIR``, a "could not be examined" answer about a file that is not there.
+    Dies if ``is_file(path)`` becomes ``exists(path)``.
+    """
+    drafted = service.draft(_request())
+    drafted.migration_file.unlink()
+    (drafted.directory / drafted.migration_file.name).mkdir()
+
+    error = _refused_with_nothing_moved(service, paths, drafted.proposal_id)
+
+    assert "could not be examined" not in str(error)
+    assert "Nothing it drafted has been accepted" in str(error)
 
 
 # -- has this proposal been accepted? (#253) -------------------------------
