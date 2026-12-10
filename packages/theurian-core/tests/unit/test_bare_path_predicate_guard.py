@@ -176,8 +176,8 @@ ALLOWED: Final[dict[Key, str]] = {
         "A `False` only omits a `-wal`/`-shm` sidecar from the reclaim list. The failure "
         "mode is leaving a derived file behind, never deleting one. Outside `--dry-run`, "
         "the build beside it goes through `_reclaim`'s graded unlink. Under `--dry-run` "
-        "nothing is unlinked, and the only effect is that the sidecar is missing from the "
-        "reported list."
+        "nothing is unlinked, and the only effect is that the sidecar is missing from "
+        "`reclaimed` and its bytes from `bytesReclaimed`."
     ),
     ("cli/index_commands.py", "_the_scan_record_paths_are_usable", "is_symlink", 1): (
         "It is a refusal-only precheck for a planted link. A `False` lets the build proceed "
