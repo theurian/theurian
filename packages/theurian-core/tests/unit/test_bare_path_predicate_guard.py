@@ -119,7 +119,6 @@ def violations(produced: set[Key], allowed: dict[Key, str]) -> list[str]:
     ]
 
 
-_1B: Final = "deferred: #1042 cluster 1b"
 _1C: Final = "deferred: #1042 cluster 1c"
 _1D: Final = "deferred: #1042 cluster 1d"
 
@@ -191,40 +190,6 @@ ALLOWED: Final[dict[Key, str]] = {
         "`--dry-run` nothing is unlinked, and the only effect is that the entry's bytes are "
         "under-counted."
     ),
-    ("application/proposal_service.py", "ProposalService._body_moves", "exists", 1): _1B,
-    ("application/proposal_service.py", "ProposalService._body_moves", "exists", 2): _1B,
-    ("application/proposal_service.py", "ProposalService._evidence_text", "exists", 1): _1B,
-    ("application/proposal_service.py", "ProposalService._evidence_text", "is_symlink", 1): _1B,
-    ("application/proposal_service.py", "ProposalService._read_evidence_record", "exists", 1): _1B,
-    (
-        "application/proposal_service.py",
-        "ProposalService._read_evidence_record",
-        "is_symlink",
-        1,
-    ): _1B,
-    (
-        "application/proposal_service.py",
-        "ProposalService._refuse_if_migration_present",
-        "exists",
-        1,
-    ): _1B,
-    (
-        "application/proposal_service.py",
-        "ProposalService._refuse_if_migration_present",
-        "is_symlink",
-        1,
-    ): _1B,
-    (
-        "application/proposal_service.py",
-        "ProposalService._reject_symlink_in_chain",
-        "is_symlink",
-        1,
-    ): _1B,
-    ("application/proposal_service.py", "ProposalService._require_directory", "exists", 1): _1B,
-    ("application/proposal_service.py", "ProposalService._require_directory", "is_dir", 1): _1B,
-    ("application/proposal_service.py", "ProposalService._require_directory", "is_symlink", 1): _1B,
-    ("application/proposal_service.py", "ProposalService._require_migration", "is_file", 1): _1B,
-    ("application/proposal_service.py", "ProposalService._require_migration", "is_symlink", 1): _1B,
     ("application/okf_export.py", "_make_one_directory", "is_symlink", 1): _1C,
     ("application/okf_export.py", "_refuse_an_unusable_ancestor", "exists", 1): _1C,
     ("application/okf_export.py", "_refuse_an_unusable_ancestor", "is_dir", 1): _1C,
