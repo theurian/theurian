@@ -68,14 +68,32 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   recorded (*Fixed*, below). An apply that records its own walk publishes the
   same keys as before.
 
+- **BREAKING — `theurian propose accept` refuses a proposal that reaches a body
+  file through a symbolic link inside the proposal when another of its
+  operations has already read that file**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). The link is a
+  file link (`architecture/alias.md` pointing at the body) or a directory link
+  the body is reached through (`architecture/sub` pointing at `.`), named by a
+  second operation's `contentFile`. Old shape: 0.6.0 accepted it (exit 0) and
+  landed both bodies, on Python 3.13 and 3.14: `accept` reused the bytes the
+  first operation had read and never checked the link. New shape, on both:
+  exit 1, nothing moved, "'<the link>' is a symlink; a proposal's files and
+  directories must all be real." This is a decision, not only a fix: the same
+  link was refused when the operation naming it came first, and a proposal's
+  files must be real whatever order its operations are in. A proposal whose
+  operations name real copies of the same bytes is accepted, as before.
+
 - **On the paths below, a symbolic-link loop is now an error, not "not there",
   on every Python version**
   ([#1042](https://github.com/theurian/theurian/issues/1042)). The paths are the
   state database, the state pointers (`active.json`, `active-index.json`), the
-  published index build (`.theurian/state/theurian-index-<id>.sqlite`) and the
-  project registry; other paths Core checks for existence are unchanged. A loop
-  is not an absence, which is the stance Core already takes for the migrations
-  directory (`MigrationsDirectoryUnreadableError`). Per input:
+  published index build (`.theurian/state/theurian-index-<id>.sqlite`), the
+  project registry, and, for `propose accept`, the two proposal locations
+  (`.theurian/proposals`, `.theurian/proposals-local`); other paths Core checks
+  for existence are unchanged, except that a symlinked body in a proposal is
+  now refused as a link (above, and *Fixed*, below). A loop is not an absence,
+  which is the stance Core already takes for the migrations directory
+  (`MigrationsDirectoryUnreadableError`). Per input:
   - A looping state database: `migrate status` exits 4 with a cure naming the
     link, where 0.6.0 reported `stateBuilt: false`; `migrate apply` exits 4
     with the loop's own error rather than SQLite's "unable to open database
@@ -93,6 +111,13 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     `active-index.json` and rebuilding.
   - A looping project registry: `project register` and `project list` refuse,
     naming `projects.json`.
+  - A looping `.theurian/proposals` or `.theurian/proposals-local`, or one
+    reached through more symbolic links than the operating system follows:
+    `propose accept` exits 1 and names that location as the thing to correct.
+    0.6.0 answered "No proposal <id> under .theurian/proposals/ or
+    .theurian/proposals-local/" when the proposal was not in the other
+    location, and accepted it (exit 0) when it was, without the ADR-0028 check
+    that the id is not in both.
 
 ### Fixed
 
@@ -146,6 +171,81 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     false`, `applied: 0`, `built: false`, `bytesReclaimed: 0`). `knowledge.search` said
     the project "has no built knowledge state" and recommended `theurian migrate
     apply`, which then failed on the same directory.
+
+- **On Python 3.14, `theurian propose accept` also read a path the operating
+  system would not answer for as absent; it now refuses with the real error and
+  its cure** ([#1042](https://github.com/theurian/theurian/issues/1042)). Only
+  installations running Core on Python 3.14 got these answers; the last input
+  was also wrong on 3.13, differently (next bullet). Unless an item says
+  otherwise, each directory below is a real one, not a symbolic link. What
+  0.6.0 answered, per input:
+  - The proposal directory readable but not searchable (mode `0444`), at either
+    location: with a body subdirectory, the error named that subdirectory and
+    the remedy said to `chmod u+rx` "the path above"; without one, `accept`
+    exited 4, saying the proposal "appears to have been accepted". It now exits
+    1 and names the proposal directory to `chmod u+x`. Reached through a
+    symbolic link at the location or at `.theurian`, the same directory now
+    gets the same remedy, which does not cure it: once applied, `accept`
+    refuses the link. The symlink refusal it should get is
+    [#1144](https://github.com/theurian/theurian/issues/1144), still open.
+  - `.theurian/proposals` or `.theurian/proposals-local` at mode `000`: "No
+    proposal" when the proposal was not in the other location, and accepted
+    (exit 0) when it was, without the ADR-0028 check that the id is not in
+    both. It now exits 1 and names the location to `chmod u+x`.
+  - A body file's directory in the proposal at mode `000`: the file "is not in
+    the proposal directory", with a remedy to restore it "or draft the proposal
+    again". It now names that directory to `chmod u+x`.
+  - A `knowledge/` directory a body would be written to, at mode `000`:
+    `accept` read the destination as absent and failed only at the write
+    ("accept could not write …: Permission denied", with a remedy to check the
+    `contentFile`). It now refuses before writing and names the directory to
+    `chmod u+x`.
+  - A `contentFile` whose path in the proposal is too long for the filesystem:
+    "is not in the proposal directory … draft the proposal again". It now gets
+    the remedy to correct the `contentFile`, as on 3.13.
+  - A symbolic link at `.theurian/proposals` or `.theurian/proposals-local`
+    whose target inside the project has a name too long for the filesystem:
+    "No proposal" when the proposal was not in the other location, and
+    accepted (exit 0) when it was. It now exits 1 and names the location to
+    correct.
+
+- **`theurian propose accept` now answers correctly, on Python 3.13, inputs
+  whose fault is neither a link loop nor 3.14's `pathlib`**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)):
+  - The over-long link target in the bullet above: the remedy said to correct
+    the `contentFile` the migration names, naming the proposal directory as
+    that file, before any migration had been read. It now names the location
+    to correct.
+  - `evidence.json` as a symbolic link whose target cannot be examined: a file
+    in a directory Core cannot search, or a name inside the project longer than
+    the filesystem allows. With the proposal's migration present and
+    `security.secretScan` at `block`, the default, or `warn`, `accept` ended in
+    a traceback and `--json` published no `{error, remedy}`. It now refuses
+    under `block`: the record "is present but could not be read (it is, or is
+    reached through, a symlink)"; under `warn` it accepts and lists the record
+    in `secretScanSkipped`; `off` accepts, as before. With the migration
+    missing, under every setting, the remedy was `chmod u+rX` on the link for
+    the first target and the remedy to correct the `contentFile` for the
+    second; it is now that the record "is present but could not be read … so
+    whether it has been accepted cannot be answered". On 3.14, 0.6.0 already
+    answered both targets as Core now does.
+
+- **`theurian propose accept` refuses a symlinked body file, or a symlinked
+  directory it sits in, as a link whatever its target does, on Python 3.13 and
+  3.14** ([#1042](https://github.com/theurian/theurian/issues/1042)). A link to
+  a readable file or directory inside the project was already refused, "… is a
+  symlink; a proposal's files and directories must all be real", unless another
+  operation of the proposal had already read the same file (*Changed*, above).
+  A link whose target faults got the target's answer instead, because the body
+  was looked for through the link before the link itself was checked; it now
+  gets the symlink refusal. What 0.6.0 answered, by the link's target:
+
+  | The link's target | Python 3.13 | Python 3.14 |
+  | :-- | :-- | :-- |
+  | in a directory Core cannot search | "Permission denied", with a remedy to `chmod u+rX` the body file, or to `chmod u+x` the linked directory | the body file "is not in the proposal directory", with a remedy to restore it "or draft the proposal again" |
+  | a name inside the project longer than the filesystem allows | the remedy to correct the `contentFile` | the same as the row above |
+  | the link itself (a loop), or a chain of more links than the operating system follows | the same as the first row's 3.14 answer | the same |
+  | nothing (a dangling link) | the same as the first row's 3.14 answer | the same |
 
 ## [0.6.0] - 2026-12-02
 
