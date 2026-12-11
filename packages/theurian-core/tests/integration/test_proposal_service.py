@@ -2309,12 +2309,13 @@ def test_an_evidence_link_whose_target_cannot_be_resolved_is_refused_not_raised(
     ``_read_evidence_record``'s probe is reached, it has no translating clause, and
     its argument alone pins both ``no-migration`` cases. With the migration present
     ``_scan_for_secrets``'s probe is reached, inside the clause that translates the
-    fault: reverting its argument alone, or its placement alone, leaves all four
-    ``migration`` cases green (the self-loop pin goes RED instead, as do four
-    dangling-record tests in ``test_proposal_evidence_scan.py``: the ``block``
-    refusal and three under ``warn``), and only both together -- main's code --
-    turn them RED. Pinned: the symlinked-record refusal,
-    and no ``chmod`` and no ``contentFile`` remedy for the link.
+    fault. Reverting its argument alone leaves all four ``migration`` cases green;
+    the self-loop pin goes RED instead, as do four dangling-record tests in
+    ``test_proposal_evidence_scan.py`` (the ``block`` refusal and three under
+    ``warn``). Moving its placement outside the clause alone turns nothing RED in
+    either file. Only both together -- main's code -- turn the ``migration`` cases
+    RED. Pinned: the symlinked-record refusal, and no ``chmod`` and no
+    ``contentFile`` remedy for the link.
     """
     drafted = service.draft(_request())
     locked = tmp_path / "locked"
