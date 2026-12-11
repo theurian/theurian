@@ -74,11 +74,11 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   state database, the state pointers (`active.json`, `active-index.json`), the
   published index build (`.theurian/state/theurian-index-<id>.sqlite`), the
   project registry, and, for `propose accept`, the two proposal locations
-  (`.theurian/proposals`, `.theurian/proposals-local`) and a proposal's body
-  files and the directories they sit in; other paths Core checks for existence
-  are unchanged. A loop is not an absence, which is the stance Core already
-  takes for the migrations directory (`MigrationsDirectoryUnreadableError`).
-  Per input:
+  (`.theurian/proposals`, `.theurian/proposals-local`); other paths Core checks
+  for existence are unchanged, except that a symlinked body in a proposal is
+  now refused as a link (*Fixed*, below). A loop is not an absence, which is
+  the stance Core already takes for the migrations directory
+  (`MigrationsDirectoryUnreadableError`). Per input:
   - A looping state database: `migrate status` exits 4 with a cure naming the
     link, where 0.6.0 reported `stateBuilt: false`; `migrate apply` exits 4
     with the loop's own error rather than SQLite's "unable to open database
@@ -96,16 +96,13 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     `active-index.json` and rebuilding.
   - A looping project registry: `project register` and `project list` refuse,
     naming `projects.json`.
-  - A looping `.theurian/proposals` or `.theurian/proposals-local`:
+  - A looping `.theurian/proposals` or `.theurian/proposals-local`, or one
+    reached through more symbolic links than the operating system follows:
     `propose accept` exits 1 and names that location as the thing to correct.
     0.6.0 answered "No proposal <id> under .theurian/proposals/ or
     .theurian/proposals-local/" when the proposal was not in the other
     location, and accepted it (exit 0) when it was, without the ADR-0028 check
     that the id is not in both.
-  - A looping body file in a proposal, or a looping directory it sits in:
-    `propose accept` exits 1 with a cure to replace the link, where 0.6.0 said
-    the file "is not in the proposal directory" and to "Restore the body file,
-    or draft the proposal again".
 
 ### Fixed
 
@@ -192,24 +189,42 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     accepted (exit 0) when it was. It now exits 1 and names the location to
     correct.
 
-- **`theurian propose accept` now answers two inputs correctly that it
-  mis-answered on Python 3.13** ([#1042](https://github.com/theurian/theurian/issues/1042)).
-  Neither comes from a link loop or from 3.14's `pathlib`:
+- **`theurian propose accept` now answers correctly, on Python 3.13, inputs
+  whose fault is neither a link loop nor 3.14's `pathlib`**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)):
   - The over-long link target in the bullet above: the remedy said to correct
     the `contentFile` the migration names, naming the proposal directory as
     that file, before any migration had been read. It now names the location
     to correct.
-  - `evidence.json` as a symbolic link to a file in a directory Core cannot
-    search. With the proposal's migration present and `security.secretScan`
-    at `block`, the default, or `warn`, `accept` ended in a traceback and
-    `--json` published no `{error, remedy}`. It now refuses under `block`:
-    the record "is present but could not be read (it is, or is reached
-    through, a symlink)"; under `warn` it accepts and lists the record in
-    `secretScanSkipped`. With the migration missing, under every setting, the
-    remedy was `chmod u+rX` on the link; it is now that the record "is present
-    but could not be read … so whether it has been accepted cannot be
-    answered". On 3.14, 0.6.0 already answered this input as Core now does on
-    both.
+  - `evidence.json` as a symbolic link whose target cannot be examined: a file
+    in a directory Core cannot search, or a name inside the project longer than
+    the filesystem allows. With the proposal's migration present and
+    `security.secretScan` at `block`, the default, or `warn`, `accept` ended in
+    a traceback and `--json` published no `{error, remedy}`. It now refuses
+    under `block`: the record "is present but could not be read (it is, or is
+    reached through, a symlink)"; under `warn` it accepts and lists the record
+    in `secretScanSkipped`; `off` accepts, as before. With the migration
+    missing, under every setting, the remedy was `chmod u+rX` on the link for
+    the first target and the remedy to correct the `contentFile` for the
+    second; it is now that the record "is present but could not be read … so
+    whether it has been accepted cannot be answered". On 3.14, 0.6.0 already
+    answered both targets as Core now does.
+
+- **`theurian propose accept` refuses a symlinked body file, or a symlinked
+  directory it sits in, as a link whatever its target does, on Python 3.13 and
+  3.14** ([#1042](https://github.com/theurian/theurian/issues/1042)). A link to
+  a readable file or directory inside the project was already refused: "… is a
+  symlink; a proposal's files and directories must all be real". A link whose
+  target faults got the target's answer instead, because the body was looked
+  for through the link before the link itself was checked; it now gets the
+  symlink refusal. What 0.6.0 answered, by the link's target:
+
+  | The link's target | Python 3.13 | Python 3.14 |
+  | :-- | :-- | :-- |
+  | in a directory Core cannot search | "Permission denied", with a remedy to `chmod u+rX` the body file, or to `chmod u+x` the linked directory | the body file "is not in the proposal directory", with a remedy to restore it "or draft the proposal again" |
+  | a name inside the project longer than the filesystem allows | the remedy to correct the `contentFile` | the same as the row above |
+  | the link itself (a loop), or a chain of more links than the operating system follows | the same as the first row's 3.14 answer | the same |
+  | nothing (a dangling link) | the same as the first row's 3.14 answer | the same |
 
 ## [0.6.0] - 2026-12-02
 
