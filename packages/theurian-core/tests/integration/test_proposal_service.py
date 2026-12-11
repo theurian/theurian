@@ -2172,29 +2172,104 @@ def test_a_proposals_directory_linked_to_an_overlong_name_is_refused_with_its_ow
     assert "No proposal" not in str(error)
 
 
-@pytest.mark.parametrize("target", ["body-file", "body-directory"])
-def test_a_body_reached_through_a_loop_of_links_names_the_loop_not_a_redraft(
-    service: ProposalService, paths: ProjectPaths, target: str
-) -> None:
-    """L3 / L4: the body file, or the directory holding it, is a self-loop.
+def _plant_a_body_link(
+    drafted: DraftedProposal, tmp_path: Path, subject: str, target: str
+) -> Path | None:
+    """Replace the body file, or its directory, with a link of the given shape.
 
-    3.13's ``exists()`` read the loop as "the body is not in the proposal
-    directory" and answered *"Restore the body file, or draft the proposal
-    again"* -- re-drafting is exactly what the migrations pointer exists to
-    prevent (#89). The cure is to replace the link, and the remedy says so.
+    Returns the unsearchable directory to hold at ``0o000`` for ``unsearchable``.
+    """
+    link = drafted.body_file if subject == "body-file" else drafted.body_file.parent
+    if target == "loop":
+        _link_to_itself(link)
+        return None
+    locked = tmp_path / "locked"
+    if target == "unsearchable":
+        locked.mkdir()
+        hidden = locked / link.name
+        if subject == "body-file":
+            shutil.copy(link, hidden)
+        else:
+            shutil.copytree(link, hidden)
+        destination: Path | str = hidden
+    elif target == "overlong":
+        destination = "../" + "z" * 300
+    else:
+        destination = tmp_path / "does-not-exist"
+    if subject == "body-file":
+        link.unlink()
+    else:
+        link.rename(link.with_name(f"{link.name}.aside"))
+    link.symlink_to(destination)
+    return locked if target == "unsearchable" else None
+
+
+@pytest.mark.parametrize("subject", ["body-file", "body-directory"])
+@pytest.mark.parametrize(
+    "target",
+    [
+        pytest.param(
+            "unsearchable",
+            marks=pytest.mark.skipif(
+                _CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root"
+            ),
+        ),
+        "overlong",
+        "loop",
+        "dangling",
+    ],
+)
+def test_a_symlinked_body_is_refused_as_a_link_whatever_its_target_does(
+    service: ProposalService, paths: ProjectPaths, tmp_path: Path, subject: str, target: str
+) -> None:
+    """The body file, or the ``architecture/`` directory holding it, is a symlink.
+
+    ``_body_moves`` followed the link (``exists(source)``) before the chain walk
+    that refuses links, so the answer was whatever the *target* did, and none of
+    them said "this is a link". Measured through the real CLI (``--json``), per
+    target, for the body file / the directory:
+
+    * unsearchable directory outside the project: main 3.13 "could not be
+      examined: Permission denied" with a ``chmod`` remedy on the link's file / on
+      ``architecture``; main 3.14 "is not in the proposal directory ... draft the
+      proposal again"; 894d138f, as main 3.13.
+    * in-tree name 300 characters long: main 3.13 "could not be examined: File name
+      too long" with the ``contentFile`` remedy; main 3.14 "is not in the proposal
+      directory"; 894d138f, as main 3.13.
+    * self-loop: main on both "is not in the proposal directory ... draft the
+      proposal again"; 894d138f "could not be examined: Too many levels of symbolic
+      links" with a loop remedy.
+    * dangling: "is not in the proposal directory" on main (both) and on 894d138f.
+
+    The answer is now the symlink refusal naming the link, whatever the target, and
+    nothing moves. A link to a readable target was already refused on main and is
+    pinned by ``test_accept_refuses_a_symlinked_body_source`` and
+    ``test_accept_refuses_an_in_project_intermediate_directory_symlink``. Dies if
+    ``_body_moves`` stops calling ``_reject_symlink_in_chain(source)`` before it
+    probes ``source``.
     """
     drafted = service.draft(_request())
-    _link_to_itself(drafted.body_file if target == "body-file" else drafted.body_file.parent)
-    named = drafted.body_file.relative_to(paths.root).as_posix()
+    link = drafted.body_file if subject == "body-file" else drafted.body_file.parent
+    named = link.relative_to(paths.root).as_posix()
+    locked = _plant_a_body_link(drafted, tmp_path, subject, target)
 
-    error = _refused_with_nothing_moved(service, paths, drafted.proposal_id)
+    error = _refused_with_nothing_moved(
+        service,
+        paths,
+        drafted.proposal_id,
+        (lambda: _mode(locked, 0o000)) if locked is not None else None,
+    )
 
-    assert os.strerror(errno.ELOOP) in str(error)
-    assert named in str(error)
-    assert "Nothing has been moved" in str(error)
-    assert "loop of symbolic links" in error.remedy, error.remedy
-    assert "draft the proposal again" not in error.remedy.lower(), error.remedy
-    assert "chmod" not in error.remedy.lower(), error.remedy
+    assert str(error) == (
+        f"'{named}' is a symlink; a proposal's files and directories must all be real."
+    )
+    assert error.remedy == "Remove the link and commit the real file or directory."
+    published = f"{error} {error.remedy}"
+    for strerror in (errno.EACCES, errno.ENAMETOOLONG, errno.ELOOP, errno.ENOENT):
+        assert os.strerror(strerror) not in published, published
+    assert "is not in the proposal directory" not in published
+    assert "draft the proposal again" not in published.lower()
+    assert "chmod" not in published.lower()
 
 
 @pytest.mark.parametrize("migration_present", [True, False], ids=["migration", "no-migration"])
@@ -2275,9 +2350,9 @@ def test_an_evidence_record_that_is_a_loop_of_links_is_refused_as_a_symlinked_re
 
     A pin, GREEN before and after the fix on both interpreters: a self-looping
     ``evidence.json`` is *present* by ``exists(follow_symlinks=False)`` and the
-    chain walk refuses it as a symlink, so the loop is never followed. It guards
-    the conversion of the chain walk's ``is_symlink`` from growing an ELOOP arm
-    that would reach the lookup's wording instead.
+    chain walk refuses it as a symlink, so the loop is never followed. A walk that
+    stopped refusing would let the read raise ELOOP into the generic examination
+    answer (measured: that mutant turns both parameters RED on 3.13 and 3.14).
     """
     drafted = service.draft(_request())
     _link_to_itself(drafted.evidence_file)
