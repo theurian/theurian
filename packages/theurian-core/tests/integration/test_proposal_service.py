@@ -2297,11 +2297,12 @@ def test_an_evidence_link_whose_target_cannot_be_resolved_is_refused_not_raised(
     Two targets: a file inside a directory outside the project that is unsearchable
     (EACCES), and an in-tree name 300 characters long (ENAMETOOLONG). On main under
     3.13, with the migration present, ``exists()`` followed the link and the
-    ``OSError`` left ``accept`` as a traceback (EACCES under ``block`` and
-    ``warn``, ENAMETOOLONG under ``block``); with no migration the fault was
-    translated, but into a remedy aimed at the link (``chmod u+rX`` for EACCES, the
-    ``contentFile`` remedy for ENAMETOOLONG). Main on 3.14 already refuses the
-    overlong target as the branch does, so those two cases are 3.13-RED only.
+    ``OSError`` left ``accept`` as a traceback for both targets under ``block`` and
+    ``warn`` (``off`` accepted: it never reads the record); with no migration the
+    fault was translated, but into a remedy aimed at the link (``chmod u+rX`` for
+    EACCES, the ``contentFile`` remedy for ENAMETOOLONG). Main on 3.14 answers both
+    targets, with and without a migration, as the branch does under every setting,
+    so all four cases are 3.13-RED only.
     ``exists(..., follow_symlinks=False)`` stats the link and never its target, at
     two sites, and which one pins a case depends on the parameter (measured by
     single-site reverts on 3.13 and 3.14). With no migration only
@@ -2309,8 +2310,10 @@ def test_an_evidence_link_whose_target_cannot_be_resolved_is_refused_not_raised(
     its argument alone pins both ``no-migration`` cases. With the migration present
     ``_scan_for_secrets``'s probe is reached, inside the clause that translates the
     fault: reverting its argument alone, or its placement alone, leaves all four
-    ``migration`` cases green (the self-loop pin goes RED instead), and only both
-    together -- main's code -- turn them RED. Pinned: the symlinked-record refusal,
+    ``migration`` cases green (the self-loop pin goes RED instead, as do four
+    dangling-record tests in ``test_proposal_evidence_scan.py``: the ``block``
+    refusal and three under ``warn``), and only both together -- main's code --
+    turn them RED. Pinned: the symlinked-record refusal,
     and no ``chmod`` and no ``contentFile`` remedy for the link.
     """
     drafted = service.draft(_request())
