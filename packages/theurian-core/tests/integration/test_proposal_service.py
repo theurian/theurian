@@ -1878,17 +1878,17 @@ def test_an_eperm_read_failure_earns_the_permission_remedy_like_eacces(
     eacces = OSError(errno.EACCES, os.strerror(errno.EACCES), filename)
     eisdir = OSError(errno.EISDIR, os.strerror(errno.EISDIR), filename)
 
-    eperm_remedy = service._read_failure_remedy(eperm, "child.md")
+    eperm_remedy = service._read_failure_remedy(eperm, "child.md", looking_up=False)
 
     # EPERM earns the permission remedy -- the same one EACCES earns -- not the
     # neutral "no permission change cures that" text a non-permission errno gets.
     assert any(word in eperm_remedy.lower() for word in _PERMISSION_REMEDY_WORDS), eperm_remedy
-    assert eperm_remedy == service._read_failure_remedy(eacces, "child.md"), (
+    assert eperm_remedy == service._read_failure_remedy(eacces, "child.md", looking_up=False), (
         "EPERM and EACCES are both permission failures and must route to one remedy"
     )
-    assert "chmod" not in service._read_failure_remedy(eisdir, "child.md").lower(), (
-        "the routing is by errno: a non-permission fault earns no chmod"
-    )
+    assert (
+        "chmod" not in service._read_failure_remedy(eisdir, "child.md", looking_up=False).lower()
+    ), "the routing is by errno: a non-permission fault earns no chmod"
 
 
 @pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root")
