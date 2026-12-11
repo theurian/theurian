@@ -68,6 +68,21 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   recorded (*Fixed*, below). An apply that records its own walk publishes the
   same keys as before.
 
+- **BREAKING — `theurian propose accept` refuses a proposal that reaches a body
+  file through a symbolic link inside the proposal when another of its
+  operations has already read that file**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). The link is a
+  file link (`architecture/alias.md` pointing at the body) or a directory link
+  the body is reached through (`architecture/sub` pointing at `.`), named by a
+  second operation's `contentFile`. Old shape: 0.6.0 accepted it (exit 0) and
+  landed both bodies, on Python 3.13 and 3.14: `accept` reused the bytes the
+  first operation had read and never checked the link. New shape, on both:
+  exit 1, nothing moved, "'<the link>' is a symlink; a proposal's files and
+  directories must all be real." This is a decision, not only a fix: the same
+  link was refused when the operation naming it came first, and a proposal's
+  files must be real whatever order its operations are in. A proposal whose
+  operations name real copies of the same bytes is accepted, as before.
+
 - **On the paths below, a symbolic-link loop is now an error, not "not there",
   on every Python version**
   ([#1042](https://github.com/theurian/theurian/issues/1042)). The paths are the
@@ -76,8 +91,8 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   project registry, and, for `propose accept`, the two proposal locations
   (`.theurian/proposals`, `.theurian/proposals-local`); other paths Core checks
   for existence are unchanged, except that a symlinked body in a proposal is
-  now refused as a link (*Fixed*, below). A loop is not an absence, which is
-  the stance Core already takes for the migrations directory
+  now refused as a link (above, and *Fixed*, below). A loop is not an absence,
+  which is the stance Core already takes for the migrations directory
   (`MigrationsDirectoryUnreadableError`). Per input:
   - A looping state database: `migrate status` exits 4 with a cure naming the
     link, where 0.6.0 reported `stateBuilt: false`; `migrate apply` exits 4
@@ -161,13 +176,18 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   system would not answer for as absent; it now refuses with the real error and
   its cure** ([#1042](https://github.com/theurian/theurian/issues/1042)). Only
   installations running Core on Python 3.14 got these answers; the last input
-  was also wrong on 3.13, differently (next bullet). What 0.6.0 answered, per
-  input:
+  was also wrong on 3.13, differently (next bullet). Unless an item says
+  otherwise, each directory below is a real one, not a symbolic link. What
+  0.6.0 answered, per input:
   - The proposal directory readable but not searchable (mode `0444`), at either
     location: with a body subdirectory, the error named that subdirectory and
     the remedy said to `chmod u+rx` "the path above"; without one, `accept`
     exited 4, saying the proposal "appears to have been accepted". It now exits
-    1 and names the proposal directory to `chmod u+x`.
+    1 and names the proposal directory to `chmod u+x`. Reached through a
+    symbolic link at the location or at `.theurian`, the same directory now
+    gets the same remedy, which does not cure it: once applied, `accept`
+    refuses the link. The symlink refusal it should get is
+    [#1144](https://github.com/theurian/theurian/issues/1144), still open.
   - `.theurian/proposals` or `.theurian/proposals-local` at mode `000`: "No
     proposal" when the proposal was not in the other location, and accepted
     (exit 0) when it was, without the ADR-0028 check that the id is not in
@@ -213,11 +233,12 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
 - **`theurian propose accept` refuses a symlinked body file, or a symlinked
   directory it sits in, as a link whatever its target does, on Python 3.13 and
   3.14** ([#1042](https://github.com/theurian/theurian/issues/1042)). A link to
-  a readable file or directory inside the project was already refused: "… is a
-  symlink; a proposal's files and directories must all be real". A link whose
-  target faults got the target's answer instead, because the body was looked
-  for through the link before the link itself was checked; it now gets the
-  symlink refusal. What 0.6.0 answered, by the link's target:
+  a readable file or directory inside the project was already refused, "… is a
+  symlink; a proposal's files and directories must all be real", unless another
+  operation of the proposal had already read the same file (*Changed*, above).
+  A link whose target faults got the target's answer instead, because the body
+  was looked for through the link before the link itself was checked; it now
+  gets the symlink refusal. What 0.6.0 answered, by the link's target:
 
   | The link's target | Python 3.13 | Python 3.14 |
   | :-- | :-- | :-- |
