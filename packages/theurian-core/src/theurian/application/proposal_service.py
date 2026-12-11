@@ -1802,9 +1802,9 @@ class ProposalService:
         reached.append(_AT_EVIDENCE)
         evidence = location.directory / EVIDENCE_FILE
         try:
-            # Not followed: the `evidence.exists()` this replaced stat-ed a
-            # symlinked record's target, and on 3.13 a target in an unsearchable
-            # directory made it raise out of `accept` as a traceback.
+            # Not followed, so a dangling or self-looping record is present and
+            # the read refuses it as a symlink. Followed, a dangling record
+            # would read as absent, and `block` would accept it unscanned.
             if not exists(evidence, follow_symlinks=False):
                 return
             data = self._read_within_project(evidence)
