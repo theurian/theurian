@@ -3872,6 +3872,58 @@ def test_body_moves_dedups_two_content_files_sharing_one_inode(service: Proposal
     assert moves[0].data == BODY.encode("utf-8")
 
 
+def test_a_second_operation_reaching_a_read_body_through_a_directory_link_is_refused(
+    service: ProposalService, paths: ProjectPaths
+) -> None:
+    """C1: ``architecture/sub -> .``, and a second operation reads the body through it.
+
+    The second operation's ``contentFile`` is ``../knowledge/architecture/sub/<body>``
+    with the first one's ``contentSha256``, so its source reaches the inode the
+    first operation already read. ``_body_moves`` then reuses the cached bytes
+    (#306) and never calls ``_read_within_project``, which held the only chain
+    check, so on main and at 894d138f (both 3.13 and 3.14) the link was accepted
+    and both bodies landed. The chain check now runs on every source before the
+    cache is consulted, so the refusal names the link. Dies if
+    ``self._reject_symlink_in_chain(source)`` is deleted from ``_body_moves``.
+    """
+    drafted = service.draft(_request())
+    link = drafted.body_file.parent / "sub"
+    link.symlink_to(".")
+    document = _document(drafted.migration_file)
+    operations = document["operations"]
+    assert isinstance(operations, list)
+    base = _upsert(drafted.migration_file)
+    revision = str(base["revisionId"])
+    second_revision = revision[:-1] + ("Z" if revision[-1] != "Z" else "Y")
+    operations.append(
+        {
+            "op": "createItem",
+            "itemId": "architecture.retry-two",
+            "kind": "architecture",
+            "namespace": "architecture",
+            "owner": "platform-team",
+        }
+    )
+    operations.append(
+        {
+            **base,
+            "itemId": "architecture.retry-two",
+            "revisionId": second_revision,
+            "contentFile": f"../knowledge/architecture/sub/{drafted.body_file.name}",
+        }
+    )
+    drafted.migration_file.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    assert (link / drafted.body_file.name).samefile(drafted.body_file), "the link must reach it"
+    named = link.relative_to(paths.root).as_posix()
+
+    error = _refused_with_nothing_moved(service, paths, drafted.proposal_id)
+
+    assert str(error) == (
+        f"'{named}' is a symlink; a proposal's files and directories must all be real."
+    )
+    assert error.remedy == "Remove the link and commit the real file or directory."
+
+
 def test_the_operation_cap_boundary_is_inclusive() -> None:
     """FIX 3 (#306): pins the ``<=`` boundary AT the constant, independent of AC-5.
 
