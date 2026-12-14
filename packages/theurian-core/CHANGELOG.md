@@ -184,10 +184,11 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     the remedy said to `chmod u+rx` "the path above"; without one, `accept`
     exited 4, saying the proposal "appears to have been accepted". It now exits
     1 and names the proposal directory to `chmod u+x`. Reached through a
-    symbolic link at the location or at `.theurian`, the same directory now
-    gets the same remedy, which does not cure it: once applied, `accept`
-    refuses the link. The symlink refusal it should get is
-    [#1144](https://github.com/theurian/theurian/issues/1144), still open.
+    symbolic link at the location or at `.theurian` whose target is inside the
+    project, the same directory now gets the same remedy, which does not cure
+    it: once applied, `accept` refuses the link. The symlink refusal it should
+    get is [#1144](https://github.com/theurian/theurian/issues/1144), still
+    open.
   - `.theurian/proposals` or `.theurian/proposals-local` at mode `000`: "No
     proposal" when the proposal was not in the other location, and accepted
     (exit 0) when it was, without the ADR-0028 check that the id is not in
