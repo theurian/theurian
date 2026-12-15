@@ -92,20 +92,24 @@ returned. (Burned in from #903's rounds 1–3; ruled on #921.)
 
 A sentence saying *why* a site answers as it does (which argument, placement,
 branch or probe produces the outcome) holds only for the site and input shape
-whose single-change measurement you ran. Extending it to a sibling site, to
-another input shape (a loop at the leaf against one at an ancestor), or to one
-of two changes landed together is a new claim: revert that one change at that
-one site, run that shape beside an unmutated control, and state what moved.
-Where only the reverts together move it, write "both together", never either
-alone. A site or shape you did not measure gets its outcome, not a mechanism;
-the report table above pairs each such sentence with its revert. Burned in
-after two PRs caught it: guard reasons whose mechanism held for a leaf loop and
-not an ancestor one
-([#1142 round 1](https://github.com/theurian/theurian/pull/1142#issuecomment-7575036603),
-H1), then prose crediting `follow_symlinks=False` alone where only the argument
-and the probe's placement together reopen main's traceback
+you ran. Extending it to a sibling site, to another input shape (a loop at the
+leaf against one at an ancestor, a real run against `--dry-run`), or crediting
+a change is a new claim. Run that shape at that one site; where the sentence
+credits a change, revert that one change beside an unmutated control and state
+what moved. If either change alone keeps the outcome and only reverting both
+moves it, credit neither alone as the cause. A shape or site you did not
+measure gets its outcome, not a mechanism. In the report table above such a
+sentence, a reason string in a test's data table included, is held by its
+measurement pasted in the report, never by a `path:line`. Burned in after two
+PRs caught it: three guard reasons each true for one input shape and false for
+another, in both directions (a leaf loop against an ancestor loop; a real run
+against `--dry-run`;
+[#1142 round 1](https://github.com/theurian/theurian/pull/1142#issuecomment-7575036603),
+H1), then prose crediting `follow_symlinks=False` alone, where the argument and
+the probe's placement each keep main's traceback closed and only reverting both
+reopens it
 ([#1143 round 1](https://github.com/theurian/theurian/pull/1143#issuecomment-7718786450),
-H1).
+code H1).
 
 ## This project's specific traps
 
@@ -199,7 +203,8 @@ comment or assertion message, a conftest's included, stands beside a named test
 that goes RED when it is false, or a pasted measurement whose key is anchored at
 a commit `origin/main` reaches, else under the pull-request qualifier; otherwise
 narrow it to the members verified, state the mechanism instead of the
-population, or delete it. No headline or summary claims reach its own
+population (a measured one, per *A mechanism is stated only where it was
+measured*), or delete it. No headline or summary claims reach its own
 docstring's residual excludes, and a fix to one sentence over a population
 re-reads its siblings in that commit. Worked example: the repo-root
 `conftest.py` docstring at `6c3c2827`, its headline the mechanism, its
