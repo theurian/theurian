@@ -158,6 +158,7 @@ from theurian.domain.proposal import (
 )
 from theurian.domain.values import ContentHash, MediaType
 from theurian.security.content_secrets import MAX_FINDINGS, SecretFinding, scan_text
+from theurian.security.existence import exists, is_dir, is_file, is_symlink
 from theurian.security.paths import (
     MAX_SOURCE_FILE_BYTES,
     assert_no_symlink_escape,
@@ -446,9 +447,9 @@ _AT_BODY_CONTENT: Final = "the content of body"
 _AT_EVIDENCE: Final = "the evidence record as written"
 
 #: The errnos a ``chmod`` actually cures, for the accept-path read-failure remedy.
-#: An ``EISDIR``/``ENOTDIR``/``ENAMETOOLONG``/``ELOOP`` is the proposal's own input
-#: at fault, not a permission bit, so prescribing ``chmod`` for it over-claims the
-#: cause -- the mistake ``c7cf455`` corrected for :class:`PathEscapeError` (#233).
+#: An ``EISDIR``/``ENOTDIR``/``ENAMETOOLONG``/``ELOOP`` is not a permission bit, so
+#: prescribing ``chmod`` for it over-claims the cause -- the mistake ``c7cf455``
+#: corrected for :class:`PathEscapeError` (#233).
 _PERMISSION_ERRNOS: Final = frozenset({errno.EACCES, errno.EPERM})
 
 #: Checks a built migration document against the published JSON Schema, raising
@@ -1417,6 +1418,7 @@ class ProposalService:
             InputTooLargeError: If a file the accept path reads exceeds SEC-8's
                 size cap.
         """
+        location: _ProposalLocation | None = None
         try:
             location = self._require_directory(proposal_id)
             directory = location.directory
@@ -1436,12 +1438,12 @@ class ProposalService:
             self._refuse_if_a_replacement_breaks_an_existing_pin(moves)
         except OSError as exc:
             # Every line above probes or reads a directory whose permissions are
-            # a contributor's, through raw `is_symlink`/`is_file`/`exists`/`stat`
+            # a contributor's, through `is_symlink`/`is_file`/`exists`/`stat`
             # and read calls, and not one of them translated its own `OSError`:
             # the failure left `accept` as a bare `PermissionError`, so `--json`
             # published no `{error, remedy}` document at all (CP-2, #227). Which
             # call fires is an accident of the mode -- `0o000` on the directory
-            # reaches the evidence probe, `0o444` the `is_symlink` above it, and
+            # reaches its listing, `0o444` the `is_symlink` after it, and
             # an unreadable migration file the read inside the security layer --
             # so the clause spans the examination phase rather than any one of
             # them.
@@ -1451,7 +1453,7 @@ class ProposalService:
             # destinations back before it reports; a clause spanning both would
             # swallow that and describe a half-written tree as an unreadable
             # proposal.
-            raise self._unreadable(proposal_id, exc) from exc
+            raise self._unreadable(proposal_id, exc, looking_up=location is None) from exc
 
         # Outside the clause above for the same reason the pre-check is: this
         # reads `.theurian/config.yaml`, whose faults are the project's and not
@@ -1799,9 +1801,12 @@ class ProposalService:
         # `_scan_for_secrets` the run never got here at all.
         reached.append(_AT_EVIDENCE)
         evidence = location.directory / EVIDENCE_FILE
-        if not evidence.exists() and not evidence.is_symlink():
-            return
         try:
+            # Not followed, so a dangling or self-looping record is present and
+            # the read refuses it as a symlink. Followed, a dangling record
+            # would read as absent, and `block` would accept it unscanned.
+            if not exists(evidence, follow_symlinks=False):
+                return
             data = self._read_within_project(evidence)
         except (OSError, TheurianError) as exc:
             # CP-2's sixth translation site. This method runs outside `accept`'s
@@ -2393,7 +2398,7 @@ class ProposalService:
             # `exists(follow_symlinks=False)`, so a dangling symlink counts as
             # present: it is something in the way of this id, and answering "no
             # such proposal" for it would send the author to draft a duplicate.
-            if candidate.directory.exists(follow_symlinks=False)
+            if exists(candidate.directory, follow_symlinks=False)
         ]
         if len(present) > 1:
             raise self._ambiguous_locations(proposal_id, present)
@@ -2408,13 +2413,13 @@ class ProposalService:
                 remedy=f"List {' and '.join(searched)} to see which proposals are waiting.",
             )
         location = present[0]
-        if location.directory.is_symlink():
+        if is_symlink(location.directory):
             raise ProposalError(
                 f"Proposal {proposal_id.value} is a symlink, not a directory.",
                 remedy=f"A proposal is a real directory at {location.relative}. "
                 "Remove the link and put the directory itself there.",
             )
-        if not location.directory.is_dir():
+        if not is_dir(location.directory):
             raise ProposalError(
                 f"{location.relative} is not a directory, so it cannot be a proposal.",
                 remedy=f"Remove what is at {location.relative} and put the proposal directory "
@@ -2462,12 +2467,12 @@ class ProposalService:
         # `accept` translates it (#227).
         directory = location.directory
         entries = sorted(path for path in directory.iterdir() if is_migration_file_name(path.name))
-        # `is_file()` follows a symlink, so a name-matching link to an
+        # `is_file` follows a symlink, so a name-matching link to an
         # out-of-project file would otherwise count as the migration and have its
         # target's bytes read into a tracked file. It is rejected by name rather
         # than filtered, so the reader is told about the link, not sent to draft
         # again over a "missing" migration.
-        symlinked = [path.name for path in entries if path.is_symlink()]
+        symlinked = [path.name for path in entries if is_symlink(path)]
         if symlinked:
             raise ProposalError(
                 f"Proposal {proposal_id.value} holds a symlinked migration file: "
@@ -2475,7 +2480,7 @@ class ProposalService:
                 remedy="A proposal's migration is a real file. Remove the link and put "
                 "the migration itself there.",
             )
-        candidates = [path for path in entries if path.is_file()]
+        candidates = [path for path in entries if is_file(path)]
         if not candidates:
             raise self._no_migration_error(location, proposal_id)
         if len(candidates) > 1:
@@ -2647,7 +2652,7 @@ class ProposalService:
         fall through to an answer.
         """
         evidence = location.directory / EVIDENCE_FILE
-        if not evidence.exists() and not evidence.is_symlink():
+        if not exists(evidence, follow_symlinks=False):
             return None
         try:
             document = json.loads(self._read_within_project(evidence))
@@ -2682,7 +2687,9 @@ class ProposalService:
             "in .theurian/migrations/ for the migration this proposal drafted before re-drafting.",
         )
 
-    def _unreadable(self, proposal_id: ProposalId, error: OSError) -> ProposalError:
+    def _unreadable(
+        self, proposal_id: ProposalId, error: OSError, *, looking_up: bool
+    ) -> ProposalError:
         """The answer when the filesystem refuses a probe or a read on the accept path.
 
         Raised from the single clause in :meth:`accept` that spans the
@@ -2708,16 +2715,14 @@ class ProposalService:
           cure for the wrong file. :meth:`_permission_remedy` points ``chmod u+x``
           at the unsearchable directory when the parent is the one refused, and
           ``chmod u+rX`` at the named path otherwise.
-        * On any other errno -- ``EISDIR`` (a ``contentFile`` naming a directory),
-          ``ENOTDIR``, ``ENAMETOOLONG``, ``ELOOP`` -- no ``chmod`` cures it: the
-          cause is the proposal's own input, so the remedy names the
-          ``contentFile`` to correct and says nothing about permissions.
+        * On any other errno no ``chmod`` cures it; :meth:`_read_failure_remedy`
+          chooses what does.
 
         **The remedy never sends the reader to draft again.** A read the
         filesystem refused says nothing about whether this proposal's migration
         has already landed -- the two facts are unrelated -- and re-drafting an
         accepted proposal mints a second migration for a change already in
-        history (#89). So both branches point at ``.theurian/migrations/`` first,
+        history (#89). So every arm points at ``.theurian/migrations/`` first,
         exactly as the indeterminate-evidence remedy above does. What they *can*
         state outright is that nothing moved: every write on this path is in
         :meth:`_commit`, which the clause in :meth:`accept` deliberately excludes.
@@ -2727,7 +2732,7 @@ class ProposalService:
             f"Proposal {proposal_id.value} could not be examined: "
             f"{error.strerror or 'it could not be read'} at {named}. Nothing has been "
             "moved, and whether it can be accepted cannot be answered without reading it.",
-            remedy=self._read_failure_remedy(error, named),
+            remedy=self._read_failure_remedy(error, named, looking_up=looking_up),
         )
 
     #: What every read-failure remedy ends with, whatever cured the read: the
@@ -2739,17 +2744,35 @@ class ProposalService:
         "proposal drafted before re-drafting: a refused read is not evidence that nothing landed."
     )
 
-    def _read_failure_remedy(self, error: OSError, named: str) -> str:
-        """The cure for one accept-path read failure, chosen by its errno.
+    def _read_failure_remedy(self, error: OSError, named: str, *, looking_up: bool) -> str:
+        """The cure for one accept-path read failure, chosen by its errno and its call.
 
-        Permission failures earn a ``chmod``; everything else earns a neutral
-        remedy that names the input to correct, because ``chmod`` cures none of
-        ``EISDIR``/``ENOTDIR``/``ENAMETOOLONG``/``ELOOP``. A ``None`` errno is
-        treated as non-permission: a ``chmod`` prescribed for an unknown cause is
-        the over-claim this method exists to avoid.
+        Permission failures earn a ``chmod``. Every other errno earns a remedy
+        with no ``chmod``, because a ``chmod`` cures none of them, and a ``None``
+        errno is treated the same way: a ``chmod`` prescribed for an unknown
+        cause is the over-claim this method exists to avoid. Of those:
+
+        * While :meth:`_require_directory` is looking the proposal up, nothing
+          has read the migration, so the remedy names the location above the
+          path rather than a ``contentFile``. Keyed on that call and not on the
+          path: a ``contentFile`` of ``../knowledge`` makes the proposal
+          directory itself the body source, and that ``EISDIR`` is the
+          ``contentFile``'s
+          (``test_the_unreadable_remedy_does_not_prescribe_chmod_for_a_non_permission_fault``).
+        * The rest earns the ``contentFile`` remedy, written for the ``EISDIR``
+          and ``ENAMETOOLONG`` an authored ``contentFile`` produces.
         """
         if error.errno in _PERMISSION_ERRNOS:
             return f"{self._permission_remedy(error, named)}{self._MIGRATIONS_TAIL}"
+        if looking_up:
+            filename = error.filename
+            parent = str(Path(filename).parent) if isinstance(filename, str) else filename
+            return (
+                "No permission change cures that: correct "
+                f"{_names([_project_relative(parent, self._paths.root)])}, or a directory above "
+                f"it, so that {named} can be reached, then run theurian propose accept "
+                f"again.{self._MIGRATIONS_TAIL}"
+            )
         return (
             f"The migration names a contentFile the filesystem cannot read as a file ({named}); "
             "no permission change cures that. Correct the contentFile the migration names, then "
@@ -2867,7 +2890,7 @@ class ProposalService:
         inner ``id`` yields no lookup and falls to the name check plus
         :func:`_require_filename_matches_id`, which run either side of this.
         """
-        if destination.exists() or destination.is_symlink():
+        if exists(destination, follow_symlinks=False):
             raise MigrationNameTakenError(
                 f"{_names([destination.name])} is already in .theurian/migrations/. The name "
                 "carries the migration's id, so that migration is already in place.",
@@ -2941,7 +2964,12 @@ class ProposalService:
             destination = self._destination_of(content_file)
             tail = destination.relative_to(knowledge)
             source = directory / tail
-            if not source.exists():
+            # Before the probe and the `stat`, both of which follow a link: a
+            # symlinked body or body directory got its target's answer -- a
+            # permission remedy, "not in the proposal directory" -- instead of
+            # this refusal.
+            self._reject_symlink_in_chain(source)
+            if not exists(source):
                 raise ProposalError(
                     f"The migration names {_names([content_file])}, but "
                     f"{_names([tail.as_posix()])} is not in the proposal directory.",
@@ -2957,7 +2985,7 @@ class ProposalService:
                 source=source,
                 destination=destination,
                 data=data,
-                replaced=destination.exists(),
+                replaced=exists(destination),
                 revision_id=revision_id,
                 item_id=item_id,
             )
@@ -3027,7 +3055,7 @@ class ProposalService:
         current = root
         for part in relative.parts:
             current = current / part
-            if current.is_symlink():
+            if is_symlink(current):
                 raise ProposalError(
                     f"{_names([current.relative_to(root).as_posix()])} is a symlink; a "
                     "proposal's files and directories must all be real.",
@@ -3066,7 +3094,7 @@ class ProposalService:
         *different string* while landing on the *same file*, and a string key
         waved it through (the disclosure this re-key closes; the identical fix
         ``refuse_duplicate_content_files`` took for #210). ``move.replaced`` was
-        set from ``destination.exists()``, so the file is there and the ``stat``
+        set from ``exists(destination)``, so the file is there and the ``stat``
         resolves; a ``stat`` that fails anyway is an accept-path FS fault, left to
         :meth:`accept`'s examination-phase ``except OSError`` (this method runs
         inside it) rather than swallowed here.

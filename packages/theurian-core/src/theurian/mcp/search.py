@@ -111,6 +111,7 @@ from theurian.infrastructure.embedding import HashingEmbedding
 from theurian.infrastructure.sqlite.index_store import IndexBuildError, SqliteIndexStore
 from theurian.infrastructure.sqlite.store import SqliteCanonicalStore
 from theurian.mcp.results import excerpt, result_payload
+from theurian.security.existence import is_file
 
 #: Why the ranked path stood aside. Machine-readable, so a client can react
 #: without parsing prose — "rebuild your index" and "you asked for drafts an
@@ -521,15 +522,16 @@ def _searchable_file(paths: ProjectPaths, build_id: str) -> Path | Fallback:
     """
     try:
         path = paths.index_for(build_id)
-        present = path.is_file()
+        present = is_file(path)
     except (TheurianError, OSError):
         # Two families, one answer, and the `OSError` is the half #388 measured
         # missing. `index_for` refuses an id that resolves outside the state
         # directory -- `active-index.json` is derived, git-ignored and unsigned,
         # so any local process can put `../` in it (SEC-7) -- but it cannot
         # refuse one that is merely too long, because `Path.resolve()` in
-        # non-strict mode never stats. An `indexBuildId` of 234 characters or
-        # more therefore came back from it as a `Path` whose `is_file()` raised
+        # non-strict mode swallows the failure of the `lstat`s it makes. An
+        # `indexBuildId` of 234 characters or more therefore came back from it
+        # as a `Path` whose `is_file()` raised
         # `ENAMETOOLONG`, and `mcp/tools.py`'s `except TheurianError` boundary
         # does not catch an `OSError`: measured, `knowledge.search` answered the
         # SDK's `UnexpectedToolError` -- "Error executing tool" with no remedy at
