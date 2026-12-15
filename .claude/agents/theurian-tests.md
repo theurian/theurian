@@ -88,6 +88,25 @@ holds it (`path:line`, or a measurement pasted in the report), and names the key
 you used to search for the untouched ones; a report without that table is
 returned. (Burned in from #903's rounds 1–3; ruled on #921.)
 
+## A mechanism is stated only where it was measured
+
+A sentence saying *why* a site answers as it does (which argument, placement,
+branch or probe produces the outcome) holds only for the site and input shape
+whose single-change measurement you ran. Extending it to a sibling site, to
+another input shape (a loop at the leaf against one at an ancestor), or to one
+of two changes landed together is a new claim: revert that one change at that
+one site, run that shape beside an unmutated control, and state what moved.
+Where only the reverts together move it, write "both together", never either
+alone. A site or shape you did not measure gets its outcome, not a mechanism;
+the report table above pairs each such sentence with its revert. Burned in
+after two PRs caught it: guard reasons whose mechanism held for a leaf loop and
+not an ancestor one
+([#1142 round 1](https://github.com/theurian/theurian/pull/1142#issuecomment-7575036603),
+H1), then prose crediting `follow_symlinks=False` alone where only the argument
+and the probe's placement together reopen main's traceback
+([#1143 round 1](https://github.com/theurian/theurian/pull/1143#issuecomment-7718786450),
+H1).
+
 ## This project's specific traps
 
 - **ULIDs are Crockford base32** — no `I`, `L`, `O`, `U`. `01K1IDX...` is
