@@ -1,0 +1,38 @@
+apiVersion: theurian.dev/v1
+id: 01M9W4BQFGFRX4F632KAD324QV
+createdAt: '2026-12-15T05:56:14+00:00'
+author: Takehide Uchida
+description: 'Re-seed the served ADR-0011 twin from its current source: the corpus pins docs/adr/0011-local-mcp-authentication.md
+  as it stood at f6b8a874, and c5b918b0 (#1132) moved the tracked document since.'
+operations:
+- op: createItem
+  itemId: architecture.local-mcp-authentication
+  kind: architecture
+  namespace: architecture
+  owner: theurian-maintainers
+- op: upsertRevision
+  itemId: architecture.local-mcp-authentication
+  revisionId: 01M9W4BQFGFRX4F632KAD324QW
+  expectedRevision: 01M4D4DAH20ZQ0TW9QBPD4ADKR
+  contentFile: ../knowledge/architecture/local-mcp-authentication.01M9W4BQFGFRX4F632KAD324QW.md
+  contentSha256: 6ffb697aa2222654de781620b5f9a968760004c75f11004d59dac0037701d7b5
+  metadata:
+    title: 'ADR-0011: Local MCP authentication and token handling'
+    contentType: text/markdown
+    kind: architecture
+    namespace: architecture
+    status: approved
+    owner: theurian-maintainers
+    trustLevel: reviewed
+    sensitivity: public
+    labels:
+    - adr
+    - adr-0011
+    scope:
+      paths:
+      - packages/theurian-core/**
+    sourceAnchors:
+    - provider: git
+      sourceUri: https://github.com/theurian/theurian.git
+      commitSha: c5b918b09b163fc6e1cc7842cc8d5ee17c23eae4
+      filePath: docs/adr/0011-local-mcp-authentication.md
