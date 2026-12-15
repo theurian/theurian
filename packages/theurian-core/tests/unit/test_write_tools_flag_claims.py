@@ -106,8 +106,9 @@ the daemon really registers the tools and answers ``true`` over the wire. That i
 walk beside ``test_no_registered_tool_can_reach_a_canonical_write``. Every arm
 here would pass against a daemon that registered nothing and declared ``true``.
 
-Pure: it reads nine repository files -- ``mcp/tools.py`` three times, for the
-coupling value, its capability comment and its module docstring -- and opens no
+Pure: it reads nine repository files -- ``mcp/tools.py`` four times, for the
+coupling value, the tool counts two narrations state, its capability comment and
+its module docstring -- and opens no
 database, no socket and no temporary directory.
 """
 
@@ -121,6 +122,7 @@ from collections.abc import Callable
 from typing import Final
 
 import pytest
+from threat_model_claims import WORD_FOR_COUNT
 from write_lock_claims import REPO_ROOT
 
 pytestmark = pytest.mark.unit
@@ -364,6 +366,12 @@ def _module_docstring(source: pathlib.Path) -> str:
     return _flattened(docstring)
 
 
+#: The two tool counts the README and the daemon comment narrate, spelled from the same
+#: registration the coupling arm reads, so a registration moves them without an edit here.
+_REGISTERED: Final = _registered_tool_names(_tools_tree())
+_EVERY_TOOL: Final = WORD_FOR_COUNT[len(_REGISTERED)]
+_READ_SIDE: Final = WORD_FOR_COUNT[len(_REGISTERED - _WRITE_INTENT_TOOL_NAMES)]
+
 #: Each record that **narrates** the flag's value, what it must say, and what it
 #: must not, per published value.
 #:
@@ -409,7 +417,7 @@ _ERA_NARRATIONS: Final[tuple[tuple[str, str, tuple[str, ...], tuple[str, ...]], 
             "`system.capabilities` reports `writeTools: true` — the write-intent *MCP* "
             "tools `knowledge.proposeChange` and `knowledge.generateMigrationDraft` exist "
             "(ADR-0032)",
-            "gets the same ten tools this daemon exposes",
+            f"gets the same {_EVERY_TOOL} tools this daemon exposes",
             "Most read; the `knowledge.proposeChange` and "
             "`knowledge.generateMigrationDraft` write-intent tools emit a proposal a human "
             "reviews and merges, never approved knowledge",
@@ -537,7 +545,7 @@ _ERA_NARRATIONS: Final[tuple[tuple[str, str, tuple[str, ...], tuple[str, ...]], 
         "daemon/server.py (the @_tool-count comment)",
         "daemon-comment",
         (
-            "the seven read-side tools sit far below this",
+            f"the {_READ_SIDE} read-side tools sit far below this",
             "write-intent tools B4 registered, ``knowledge.proposeChange`` and",
         ),
         ("every tool registered today is read-side",),

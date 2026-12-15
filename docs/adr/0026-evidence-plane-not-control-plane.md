@@ -148,6 +148,14 @@ Held by tests today — **one clause of the three**:
 > draft-only (the facade named in the bullet above), so what a caller gained is
 > the ability to *propose* a change, and approving one still happens off this
 > surface. Proposing is not approving, orchestrating, or enforcing.
+>
+> `traceability: true` is that case a fourth time, recorded here because this
+> paragraph opens by naming it as the flag that still reads `false`. #1034
+> registered `knowledge.trace`, the tool it advertises, and no capability flag
+> reads `false` now. It moved *with* the feature. It is a read-side flag: what
+> a caller gained is a bounded walk over recorded edges and knowledge relations,
+> gated hop by hop, and the walk gates nothing. `test_mcp_tools.py` asserts the
+> value, now `True`.
 
 Held by prose and review, not by a test:
 

@@ -9,6 +9,7 @@ publishing a relation to it from a visible item: one gate, two answers about one
 from __future__ import annotations
 
 import contextlib
+import json
 import sqlite3
 import subprocess
 from datetime import UTC, datetime
@@ -17,6 +18,7 @@ from typing import Any, Final, override
 
 import pytest
 from git_harness import commit_migrations
+from mcp.server.mcpserver.exceptions import ToolError as SdkToolError
 from mcp.types import CallToolResult, TextContent
 from migration_fixtures import body_pin
 from tool_result import structured_payload
@@ -26,9 +28,11 @@ from theurian.application.project_service import ProjectPaths, ProjectRegistry, 
 from theurian.cli.main import app
 from theurian.daemon.runner import build_server
 from theurian.domain.context import RequestContext
-from theurian.domain.enums import Sensitivity
-from theurian.domain.identifiers import ItemId, ProjectId
-from theurian.infrastructure.sqlite.store import SqliteCanonicalStore
+from theurian.domain.enums import RelationType, Sensitivity, TraceNodeType
+from theurian.domain.identifiers import EdgeId, ItemId, ProjectId
+from theurian.domain.specification import TraceabilityEdge, TraceNode
+from theurian.infrastructure.sqlite.connection import write_transaction
+from theurian.infrastructure.sqlite.store import SqliteCanonicalStore, SqliteWriter
 from theurian.mcp import tools
 from theurian.mcp.tools import _gated_endpoint
 
@@ -238,3 +242,72 @@ def test_the_endpoint_gate_withholds_a_row_with_no_current_revision(
 
     assert gated[GHOST] is None
     assert gated[PEER] is not None, "positive control: an approved, revisioned endpoint clears"
+
+
+@pytest.fixture(scope="module")
+def traced(
+    corpora: tuple[ProjectRegistry, ProjectRegistry], tmp_path_factory: pytest.TempPathFactory
+) -> tuple[ProjectRegistry, ProjectRegistry]:
+    """`corpora`, each given the same recorded edges and walk record, as one Git history gives.
+
+    Written directly, `CODE -> KNOWLEDGE` as decision 1's only edge source writes
+    them: one edge reaches SOURCE, the other GHOST.
+    """
+    lock = tmp_path_factory.mktemp("traced") / "write.lock"
+    for registry in corpora:
+        with write_transaction(_database(registry), lock) as connection:
+            writer = SqliteWriter(connection)
+            for number, item_id in enumerate((SOURCE, GHOST)):
+                writer.add_traceability_edge(
+                    TraceabilityEdge(
+                        EdgeId(f"01K1TRACE{number:017d}"),
+                        ProjectId(PROJECT),
+                        TraceNode(TraceNodeType.CODE, "src/auth.py"),
+                        RelationType.RELATED_TO,
+                        TraceNode(TraceNodeType.KNOWLEDGE, item_id),
+                        (),
+                        1.0,
+                        NOW,
+                        "a" * 40,
+                    )
+                )
+            writer.record_walk("c" * 40, None, False, False, None)
+    return corpora
+
+
+async def _trace(registry: ProjectRegistry, start_id: str) -> str:
+    try:
+        result = await build_server(registry).call_tool(
+            "knowledge.trace", {"projectId": PROJECT, "startId": start_id}
+        )
+    except SdkToolError as refused:
+        return f"refused: {refused}"
+    assert isinstance(result, CallToolResult)
+    [block] = result.content
+    assert isinstance(block, TextContent)
+    return block.text
+
+
+@pytest.mark.asyncio
+async def test_a_trace_reaches_a_revisionless_item_by_neither_hop(
+    traced: tuple[ProjectRegistry, ProjectRegistry],
+) -> None:
+    """The trace face: a relation and a recorded edge on SOURCE's walk both name GHOST."""
+    revisionless, absent = traced
+
+    probe = await _trace(revisionless, SOURCE)
+
+    assert [node["nodeId"] for node in json.loads(probe)["nodes"]] == [SOURCE, "src/auth.py", PEER]
+    assert probe == await _trace(absent, SOURCE)
+
+
+@pytest.mark.asyncio
+async def test_a_trace_started_at_a_revisionless_item_is_refused_as_an_absent_one(
+    traced: tuple[ProjectRegistry, ProjectRegistry],
+) -> None:
+    revisionless, absent = traced
+
+    refused = await _trace(revisionless, GHOST)
+
+    assert refused == await _trace(absent, GHOST)
+    assert refused.endswith(f"{GHOST!r} is not present in project {PROJECT!r}.")

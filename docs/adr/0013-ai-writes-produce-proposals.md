@@ -395,6 +395,9 @@ Landed in Phase B slice B4, by the write-intent MCP tool surface
   carries the count, so it moves on every registration. Named here because the
   Milestone-3 list above still cites the oldest of the three, and an accepted ADR
   records what was true when it was written.
+  *Amended 2026-12-08 (#1034):* registering `knowledge.trace` renamed it a
+  third time, to `::test_the_tool_set_is_exactly_the_published_eleven`, an
+  equality with a literal list of the eleven names.
 
 - **The session's coverage set is derived from the daemon, so a third
   write-intent tool joins it by registering.** This was recorded as owed to slice

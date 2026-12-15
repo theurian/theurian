@@ -237,6 +237,7 @@ ARGUMENT_VALUES: Final[dict[str, Any]] = {
     "projectId": PROJECT_ID,
     "query": "authentication",
     "itemId": ITEM_ID,
+    "startId": ITEM_ID,
     # The write-intent tools' required fields (ADR-0032). The sweep fills only
     # *required* arguments, so a `proposeChange` call carries no source anchor and
     # no `authored-in-theurian` label and meets an INV-8 refusal -- which

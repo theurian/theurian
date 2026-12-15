@@ -2055,14 +2055,9 @@ async def test_capabilities_report_what_is_and_is_not_built(registry: ProjectReg
         "uniform refusal it needs, is #575's -- and it is the change that would move "
         "this value, which is why the value is pinned rather than merely present."
     )
-    assert result["capabilities"]["traceability"] is False, (
-        "no tool answers FR-T3's questions -- which code implements a spec, which "
-        "tests verify one. `CanonicalStore.list_traceability_edges` is declared on "
-        "the port and called from nowhere in `src/`, and `knowledge.get`'s "
-        "`relations` come from `list_relations`, which walks knowledge-to-knowledge "
-        "relations rather than traceability edges. A client reading `true` would "
-        "offer a query the server cannot serve, so flip this in the change that "
-        "ships the tool, not ahead of it."
+    assert result["capabilities"]["traceability"] is True, (
+        "`knowledge.trace` serves a bounded traversal of recorded edges (#1034); "
+        "the flag answers that and claims none of FR-T3's questions."
     )
     assert result["version"] == __version__, (
         "re-publishes the same `__version__` process constant `theurian "

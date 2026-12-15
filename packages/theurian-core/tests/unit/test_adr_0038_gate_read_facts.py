@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import ast
 import textwrap
+from collections.abc import Callable
 from typing import Final
 
 import pytest
@@ -413,22 +414,32 @@ def test_the_only_session_factory_annotation_in_src_is_result_gates_store_factor
     )
 
 
-def test_the_relation_gate_has_one_call_site_and_it_is_in_knowledge_get() -> None:
-    """RED means `_relation_is_visible` gained a caller, or moved out of `knowledge_get`.
+def test_the_relation_gate_is_reached_from_knowledge_get_and_knowledge_trace_alone() -> None:
+    """RED means `_relation_is_visible` or `_trace_gates` gained a caller, or lost one.
 
-    The records say shipped wiring always hands it the concrete store that
-    `knowledge_get` opens; that holds only while it has no other caller.
+    The records say shipped wiring always hands it the concrete store the calling
+    tool opens: `knowledge_get` calls it, and `knowledge_trace` reaches it through
+    `_trace_gates`. Both open a `SqliteCanonicalStore`, and a third caller of either
+    is unchecked against that until it is added here.
     """
 
-    def call(node: ast.AST) -> str | None:
-        match node:
-            case ast.Call(
-                func=ast.Name(id="_relation_is_visible")
-                | ast.Attribute(attr="_relation_is_visible")
-            ):
-                return "_relation_is_visible"
-        return None
+    def calls(name: str) -> Callable[[ast.AST], str | None]:
+        def call(node: ast.AST) -> str | None:
+            match node:
+                case ast.Call(func=ast.Name(id=called) | ast.Attribute(attr=called)) if (
+                    called == name
+                ):
+                    return name
+            return None
 
-    assert _sites(_trees(SRC), call) == {
-        (SRC + "mcp/tools.py", "knowledge_get", "_relation_is_visible")
-    }, f"callers of `_relation_is_visible`: {sorted(_sites(_trees(SRC), call))}"
+        return call
+
+    tools = SRC + "mcp/tools.py"
+
+    assert _sites(_trees(SRC), calls("_relation_is_visible")) == {
+        (tools, "knowledge_get", "_relation_is_visible"),
+        (tools, "_trace_gates", "_relation_is_visible"),
+    }
+    assert _sites(_trees(SRC), calls("_trace_gates")) == {
+        (tools, "knowledge_trace", "_trace_gates")
+    }

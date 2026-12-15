@@ -1471,6 +1471,7 @@ KNOWN_TOOL_NAMES = frozenset(
         "knowledge.search",
         "knowledge.get",
         "knowledge.status",
+        "knowledge.trace",
         "project.list",
         "review.findings",
         # `review.search` serves review *evidence* -- ingested pull requests,

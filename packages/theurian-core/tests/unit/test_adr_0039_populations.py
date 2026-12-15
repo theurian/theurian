@@ -201,6 +201,7 @@ _TABLED: Final = {
         "MCP knowledge.proposeChange and review.generateKnowledgeCandidate",
         "_closed_value",
     ),
+    ("mcp/tools.py", "knowledge_trace"): ("MCP knowledge.trace", "_closed_value"),
     ("cli/propose_commands.py", "propose_draft"): ("theurian propose --kind", "--kind"),
 }
 
@@ -260,6 +261,7 @@ REFERENCES: Final = {
     ("infrastructure/sqlite/store.py", "_relation_from_row", "construction"): 1,
     ("infrastructure/sqlite/store.py", "_revision_from_row", "construction"): 1,
     ("mcp/tools.py", "knowledge_propose_change", "_closed_value"): 1,
+    ("mcp/tools.py", "knowledge_trace", "_closed_value"): 1,
     ("mcp/tools.py", "review_generate_knowledge_candidate", "_closed_value"): 1,
 }
 
@@ -440,10 +442,12 @@ def test_every_entry_point_the_schema_does_not_guard_has_its_table_row() -> None
     ]
     assert reachable == set(_TABLED)
     for label, token in _TABLED.values():
-        [cell] = [text for first, text in rows.items() if first.startswith(label)]
-        assert token in cell or any(label in text and token in text for text in amendments), (
-            f"neither the {label!r} row nor an amendment naming it names {token!r}"
-        )
+        cells = [text for first, text in rows.items() if first.startswith(label)]
+        assert len(cells) <= 1, f"{len(cells)} table rows start {label!r}"
+        # An amendment stands in for a row, which test_adr_0040_claims's append-only guard refuses.
+        assert any(token in cell for cell in cells) or any(
+            label in text and token in text for text in amendments
+        ), f"neither the {label!r} row nor an amendment naming it names {token!r}"
 
 
 def test_the_wire_enumerated_sets_reach_an_mcp_decoder_outside_the_population() -> None:

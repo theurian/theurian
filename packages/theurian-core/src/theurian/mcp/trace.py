@@ -20,7 +20,7 @@ from typing import Any, Final, NoReturn
 
 from theurian.domain.context import RequestContext
 from theurian.domain.enums import RelationType, TraceNodeType
-from theurian.domain.errors import InvalidIdentifierError
+from theurian.domain.errors import InvalidIdentifierError, TheurianError
 from theurian.domain.identifiers import ItemId
 from theurian.domain.knowledge import KnowledgeItem, KnowledgeRelation
 from theurian.domain.specification import TraceabilityEdge, TraceNode
@@ -31,13 +31,39 @@ MAX_DEPTH: Final = 4
 DEFAULT_DEPTH: Final = 2
 MAX_NODES: Final = 100
 MAX_EDGES: Final = 500
+#: ``startId``'s published ``maxLength``.
+MAX_START_ID_CHARS: Final = 1000
+#: ``startType``'s, ``direction``'s and ``edgeType``'s published ``maxLength``. A registering
+#: handler must apply it through ``bounded`` before ``_closed_value``, the parse ADR-0040
+#: decision 8 keeps in the handler.
+MAX_VOCABULARY_CHARS: Final = 200
 
 type EndpointRead = Callable[[ItemId], KnowledgeItem | None]
 type RelationGate = Callable[[KnowledgeRelation], bool]
 
 
+class TraceQueryError(TheurianError):
+    """A trace request outside its bounds; ``_forwarding`` republishes the message as is."""
+
+
+def bounded(name: str, value: str, limit: int) -> str:
+    """``value``, or a refusal giving its length and never quoting it."""
+    if len(value) > limit:
+        msg = (
+            f"`{name}` is {len(value)} characters long, and a trace accepts at most "
+            f"{limit}. Nothing was traced. Send a shorter `{name}`."
+        )
+        raise TraceQueryError(msg)
+    return value
+
+
 class TraceDirection(StrEnum):
-    """Which way a recorded edge is followed from the node being expanded."""
+    """Which way a recorded traceability edge is followed from the node being expanded.
+
+    A relation hop ignores it (decided 2026-12-08, #1034): a node's
+    ``knowledge_relations`` rows are followed whichever end it holds, as ``knowledge.get``
+    lists them, because either end of an invertible type can state the relation.
+    """
 
     OUTGOING = "outgoing"
     INCOMING = "incoming"
@@ -57,6 +83,10 @@ def run_trace(  # noqa: PLR0913 -- the request's parameters, its two gates and t
     relation_visible: RelationGate,
     refuse_start: Callable[[], NoReturn],
 ) -> dict[str, Any]:
+    bounded("startId", start.node_id, MAX_START_ID_CHARS)
+    if not 1 <= depth <= MAX_DEPTH:
+        msg = f"`depth` must be between 1 and {MAX_DEPTH}."
+        raise TraceQueryError(msg)
     walk = _Walk(
         store=store,
         context=context,
@@ -163,20 +193,35 @@ class _Walk:
 
     def expand(self, node: TraceNode) -> list[TraceNode]:
         added: list[TraceNode] = []
+        # Once truncated, nothing more is listed, gate-read or admitted, in this node's
+        # loops or the rest of the frontier: the response holds what came before the limit.
+        if self.truncated:
+            return added
         for edge in self._edges_at(node):
             if not self._edge_passes(edge) or edge.edge_id.value in self._seen_edges:
                 continue
             other = edge.target if edge.source == node else edge.source
-            if self._admit(other, added):
-                self._seen_edges.add(edge.edge_id.value)
-                self.edges.append(edge)
-        if node.node_type is TraceNodeType.KNOWLEDGE:
-            for relation in self._store.list_relations_by_literal_id(
+            if not self._admit(other, added):
+                break
+            self._seen_edges.add(edge.edge_id.value)
+            self.edges.append(edge)
+        if node.node_type is TraceNodeType.KNOWLEDGE and not self.truncated:
+            for listed in self._store.list_relations_by_literal_id(
                 self._context, ItemId(node.node_id)
             ):
-                if self._edge_type is not None and relation.relation_type is not self._edge_type:
-                    continue
-                if not self._relation_visible(relation):
+                # `edgeType` matches either form of an invertible row and publishes the
+                # form equal to it, so a filtered trace answers the same from either end
+                # (decided 2026-12-08, #1034). Unfiltered, the form listed is kept.
+                relation = next(
+                    (
+                        r
+                        for r in (listed, listed.inverse)
+                        if r is not None
+                        and (self._edge_type is None or r.relation_type is self._edge_type)
+                    ),
+                    None,
+                )
+                if relation is None or not self._relation_visible(relation):
                     continue
                 # One key for a row and its mirror, so both ends publish it once; a
                 # database storing both orientations of one pair publishes one row.
@@ -189,18 +234,19 @@ class _Walk:
                     continue
                 near = relation.source_item_id.value == node.node_id
                 far = relation.target_item_id if near else relation.source_item_id
-                if self._admit(TraceNode(TraceNodeType.KNOWLEDGE, far.value), added):
-                    self._seen_relations.add(row)
-                    self.relations.append(
-                        {
-                            # Not `node`: an incoming non-invertible row is returned
-                            # unmirrored, and would read as a self-edge (#812).
-                            "nodeId": relation.source_item_id.value,
-                            "relationType": relation.relation_type.value,
-                            "targetItemId": relation.target_item_id.value,
-                            "note": relation.note,
-                        }
-                    )
+                if not self._admit(TraceNode(TraceNodeType.KNOWLEDGE, far.value), added):
+                    break
+                self._seen_relations.add(row)
+                self.relations.append(
+                    {
+                        # Not `node`: an incoming non-invertible row is returned
+                        # unmirrored, and would read as a self-edge (#812).
+                        "nodeId": relation.source_item_id.value,
+                        "relationType": relation.relation_type.value,
+                        "targetItemId": relation.target_item_id.value,
+                        "note": relation.note,
+                    }
+                )
         return added
 
     def _edges_at(self, node: TraceNode) -> list[TraceabilityEdge]:

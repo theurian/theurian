@@ -141,6 +141,9 @@ The entry points an unknown value can reach refuse it as follows:
   `knowledge.get` gate is no longer two calls in `knowledge_get`: the row
   `get_item_metadata` returns is judged by `_readable_row`. Amendment 4 gives
   the row's `mcp/tools.py` lines as they now stand.
+  *Amended in Amendment 5 (#1034):* a further entry point, MCP
+  `knowledge.trace`'s `edgeType` through `_closed_value`, is not a row of the
+  table. Amendment 5 gives it.
 ### The derived store
 
 The state hash's inputs are the migration ids and checksums, the body checksums,
@@ -261,6 +264,8 @@ scan to them:
   to `tool-context`, `retrieval-result` and `retrieval-metadata` — and the
   claims pin holds the population of that canonical spelling only, not every
   reference;
+  *Amended in Amendment 5:* it prints 11, the eleventh from
+  `knowledge-trace-input.schema.json` to `tool-context`.
 - a custom `format` value a client registers, which closes membership for that
   client though JSON Schema 2020-12 treats it as an annotation (#858);
 - a `pattern` that closes a value without spelling a member, a character class
@@ -448,6 +453,9 @@ whose other hits sit on refusal paths, `_closed_value`'s among them, which lists
 `KnowledgeKind`: under `mcp/`, it appears only as the two `_closed_value`
 inputs above, and the one `.kind` published is the review record's
 (`mcp/review_search.py:523`).
+  *Amended in Amendment 5 (#1034):* `knowledge.trace` publishes a
+  `relationType` in two more fields, under a response schema that does not
+  enumerate it. Amendment 5 gives them.
 
 **`status`, `sensitivity` and `trustLevel` are enumerated on the wire.**
 `knowledge-search-response`
@@ -684,6 +692,8 @@ change from one written after it.
    `relations`, and an operation
    name in `knowledge.generateMigrationDraft`'s `operations`. A later change that
    publishes one of them as a wire `enum` re-opens this decision.
+   *Amended in Amendment 5 (#1034):* four fields, with `knowledge.trace`'s
+   two. Amendment 5 gives them.
 10. **`theurian compat check` does not surface an enum mismatch, and roadmap §4's
     third clause — "make `compat check` detect it" — is declined.** `compat
     check` is the plugin-to-Core axis and reads no project (*Context*). An enum
@@ -1029,3 +1039,98 @@ packages/theurian-core/src/theurian/cli/propose_commands.py:152:        Knowledg
 >   `_relation_is_visible` → `_gated_endpoint` → `get_item_exact_metadata` →
 >   `_item_from_row`, the read at `:1154`. The item's other cites stay dated to
 >   `f0e4d754`, as its 0.5.1 correction gives them.
+
+## Amendment 5 — `knowledge.trace` is registered: an entry point, a cross-file `$ref` and two published fields (2026-12-08, #1034)
+
+> **This is an append-only amendment.** Registering `knowledge.trace` moves
+> four things *Context* and decision 9 state. None of their lines is edited,
+> since ADR-0040's claims pin holds every line this record had at `5ad30799` in
+> place (Amendment 2); each carries a marker pointing here. What this amendment
+> gives as current is read at `74a8d5a4`, a commit on the branch of #1034's
+> registration pull request.
+>
+> - **MCP `knowledge.trace`, its `edgeType`, through `_closed_value`** is an
+>   entry point the table does not hold. The input schema checks the value's
+>   type and length and publishes no `enum` for it (ADR-0040 decision 8), so an
+>   unknown member reaches the handler, which bounds it at 200 characters
+>   (`bounded`) and then calls `_closed_value(RelationType, …, "edgeType")`
+>   (`mcp/tools.py:2600-2602`). The refusal is a `ToolError`, as for the `kind`
+>   row's tools:
+>   `` `edgeType` must be one of: implements, implemented_by, supersedes, superseded_by, depends_on, constrained_by, verified_by, reviewed_by, contradicts, related_to, derived_from, evidenced_by, rejects, exception_to. ``
+>   It names the field and the valid set, not the value. Measured: `_closed_value`
+>   called with `traces_to`; `related_to` accepted.
+>   `test_a_value_outside_a_vocabulary_is_refused_naming_the_vocabulary[edgeType]`
+>   (`test_knowledge_trace.py`) calls `knowledge.trace` with an `edgeType` that
+>   is no member and asserts that message, behind the SDK's
+>   `Error executing tool knowledge.trace: ` prefix. The same handler parses
+>   `startType` into `TraceNodeType`, which is outside *Context*'s key
+>   (Amendment 1).
+> - **The pasted run.** *Context*'s second command finds a `_closed_value` call
+>   only when the call and its class share a line. `knowledge.trace`'s call
+>   wraps, leaving the class on the continuation line, so the command as written
+>   prints only the two calls Amendment 2's run printed. The run below widens
+>   it by one alternative, a line opening with one of the three classes and a
+>   comma, and prints the three calls the claims pin's key finds; the other two
+>   commands are run as written. Re-run on 2026-12-08 at the same commit,
+>   `74a8d5a4`, on the branch of #1034's registration pull request:
+
+```console
+$ git grep -n -E 'KnowledgeKind\(|RelationType\(|OperationKind\(' -- packages/theurian-core/src
+packages/theurian-core/src/theurian/application/okf_import.py:288:        return KnowledgeKind(concept.kind)
+packages/theurian-core/src/theurian/application/proposal_service.py:4074:            kind = OperationKind(raw)
+packages/theurian-core/src/theurian/domain/enums.py:57:class KnowledgeKind(StrEnum):
+packages/theurian-core/src/theurian/domain/enums.py:73:class RelationType(StrEnum):
+packages/theurian-core/src/theurian/domain/migration.py:51:class OperationKind(StrEnum):
+packages/theurian-core/src/theurian/infrastructure/filesystem/migration_loader.py:1670:                kind_=KnowledgeKind(payload["kind"]),
+packages/theurian-core/src/theurian/infrastructure/filesystem/migration_loader.py:1690:                relation_type=RelationType(payload["relationType"]),
+packages/theurian-core/src/theurian/infrastructure/filesystem/migration_loader.py:1697:                relation_type=RelationType(payload["relationType"]),
+packages/theurian-core/src/theurian/infrastructure/filesystem/migration_loader.py:1899:            kind=KnowledgeKind(metadata["kind"]),
+packages/theurian-core/src/theurian/infrastructure/sqlite/store.py:1828:        kind=KnowledgeKind(row["kind"]),
+packages/theurian-core/src/theurian/infrastructure/sqlite/store.py:1854:            kind=KnowledgeKind(row["kind"]),
+packages/theurian-core/src/theurian/infrastructure/sqlite/store.py:1931:        relation_type=RelationType(row["relation_type"]),
+packages/theurian-core/src/theurian/infrastructure/sqlite/store.py:1966:        relation_type=RelationType(row["relation_type"]),
+$ git grep -n -E '_closed_value\((KnowledgeKind|RelationType|OperationKind),|^[[:space:]]+(KnowledgeKind|RelationType|OperationKind), ' -- packages/theurian-core/src
+packages/theurian-core/src/theurian/mcp/tools.py:2601:                RelationType, bounded("edgeType", edgeType, MAX_VOCABULARY_CHARS), "edgeType"
+packages/theurian-core/src/theurian/mcp/tools.py:3566:                kind=_closed_value(KnowledgeKind, kind, "kind"),
+packages/theurian-core/src/theurian/mcp/tools.py:3726:                    kind=_closed_value(KnowledgeKind, kind, "kind"),
+$ git grep -n -E '^[[:space:]]+(KnowledgeKind|RelationType|OperationKind)( \| None)?,' -- packages/theurian-core/src/theurian/cli
+packages/theurian-core/src/theurian/cli/propose_commands.py:152:        KnowledgeKind | None, typer.Option("--kind", help="What sort of knowledge (required).")
+```
+
+> Of the first command's thirteen lines, three are class statements and four
+> the loader's constructions, as in Amendment 2's run; the six construction
+> sites left are `okf_import.py:288`, `proposal_service.py:4074` and the
+> store's `:1828`, `:1854`, `:1931` and `:1966`, the last `_edge_from_row`'s.
+> Amendment 2 closes by saying nothing under `packages/theurian-core/src`
+> calls `list_traceability_edges` yet. That was already false at `d162aead`,
+> the merge of the traversal engine in #1136: `_Walk._edges_at` in
+> `mcp/trace.py` calls it, and `knowledge.trace` now reaches that call.
+>
+> - **The cross-file `$ref` count.** *What the scan cannot report* says
+>   `git grep -n -E '"\$ref": *"[^#"]' -- schemas` prints 10. It prints 11; the
+>   eleventh is `knowledge-trace-input.schema.json`'s `allOf` to
+>   `tool-context`. The targets are still `tool-context`, `retrieval-result`
+>   and `retrieval-metadata`, so none points into `migration.schema.json`.
+>   `test_the_cross_file_ref_population_is_held_exact`
+>   (`test_adr_0039_schemas.py`) holds the eleven (file, target) pairs, each
+>   once.
+> - **Values in response fields.** *Context* says values travel un-enumerated
+>   in two response fields, neither under a response schema, and decision 9
+>   names the same two. `knowledge.trace` publishes a `relationType` in two
+>   more, on each `edges` entry and each `relations` entry
+>   (`mcp/trace.py:138`, `:242`), both under
+>   `knowledge-trace-response.schema.json`, which types each as a string with
+>   no `enum`. A client meets a member it does not know there as an
+>   unrecognised string, as in the other two, and *Context*'s key,
+>   `git grep -n -E '"operations"|"relationType"|\.value for ' -- packages/theurian-core/src/theurian/mcp`,
+>   now also prints those two lines.
+>   `test_a_governed_value_is_published_only_in_the_pinned_unenumerated_response_fields`
+>   (`test_adr_0039_wire.py`) holds the dict literals under `mcp/` that publish a
+>   `relationType` or `operations` key as exactly four, in `knowledge_get`,
+>   `_drafted_migration_payload`, and `mcp/trace.py`'s `_edge_payload` and
+>   `expand`, and the trace response schema's two `relationType` fields as a
+>   string with no `enum`. *Context*'s scan still finds no
+>   `relationType` member outside the migration schema, so decision 9's ground
+>   holds as far as that scan reaches. Under `mcp/`, `KnowledgeKind` still
+>   appears only as the two `_closed_value` inputs, so no MCP response
+>   publishes one.

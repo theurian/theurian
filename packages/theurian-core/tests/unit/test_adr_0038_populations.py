@@ -96,11 +96,22 @@ def test_the_traceability_edge_methods_are_referenced_by_the_collector_trace_and
     expected = {
         "add_traceability_edge": (
             {PORT, STORE},
-            {tests + "test_canonical_store.py", filters},
+            {
+                tests + "test_canonical_store.py",
+                filters,
+                tests + "test_knowledge_trace.py",
+                tests + "test_revisionless_endpoint.py",
+                tests + "test_trace_relation_hops.py",
+            },
         ),
         "list_traceability_edges": (
             {PORT, STORE},
-            {SRC + "mcp/trace.py", tests + "test_canonical_store.py", filters},
+            {
+                SRC + "mcp/trace.py",
+                tests + "test_canonical_store.py",
+                filters,
+                tests + "test_trace_relation_hops.py",
+            },
         ),
         "replace_traceability_edges": (
             {STORE},

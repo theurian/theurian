@@ -2326,6 +2326,9 @@ the property as it was written and states what actually holds it:
   capability-**key** set in `test_mcp_tools.py` did **not** move, and could not
   have — registering a tool adds no capability *key*, and `writeTools` was
   already one of them.
+  *Amended 2026-12-08 (#1034):* registering `knowledge.trace` renamed the
+  tool-set equality again; the name to look it up under is now
+  `::test_the_tool_set_is_exactly_the_published_eleven`.
 
   **The coupling is what got pinned, and it is a new test rather than one of the
   above**: `tests/unit/test_write_tools_flag_claims.py::test_writetools_reads_true_exactly_when_a_write_intent_tool_is_registered`
