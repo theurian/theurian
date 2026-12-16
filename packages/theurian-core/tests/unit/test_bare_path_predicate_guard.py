@@ -119,11 +119,10 @@ def violations(produced: set[Key], allowed: dict[Key, str]) -> list[str]:
     ]
 
 
-_1C: Final = "deferred: #1042 cluster 1c"
 _1D: Final = "deferred: #1042 cluster 1d"
 
-#: Site reasons for the sites cluster 1a kept, then one deferral per site whose
-#: file a later cluster owns.
+#: Site reasons for the sites clusters 1a and 1c kept, then one deferral per site
+#: whose file a later cluster owns.
 ALLOWED: Final[dict[Key, str]] = {
     ("application/project_service.py", "initialize_project", "exists", 1): (
         "It is only an occupant check before the `mkdir`. A `False` on EACCES, "
@@ -190,13 +189,30 @@ ALLOWED: Final[dict[Key, str]] = {
         "`--dry-run` nothing is unlinked, and the only effect is that the entry's bytes are "
         "under-counted."
     ),
-    ("application/okf_export.py", "_make_one_directory", "is_symlink", 1): _1C,
-    ("application/okf_export.py", "_refuse_an_unusable_ancestor", "exists", 1): _1C,
-    ("application/okf_export.py", "_refuse_an_unusable_ancestor", "is_dir", 1): _1C,
-    ("application/okf_export.py", "_refuse_an_unusable_target", "exists", 1): _1C,
-    ("application/okf_export.py", "_refuse_an_unusable_target", "is_dir", 1): _1C,
-    ("application/okf_export.py", "_refuse_an_unusable_target", "is_symlink", 1): _1C,
-    ("application/okf_export.py", "_refuse_the_target_the_rename_met", "is_symlink", 1): _1C,
+    ("application/okf_export.py", "_make_one_directory", "is_symlink", 1): (
+        "It runs only on `mkdir`'s `FileExistsError`. An export meets it on its own staging "
+        "root, and a `False` there, which EIO injected into that `lstat` gave on 3.14, let "
+        "the export complete. A `False` takes the entry as the directory: with a "
+        "regular file at a member directory's name, the member write or the next `mkdir` "
+        "under it failed inside the staging tree, `_publish` removed that tree, and the "
+        "target was untouched. A raising probe here escaped the `except` arm untyped."
+    ),
+    ("application/okf_export.py", "_refuse_an_unusable_ancestor", "is_dir", 1): (
+        "It runs only after `exists(ancestor, follow_symlinks=False)` answered for the same "
+        "component. Of the ancestor links driven (targets answering EACCES or ENAMETOOLONG, "
+        "and a loop), `_the_canonical_target` kept only the loop, and on it this `False` is "
+        "what the `unusable-ancestor` refusal and its repoint cure name. The probe in its "
+        "place fell through to the no-blocker arm, whose cure blames the parent's mode. "
+        "EIO was not driven."
+    ),
+    ("application/okf_export.py", "_refuse_the_target_the_rename_met", "is_symlink", 1): (
+        "It runs only on the publishing rename's ENOTDIR. With a regular file planted at the "
+        "target after the guard, `lstat` answered and the refusal was `not-a-directory`, "
+        "whose cure is a listing and a move, with the file intact; EIO injected into that "
+        "`lstat` gave `False` on 3.14 and the same refusal. A raising probe here escaped "
+        "`_publish` untyped, which `okf_commands.py`'s `except OSError` arm words as a "
+        "failed write."
+    ),
     ("application/index_builder.py", "IndexBuilder.build", "exists", 1): _1D,
     ("application/index_secret_scan.py", "_loaded_mapping", "exists", 1): _1D,
     ("application/ingestion_service.py", "IngestionService._discover", "is_dir", 1): _1D,
