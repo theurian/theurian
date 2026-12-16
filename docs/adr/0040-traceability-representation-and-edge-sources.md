@@ -1473,17 +1473,42 @@ gate decides (row 9).
 >    0.00 to 0.26. The sign was positive in 17 of 24 comparisons across 6 runs,
 >    and per run in 1, 4, 3, 3, 3 and 3 of 4.
 >
->    The direct-channel difference is the existence term at the endpoint gate,
->    the root cause of #702 (open, HIGH, fix unit unassigned). This ADR records
->    the face and does not claim it is zero. Recovery at the wire channel is not
->    demonstrated at N=300 with one W per request. Each distinct knowledge
->    endpoint the walk meets is gate-read once per request (`_Walk.endpoint`,
->    `mcp/trace.py:186-189`), and `_edge_passes` (`:263-267`) reads the
->    knowledge endpoints of every listed edge before the edge is admitted, so a
->    walk whose listed edges name K distinct withheld endpoints pays the
->    existence term up to K times. Every run above has K=1; K>1 was not timed.
+>    The direct-channel difference has two terms. At every k, A reads one more
+>    `list_relations_by_literal_id` row and one more `get_item_exact_metadata`
+>    row than B, over the same number of gate-read calls; the edge listing, the
+>    walk record and one other row are equal in both (the script's `split k=…`
+>    lines):
 >
->    Re-check, the script's docstring command at the counts above:
+>    | k | Rows read, A (relation listing / gate) | Rows read, B (relation listing / gate) | Gate-read calls, each |
+>    | --: | :-- | :-- | --: |
+>    | 1 | 8 (2 / 3) | 6 (1 / 2) | 3 |
+>    | 2 | 11 (4 / 4) | 9 (3 / 3) | 4 |
+>    | 3 | 14 (6 / 5) | 12 (5 / 4) | 5 |
+>    | 4 | 17 (8 / 6) | 15 (7 / 5) | 6 |
+>
+>    - **W's row, materialised at its gate read in A and absent from B.** This
+>      is the existence term at the endpoint gate, the root cause of #702
+>      (open, HIGH, fix unit unassigned). Row 3's face, "One gate read per hop:
+>      W found and decoded, an absent id not found", names this term alone.
+>    - **The relation row `c(k-1) depends_on W`, in A only, listed and decoded
+>      by `_relation_from_row`, then judged and dropped by `relation_visible`**
+>      (`mcp/trace.py:212`, `:227`). This is the T-17a class, the store still
+>      holds the withheld rows: item 2's resource face, at one row.
+>
+>    The timing does not separate the two terms, and this ADR does not
+>    apportion the µs between them; neither moves #702's grade or opens a new
+>    class. This ADR records the face and does not claim it is zero. Recovery
+>    at the wire channel is not demonstrated at N=300 with one W per request.
+>    Each distinct knowledge endpoint the walk meets is gate-read once per
+>    request (`_Walk.endpoint`, `mcp/trace.py:186-189`), and `_edge_passes`
+>    (`:263-267`) reads the knowledge endpoints of every listed edge before the
+>    edge is admitted, so a walk whose listed edges name K distinct withheld
+>    endpoints pays the existence term up to K times. Every run above has K=1
+>    and one withheld relation row; more of either was not timed.
+>
+>    Re-check, the script's docstring command at the counts above. Since
+>    `f323829a2a14`, a commit on the branch of #1154, it also prints the
+>    `split k=…` lines the table copies, over the corpus pairs it times:
 >
 >    ```sh
 >    PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -B tools/measure/trace_two_corpora_timing.py \
