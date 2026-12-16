@@ -46,6 +46,16 @@ one.**
 
 - A citation to `revisionId` is stable forever. `knowledge.trace` can show what a
   decision actually said at the time it was made.
+
+  > **Amended 2026-12-16, by [ADR-0040](0040-traceability-representation-and-edge-sources.md)
+  > ([#1172](https://github.com/theurian/theurian/issues/1172)).** The second
+  > sentence is false. A trace response carries no item content and no revision:
+  > `schemas/mcp/knowledge-trace-response.schema.json` has no revision field, and
+  > ADR-0040 decision 7 records that no title, body or excerpt of any item is in a
+  > trace response; a caller reads content through `knowledge.get`. That tool
+  > returns an item's current revision and its `revisionId`. Its input
+  > (`schemas/mcp/knowledge-get-input.schema.json`) takes no revision, so it does
+  > not read an earlier one.
 - Concurrent edits from different branches or agents are detected, not silently
   lost.
 - Auditing "who changed this and why" is a query, not an archaeology project.
