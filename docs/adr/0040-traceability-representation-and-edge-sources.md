@@ -736,6 +736,8 @@ bounded by 100 times the largest stored fan-out of a node; with each node's
 edges listed once, its edge rows are at most twice the 3,200,000 one apply
 writes (decision 2), and its relation rows are the corpus's. #1034 records the
 measured cost on the dogfood corpus.
+*Amended 2026-12-16: the 500 counts edges and relations together
+("Amended 2026-12-16", item 5); the dogfood record is its item 2.*
 
 **The start node.** An absent or withheld item id gets `knowledge.get`'s
 absent-id refusal, byte for byte. A `CODE` start is the caller's own string, not
@@ -788,13 +790,13 @@ gate decides (row 9).
 | --: | :-- | :-- | :-- | :-- |
 | 1 | A published field | `recordedEdgesWalked`, any edge or node count | Counted after the gate; edges to W or to an absent id count in neither | Two-corpora equality on every field, a start whose only edges reach W |
 | 2 | Which rows reached a field | A withheld node taking one of the 100 slots moves where the walk truncates | Limits count gated units only (decision 7) | Two-corpora equality at the truncation point: a start with more than 100 visible neighbours plus edges to W |
-| 3 | A duration | One gate read per hop: W found and decoded, an absent id not found | Body-free metadata read, so the cost does not scale with W's body (T-26); one read per endpoint per request. The found-versus-missing difference remains, and this ADR does not claim it is zero | A two-corpora timing measurement across hop counts, reported as a measurement |
+| 3 | A duration | One gate read per hop: W found and decoded, an absent id not found | Body-free metadata read, so the cost does not scale with W's body (T-26); one read per endpoint per request. The found-versus-missing difference remains, and this ADR does not claim it is zero | A two-corpora timing measurement across hop counts, reported as a measurement. *Amended 2026-12-16: measured, and the face recorded ("Amended 2026-12-16", item 1)* |
 | 4 | A statistic over rows the caller may not see | A count over all stored edges or relations of a node | No pre-gate count is published, by `trace` or by `knowledge.status` | A schema walk of the trace response asserting no field is computed before the gate, plus equality |
 | 5 | An error that tells withheld from absent | At the start node; at a hop | The start refusal is `knowledge.get`'s absent-id refusal; a hop never errors on an endpoint, it withholds | A start at W against a start at an absent id: identical bytes; a hop to W against a hop to an absent id: identical response |
-| 6 | A resource consumed | Pre-gate rows read: relation rows naming W are read and dropped in A and do not exist in B | Bounded by 100 × the largest fan-out (decision 7); the per-row cost is the one `knowledge.get`'s `relations` already pays | A measurement of rows read per request on the dogfood corpus |
+| 6 | A resource consumed | Pre-gate rows read: relation rows naming W are read and dropped in A and do not exist in B | Bounded by 100 × the largest fan-out (decision 7); the per-row cost is the one `knowledge.get`'s `relations` already pays | A measurement of rows read per request on the dogfood corpus. *Amended 2026-12-16: measured, with a synthetic corpus at the limits ("Amended 2026-12-16", item 2)* |
 | 7 | Another tool reaching the same content | `knowledge.get` and `trace` on one item | `trace` publishes no relation field `knowledge.get` withholds and no item content at all (decision 7) | For every item in a corpus holding withheld rows, `trace`'s relations of it are a subset of `knowledge.get`'s |
-| 8 | State, lifecycle and concurrency | A v4 database under a v5 Core; a trace racing a rebuild, or an apply replacing the edges in place (decision 2) | Exact match at open (decision 4); one read session per request, and the active pointer read once, so a trace sees one state whole | A two-way open test; a trace racing either sees the old state or the new one, never both |
-| 9 | A closed-set value decoded before the gate (#853's class) | A `TraceNodeType` or `RelationType` member a Core lacks, decoded before the hop's gate decides | `traceability_edges` rows are identical in A and B (3(b)), so their decode cannot differ; an item row or a `knowledge_relations` row naming W is the face #853 records, held by its per-database check, due before the first new member (ADR-0039) | A withheld row carrying an unknown member against an absent id: identical responses, the acceptance ADR-0039 *Compliance* item 3 states |
+| 8 | State, lifecycle and concurrency | A v4 database under a v5 Core; a trace racing a rebuild, or an apply replacing the edges in place (decision 2) | Exact match at open (decision 4); one read session per request, and the active pointer read once, so a trace sees one state whole | A two-way open test; a trace racing either sees the old state or the new one, never both. *Amended 2026-12-16: both held ("Amended 2026-12-16", item 3)* |
+| 9 | A closed-set value decoded before the gate (#853's class) | A `TraceNodeType` or `RelationType` member a Core lacks, decoded before the hop's gate decides | `traceability_edges` rows are identical in A and B (3(b)), so their decode cannot differ; an item row or a `knowledge_relations` row naming W is the face #853 records, held by its per-database check, due before the first new member (ADR-0039) | A withheld row carrying an unknown member against an absent id: identical responses, the acceptance ADR-0039 *Compliance* item 3 states. *Amended 2026-12-16: deferred to #853, with trace's two faces named ("Amended 2026-12-16", item 4)* |
 
 ### Amended 2026-11-24 — decision 2 as #1033's collection built it
 
@@ -1436,6 +1438,138 @@ gate decides (row 9).
 >    lists item 1's property and points at ADR-0038 Amendment 5. The quotation
 >    above is left as it was: it is verbatim against the sentence it was taken
 >    from, not against the row's current text.
+
+### Amended 2026-12-16 — decision 9's rows 3, 6, 8 and 9, and decision 7's edge limit (#1034)
+
+> **Amended 2026-12-16, for [#1034](https://github.com/theurian/theurian/issues/1034)'s
+> C3b pull request, [#1154](https://github.com/theurian/theurian/pull/1154).**
+> Each item names the sentence it amends, which stays where it is with a
+> pointer here. `0a0356f1`, `e3b168e6` and `73493672` are commits on the branch
+> of #1154, and source lines are read at the last of them. Commands run from
+> the repository root.
+>
+> 1. **Row 3, a duration** (row 3's "A two-corpora timing measurement across
+>    hop counts, reported as a measurement").
+>
+>    *On the branch of #1154:* Measured at `73493672` with
+>    `tools/measure/trace_two_corpora_timing.py`. A holds a draft W at hop k; B
+>    never held it. Both hold identical recorded edges. Preconditions are
+>    asserted per k: byte-identical responses, W stored in A only, and W's
+>    endpoint read once per request in both corpora.
+>
+>    Direct channel (store + gates + `run_trace`, N=2000): Δmedian A−B =
+>    +13.6 / +16.5 / +15.6 / +14.0 µs at k=1..4, |Δ|/MAD 0.21–0.36. Three
+>    further runs gave +7.6..+25.0 µs, |Δ|/MAD 0.08–1.2. The sign was positive
+>    in 16 of 16 comparisons across 4 runs.
+>
+>    Wire channel (in-process `mcp_session`, N=300): Δ inside noise, |Δ|/MAD ≤
+>    0.23, sign mixed.
+>
+>    The direct-channel difference is the existence term at the endpoint gate,
+>    the root cause of #702 (open, HIGH, fix unit unassigned). This ADR records
+>    the face and does not claim it is zero. Recovery at the wire channel is not
+>    demonstrated.
+>
+>    Re-check, the script's docstring command at the counts above:
+>
+>    ```sh
+>    PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -B tools/measure/trace_two_corpora_timing.py \
+>        --n-direct 2000 --n-wire 300
+>    ```
+>
+> 2. **Row 6, a resource consumed** (row 6's "A measurement of rows read per
+>    request on the dogfood corpus", and decision 7's "#1034 records the
+>    measured cost on the dogfood corpus"). This item is that record, and it
+>    says what that corpus holds.
+>
+>    Rows materialised per request (`_RowMeter`; positive control 230/230).
+>
+>    Synthetic corpus at `MAX_NODES`/`MAX_EDGES`: A=438 and B=238 at depth 2
+>    and 4. The 200 are 100 withheld relation rows plus their 100 gate reads.
+>    The responses are identical (100 nodes, truncated). Both are within the
+>    100 × largest-fan-out bound (23500 for A, 13500 for B).
+>
+>    *On the branch of #1154:* Dogfood corpus at `e3b168e6` (26 items, 68
+>    revisions, 0 relations, 0 edges): 3 rows per request at depth 2 and 4.
+>    This is degenerate for relation cost, as the DoR expected.
+>
+>    The family is a resource the query consumes, bounded and recorded. It is
+>    the T-17a class (the store still holds the withheld rows), and no new
+>    finding. The synthetic corpus is re-checked by item 1's command. The
+>    dogfood corpus is a clone at `e3b168e6`, a commit on the branch of #1154,
+>    in which `theurian project register` and `theurian migrate apply` have run
+>    with `HOME` and `THEURIAN_DATA_DIR` pointed at scratch directories:
+>
+>    ```sh
+>    PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -B tools/measure/trace_two_corpora_timing.py \
+>        --skip-timing --dogfood-db <clone>/.theurian/state/<database> \
+>        --dogfood-project <project id>
+>    ```
+>
+>    `<database>` is the file the clone's `.theurian/state/active.json` names,
+>    and `<project id>` the one `project register` printed.
+>
+> 3. **Row 8's race is held** (row 8's "one read session per request, and the
+>    active pointer read once, so a trace sees one state whole", and its test,
+>    "a trace racing either sees the old state or the new one, never both").
+>    `run_trace` reads from the start's gate read through `store.walk_record()`
+>    inside one `store.read_snapshot()` (`mcp/trace.py:100-111`;
+>    `0a0356f1`, a commit on the branch of #1154). An apply that commits
+>    mid-walk is therefore invisible.
+>    `test_an_apply_committing_mid_trace_leaves_one_whole_state_in_the_response`
+>    (`packages/theurian-core/tests/integration/test_trace_read_snapshot.py`)
+>    commits an apply after each of the trace's eleven reads in turn, for an
+>    apply that replaces the edges and the walk record and for one that also
+>    withdraws the start, and requires the response to equal what a trace of
+>    the old state, or of the new one, returns with no writer. The same file's
+>    `test_the_trace_makes_the_reads_this_file_races_against` holds the eleven
+>    reads. The race test goes RED with the snapshot removed (18 of its 22
+>    cases) or with `walk_record` moved outside it (20 of 22). The defect it
+>    closes was reproduced and recorded on #1140:
+>    <https://github.com/theurian/theurian/pull/1140#issuecomment-7547693491>.
+>    Row 8's other face, a database at a schema version this build does not
+>    use, is refused by `knowledge.trace` as by every tool in `TOOL_CALLS`
+>    (`packages/theurian-core/tests/integration/test_canonical_store_corruption.py`):
+>    `test_a_pre_integrity_database_is_refused_unread_by_every_tool` stamps
+>    versions 1 and 2, and
+>    `test_a_database_from_a_newer_build_is_refused_unread_by_every_tool`
+>    stamps `SCHEMA_VERSION` + 1000 and requires each refusal to name it.
+>
+> 4. **Row 9 is a recorded deferral to
+>    [#853](https://github.com/theurian/theurian/issues/853), not built here**
+>    (row 9's "held by its per-database check, due before the first new member
+>    (ADR-0039)"). ADR-0039 *Compliance* item 3 makes #853 due "before the first
+>    `kind` or `relationType` member, whichever slice adds it", and ADR-0039
+>    Amendment 1 before the first new `TraceNodeType` member. Trace's two faces,
+>    for that slice to inherit:
+>
+>    - **Each endpoint's `_item_from_row` decodes before the gate.**
+>      `_Walk.endpoint` (`mcp/trace.py:186-189`) reads through
+>      `_gated_endpoint` → `get_item_exact_metadata` → `_item_from_row`, and
+>      only then does `_readable_row` judge the row. `relation_visible` reaches
+>      the same read for a relation's endpoints, through the memo
+>      `_trace_gates` gives both gates.
+>    - **Each relation row's `_relation_from_row` decodes before the gate.**
+>      `list_relations_by_literal_id` (`mcp/trace.py:212`) maps every relation
+>      row naming the node through `store.py`'s `_relation_from_row`, before
+>      `relation_visible` (`:227`) judges it.
+>
+>    Row 9's acceptance is unchanged: a withheld row carrying an unknown member
+>    against an absent id, with identical responses.
+>
+> 5. **The edge limit counts relations too** (decision 7's "At most 100 nodes
+>    and 500 edges per response"). That is true and incomplete as a bound on
+>    edges: `MAX_EDGES`, 500, counts edges and relations together, since
+>    `_admit` (`mcp/trace.py:271`) refuses a unit once
+>    `len(self.edges) + len(self.relations)` reaches it. Corrected: at most 100
+>    nodes, and at most 500 edges and relations together, per response. The
+>    response schema's `truncated` description has said so since
+>    [#1140](https://github.com/theurian/theurian/pull/1140).
+>    `test_edges_and_relations_spend_one_shared_five_hundred`
+>    (`packages/theurian-core/tests/integration/test_trace_relation_hops.py`)
+>    holds the shared count: with the node cap lifted and 300 recorded edges
+>    and 300 relations at one node, it requires 300 edges, `MAX_EDGES` − 300
+>    relations and `truncated`.
 
 ## Consequences
 
