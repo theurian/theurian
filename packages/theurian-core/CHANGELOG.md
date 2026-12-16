@@ -227,9 +227,9 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     it". 0.6.0 left the link out and built from the other records (exit 0).
 
   `review ingest` reads the same listing before it fetches anything, and on a
-  looping `.theurian/review` or a looping link under it or under one of its
-  repository directories now exits 1 with the same message and cure; 0.6.0 went
-  on to the fetch.
+  looping `.theurian/review` or a looping link directly under it or directly
+  under one of its repository directories now exits 1 with the same message and
+  cure; 0.6.0 went on to the fetch.
 
 ### Fixed
 
