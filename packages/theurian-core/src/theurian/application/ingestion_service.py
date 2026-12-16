@@ -37,7 +37,7 @@ from theurian.domain.ports import NormalizedDocument, SourceParser
 from theurian.domain.values import ContentHash, MediaType
 from theurian.normalization.projection import project
 from theurian.security.existence import is_dir, is_file
-from theurian.security.paths import MAX_SOURCE_FILE_BYTES, read_source_file
+from theurian.security.paths import read_source_file
 
 #: Directories under `.theurian/` that hold ingestible sources. Derived
 #: directories are excluded: ingesting `generated/` would feed Theurian's own
@@ -190,7 +190,7 @@ class IngestionService:
 
 
 def _is_candidate(path: Path) -> bool:
-    """A regular file within the size cap, or a path the OS will not stat.
+    """A regular file, or a path the OS will not stat.
 
     The latter is yielded so that ``_ingest_one``'s read fails that source path
     alone; ``rglob`` also yields directories, so the path may be one. CPython
@@ -203,7 +203,7 @@ def _is_candidate(path: Path) -> bool:
     escapes.
     """
     try:
-        return is_file(path) and path.stat().st_size <= MAX_SOURCE_FILE_BYTES
+        return is_file(path)
     except OSError:
         return True
 

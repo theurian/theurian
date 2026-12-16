@@ -148,11 +148,15 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   target, for `ingest` a source and the two source roots
   (`.theurian/knowledge`, `.theurian/specifications`), the bundle `okf import`
   is given, `migration.schema.json` where Core looks for its JSON Schemas, the
-  index path `IndexBuilder.build` is given, and a `.git` in the directory
-  `setup` or `doctor` runs from, and, for `review build` and `review ingest`,
-  `.theurian/review` and the entries on its first two levels; other paths Core checks for existence are
-  unchanged, except that a symlinked body in a proposal is now refused as a
-  link (above, and *Fixed*, below). A loop is not an absence,
+  index path `IndexBuilder.build` is given, a `.git` in the directory
+  `setup` or `doctor` runs from, the local access token
+  (`auth/mcp-token` in the data directory), the installed LaunchAgent plist or
+  systemd unit, and `~/.claude.json` when Core checks it for a `theurian` entry
+  or backs it up, and, for `review build` and `review ingest`,
+  `.theurian/review` and the entries on its first two levels; other paths Core
+  checks for existence are unchanged, except that a symlinked body in a
+  proposal is now refused as a link (above, and *Fixed*, below), and so is a
+  looping link at the token's own name (below). A loop is not an absence,
   which is the stance Core already takes for the migrations directory
   (`MigrationsDirectoryUnreadableError`). Per input:
   - A looping state database: `migrate status` exits 4 with a cure naming the
@@ -179,6 +183,37 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     .theurian/proposals-local/" when the proposal was not in the other
     location, and accepted it (exit 0) when it was, without the ADR-0028 check
     that the id is not in both.
+  - `auth/` a link to itself: the daemon's start-up (`daemon start
+    --foreground`, which the installed service runs) fails with errno 62, the
+    loop, where 0.6.0 read no token and then failed with errno 17
+    (`FileExistsError`).
+  - A looping link at `auth/mcp-token` itself: the daemon's start-up refuses it
+    as a symbolic link, as 0.6.0 did; the refusal now comes from reading the
+    token, which 0.6.0 read as absent before its write refused the link.
+  - A looping link at the LaunchAgent plist's or systemd unit's own name, or a
+    loop at a directory above it (the pin links the home directory to itself):
+    `status`, `differs_from_installed` and `differing_keys` raise errno 62,
+    where 0.6.0 answered not installed, that the installed definition matched,
+    and that no key differed. Setup's `daemon-service` step answers "Could not
+    check daemon-service." where 0.6.0 answered that no service was registered
+    and planned an install.
+    `daemon start`, `daemon stop`, `daemon status` and `auth rotate` call the
+    same check with no handler for its error (read, not run), so they end in the
+    traceback [#1157](https://github.com/theurian/theurian/issues/1157) tracks,
+    where 0.6.0 answered that no service was registered.
+  - A looping link at `~/.claude.json`: setup's mcp-connection step answers
+    `conflicting`, "Could not check mcp-connection.", where 0.6.0 read no entry
+    and reported `missing`. `ClaudeCodeMcpConfig.remove` and `back_up` raise
+    errno 62 where 0.6.0 raised nothing, so `install` refuses to remove an
+    existing entry it could not back up. Setup reaches that removal only when
+    the file changes while setup runs. `theurian uninstall` over such a link
+    raises errno 62 before it removes the OS service
+    ([#1167](https://github.com/theurian/theurian/issues/1167); *Fixed*, below,
+    has the cells).
+  - A looping home directory above `~/.claude.json` (the pin links the home
+    directory to itself), on 3.13: `ClaudeCodeMcpConfig.installed_entry`,
+    `remove` and `back_up` raise errno 62, where 0.6.0 returned `None`, `''`
+    and `None`.
   - A looping link above the `okf export` target that appears after the export
     has created the target's parent directories, a component swapped between
     check and use ([#577](https://github.com/theurian/theurian/issues/577)):
@@ -231,7 +266,32 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   under one of its repository directories now exits 1 with the same message and
   cure; 0.6.0 went on to the fetch.
 
+- **A symbolic link at `auth/mcp-token` whose target cannot be examined is
+  refused as a link, on Python 3.13 and 3.14**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). The target is
+  under a directory at mode `0o000`, or is longer than the filesystem allows.
+  Both `get` and `ensure_token` refuse it as a symbolic link, and nothing is
+  minted over it. 0.6.0 raised the target's errno 13 or 63 from both on 3.13,
+  which names no cure and no link; on 3.14, `get` read the token as absent, and
+  `ensure_token` already refused it as a link. This is not a loop; it moved out
+  of the loop list above.
+
 ### Fixed
+
+- **`theurian ingest` now reports a source file over the 8 MiB size cap as a
+  failure instead of leaving it out of the result**
+  ([#1174](https://github.com/theurian/theurian/issues/1174)). Discovery
+  dropped any source over `MAX_SOURCE_FILE_BYTES` before it was read, so the
+  file appeared in no field. On a project holding `.theurian/knowledge/a.md`
+  and a `big.md` of 8 MiB plus one byte, the run exited 0 with
+  `succeeded: true`, `ingested: 1`, `failed: 0` and `failures: []`; this was
+  measured on Python 3.13.18 at cb82b5fc, and the issue records the same
+  result on Python 3.14.10 at fefc98b0 and on Python 3.13.18 at 39425e32.
+  Discovery no longer filters by size, and `read_source_file` refuses the
+  file. The same project now exits 4 with `succeeded: false`, `failed: 1`, and
+  a `failures` entry naming `.theurian/knowledge/big.md` with `source file
+  size exceeded: limit 8388608, observed …`. A script that read the exit code
+  and got 0 for such a tree now gets 4.
 
 - **In #1101's race, a `migrate apply` that walked an older `HEAD` no longer
   replaces the newer walk a concurrent apply recorded, when its read of the
@@ -390,6 +450,97 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   | a name inside the project longer than the filesystem allows | the remedy to correct the `contentFile` | the same as the row above |
   | the link itself (a loop), or a chain of more links than the operating system follows | the same as the first row's 3.14 answer | the same |
   | nothing (a dangling link) | the same as the first row's 3.14 answer | the same |
+
+- **On Python 3.14, the daemon's start-up and `theurian setup` replaced a
+  stored token they could not read**
+  ([#1042](https://github.com/theurian/theurian/issues/1042); ADR-0011,
+  point 8, "Amended in #1042"). With `auth/` at mode `0o000` or `0o600` over a
+  stored token, the token store read the token as absent, and both routes that
+  mint on that answer wrote a new token over it and set `auth/` to `0o700`: the
+  daemon's start-up (`daemon start --foreground`, which the installed service
+  runs) and setup's `token` step. That broke ADR-0011's rule that rotation is
+  never automatic. Both now fail with errno 13 and leave the token and `auth/`'s
+  mode as they were, as on 3.13. Only installations running Core on Python 3.14
+  were affected; 0.6.0 does not list 3.14 in its classifiers, and this is part
+  of #1042's 3.14 support.
+
+- **On Python 3.14, the LaunchAgent and systemd adapters read a service
+  definition they could not examine as not installed, or as matching**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). With the
+  definition's directory unsearchable, or a home directory path too long for
+  the filesystem, `status` answered not installed, `differs_from_installed`
+  that the installed definition already matched, and `differing_keys` that no
+  key differed; setup's `daemon-service` step then planned an install (on
+  macOS, "No launchagent service is registered."). The three now raise the OS
+  error, as on 3.13, and the step answers "Could not check daemon-service.".
+  `ClaudeCodeMcpConfig.back_up` likewise answered that there was no config to
+  back up when it could not examine `~/.claude.json`; it now raises, so
+  `install` refuses to remove an entry it could not back up. Only installations
+  running Core on Python 3.14 were affected; 0.6.0 does not list 3.14 in its
+  classifiers.
+
+  The trade: on 3.14, `daemon start`, `daemon stop`, `daemon status` and
+  `auth rotate` now end in the traceback they already end in on 3.13 when the
+  service definition's directory cannot be searched, where they answered that
+  no service was registered.
+  [#1157](https://github.com/theurian/theurian/issues/1157) tracks the fix.
+
+- **Setup's dry run (`SetupService.run` with `dry_run`) no longer raises on
+  Python 3.13 when Core cannot examine the home directory, and the
+  mcp-connection step no longer reads an unexaminable Claude config as no
+  entry** ([#1042](https://github.com/theurian/theurian/issues/1042)). Every
+  report setup builds asks whether Claude Code's `~/.claude.json` configures
+  Serena, outside any handler, and on 3.13 a home directory at mode `0o000`
+  raised errno 13 out of the dry run, and one whose path is too long for the
+  filesystem raised errno 63. `serenaDetected` now reads `false` for a config
+  Core cannot examine, so the dry run reaches its report; a Serena entry in
+  that file goes undetected, and the serena-detection step's summary reads
+  "Serena is not configured." (measured: status `not-applicable`, over a config
+  at mode `0o000` and over a home directory at mode `0o000`, each holding a
+  `serena` entry). Recorded, not fixed: that step has no apply, so the summary
+  is a report and is not acted on.
+
+  Setup's mcp-connection step reports `conflicting`, "Could not check
+  mcp-connection.", rather than `missing`, for a home directory at `0o000`, an
+  over-long home directory path, a symbolic link at `~/.claude.json` that loops
+  back on itself, and a `~/.claude.json` the OS will not read: a file at mode
+  `0o000`, or a read that fails with EIO. For the first three, `remove()` raises.
+  0.6.0 reported `missing` for the first three on 3.14, and for the loop on
+  3.13; on 3.13 `installed_entry` already raised for the first two. It reported
+  `missing` for the unreadable file on both interpreters. Over a differing
+  `theurian` entry, 0.6.0's real run on that file then ran `claude mcp add`
+  without asking and ended `degraded` (measured at 0.6.0 on 3.13 and 3.14); the
+  run now ends `awaiting-consent`, runs no `claude` command and takes no
+  backup. Malformed JSON, content that is not valid UTF-8
+  and a named pipe stay `missing`, unchanged and by design: `_servers` reads a
+  regular file that reads but will not decode as empty, and a named pipe is
+  never opened.
+
+  The trade: `theurian uninstall`, with or without `--dry-run`, now raises
+  before it removes anything when it cannot examine `~/.claude.json`, so a
+  registered OS service stays registered. `uninstall_command` reads the entry first
+  (`installed_entry()`), ahead of the service's `uninstall()`. Measured
+  in-process by calling `uninstall_command` with a recording service that
+  stands in for the OS service and a runner that refuses every command; the
+  service's `uninstall` was called or not called, and nothing was registered.
+  The real `uninstall` was not run. At HEAD, on 3.13 and on 3.14, every shape
+  raised and the service's `uninstall` was never called:
+
+  | `~/.claude.json` | HEAD, 3.13 and 3.14 | 0.6.0, 3.13 | 0.6.0, 3.14 |
+  | :-- | :-- | :-- | :-- |
+  | a file at mode `0o000` | errno 13 | returned; service removed, entry skipped | returned; service removed, entry skipped |
+  | a read that fails with EIO | errno 5 | returned; service removed, entry skipped | returned; service removed, entry skipped |
+  | a home directory at mode `0o000` | errno 13 | errno 13, nothing removed | returned; service removed, entry skipped |
+  | an over-long home directory path | errno 63 | errno 63, nothing removed | returned; service removed, entry skipped |
+  | a symbolic link at `~/.claude.json` to itself | errno 62 | returned; service removed, entry skipped | returned; service removed, entry skipped |
+  | the home directory a link to itself | errno 62 | returned; service removed, entry skipped | returned; service removed, entry skipped |
+
+  The 0.6.0 columns were measured at 39425e32, whose
+  `infrastructure/claude`, `infrastructure/services` and `cli/setup_commands.py`
+  are identical to `core-v0.6.0`'s (`git diff core-v0.6.0 39425e32 -- <those
+  paths>` is empty). The cells are one `uninstall_command` call each, for
+  `--dry-run` and without it.
+  [#1167](https://github.com/theurian/theurian/issues/1167) tracks the fix.
 
 - **`theurian review build` no longer publishes an emptied or smaller review
   search store over a `.theurian/review` it cannot examine**

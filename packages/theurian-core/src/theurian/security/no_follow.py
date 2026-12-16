@@ -102,18 +102,21 @@ answers four lines on 2026-09-06, and two of them are calls --
 ``FileSecretStore.get`` and ``project_service._read_authored_file``; the other
 two are this sentence and the definition below, which is what a line-grep over
 prose always does. So none of that argument applies here. The attribution below is
-about ``FileSecretStore.get`` and is not claimed of the other: what holds it is a
-single call in that caller, ``Path.exists()``, which runs first, and ``pathlib``
-swallows ``ELOOP`` among the errnos it treats as "not there", so a prefix loop
-makes ``exists()`` answer ``False`` and ``get`` return ``None`` before any open
-is attempted. Measured 2026-09-05 on a
-self-loop (``auth -> auth``) and a mutual loop (``auth -> a -> auth``): both give
-``exists() is False`` and ``get() is None``, while the raw open at the same path
-raises errno 62. That barrier is a *side effect* of a probe written for a
-different question, so it is named here and pinned by
-``test_no_follow_writes.py::test_a_prefix_loop_is_answered_before_the_read_open``
--- if a future edit drops the ``exists()`` check, the read side loses its
-attribution guarantee with no other line changing.
+about ``FileSecretStore.get`` and is not claimed of the other: what holds it is
+two ``stat`` calls in that caller, both ahead of the open, and either one alone
+holds it. The first is :func:`~theurian.security.existence.exists`, which raises
+``ELOOP`` rather than answering; the second is ``is_world_accessible``'s
+``path.stat()``, which raises the same ``ELOOP``. (Until #1042 the first call
+was ``Path.exists()``, which swallowed ``ELOOP`` into ``False`` and held the
+barrier by making ``get`` return ``None``.) Measured 2026-12-16 on CPython 3.13
+and 3.14, on a self-loop (``auth -> auth``) and a mutual loop (``auth -> a ->
+auth``): both make ``get`` raise errno 62 without reaching the open, while the raw
+open at the same path raises errno 62 too; with either ``stat`` deleted ``get``
+still raises errno 62 before the open, and with both deleted it reaches the open.
+That barrier is a *side effect* of probes written for different questions, so it
+is named here and pinned by
+``test_no_follow_writes.py::test_a_prefix_loop_is_answered_before_the_read_open``,
+which goes RED with both calls deleted and stays GREEN with either one deleted.
 
 What the write side's mkdir failure does *not* get is a cure keyed on the real
 cause -- ``migrate apply`` publishes "Check that ``.theurian/state/`` is

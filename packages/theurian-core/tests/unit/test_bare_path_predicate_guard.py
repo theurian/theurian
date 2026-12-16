@@ -197,6 +197,49 @@ ALLOWED: Final[dict[Key, str]] = {
         "naming the record, `os.replace` is not called and no `.writing` is left, on 3.13 "
         "and 3.14. A link at the leaf answers `True`."
     ),
+    ("infrastructure/services/launchagent.py", "LaunchAgentManager.install", "exists", 1): (
+        "It only short-cuts a byte-identical plist to `start()`. `install` runs only on a "
+        "MISSING plan, which needs `status()`'s errno-graded probe of this path to have "
+        "answered absent, so another errno here is a race. Replayed without calling "
+        "`install`, on 3.14: with the plist's directory at 0o000 this answers `False` and "
+        "the temporary write beside the plist raises errno 13; with an over-long HOME or a "
+        "looping `~/Library` it answers `False` and the parent `mkdir` raises errno 63 or "
+        "62. On 3.13 this raises errno 13 or 63 for the first two shapes and answers "
+        "`False` for the third, whose `mkdir` raises errno 62. `SetupService._apply` "
+        "records an `OSError` from `install` as FAILED."
+    ),
+    ("infrastructure/services/launchagent.py", "LaunchAgentManager.install", "exists", 2): (
+        "It decides whether to `back_up` before the replace. It runs only after "
+        "`status()`'s errno-graded probe answered absent, so another errno here is a race. "
+        "Replayed without calling `install`: with an over-long HOME or a looping "
+        "`~/Library` it is never reached, because on 3.14 the `mkdir` raises errno 63 or "
+        "62, and on 3.13 the first probe raises errno 63 for the over-long HOME and the "
+        "`mkdir` errno 62 for the looping `~/Library`. With the plist's directory at "
+        "0o000, on 3.14 this answers `False`, the backup is skipped and the temporary write "
+        "beside the plist raises errno 13 with the installed plist intact, so it is not "
+        "replaced without a backup; on 3.13 the first probe raises errno 13 and this is "
+        "never reached."
+    ),
+    ("infrastructure/services/systemd_user.py", "SystemdUserManager.install", "exists", 1): (
+        "It only short-cuts a byte-identical unit to `start()`. `install` runs only on a "
+        "MISSING plan, which needs `status()`'s errno-graded probe of this path to have "
+        "answered absent, so another errno here is a race. Replayed without calling "
+        "`install`: with an over-long HOME or a looping `~/.config` the unit directory's "
+        "`mkdir` above raises errno 63 or 62 on 3.13 and 3.14, so this is never reached. "
+        "With the unit directory at 0o000, on 3.14 this answers `False` and the temporary "
+        "write beside the unit raises errno 13; on 3.13 this raises errno 13 itself. "
+        "`SetupService._apply` records an `OSError` from `install` as FAILED."
+    ),
+    ("infrastructure/services/systemd_user.py", "SystemdUserManager.install", "exists", 2): (
+        "It decides whether to `back_up` before the replace. It runs only after "
+        "`status()`'s errno-graded probe answered absent, so another errno here is a race. "
+        "Replayed without calling `install`: with an over-long HOME or a looping "
+        "`~/.config` the unit directory's `mkdir` above raises errno 63 or 62 on 3.13 and "
+        "3.14, so this is never reached. With the unit directory at 0o000, on 3.14 this "
+        "answers `False`, the backup is skipped and the temporary write beside the unit "
+        "raises errno 13 with the installed unit intact, so it is not replaced without a "
+        "backup; on 3.13 the first probe raises errno 13 and this is never reached."
+    ),
     ("cli/okf_commands.py", "_exists_or_is_a_symbolic_link", "exists", 1): (
         "It only chooses between two cure wordings, inside an `except OSError` handler that "
         "has already refused the export, and its own `except OSError` answers `False` on "
@@ -260,39 +303,6 @@ ALLOWED: Final[dict[Key, str]] = {
     ("application/setup_steps.py", "probe_token_storage", "is_file", 1): _1D,
     ("application/setup_steps.py", "probe_token_storage", "is_symlink", 1): _1D,
     ("application/withdrawal_purge.py", "publish_purge_for_withdrawal", "is_file", 1): _1D,
-    ("infrastructure/claude/mcp_config.py", "ClaudeCodeMcpConfig._servers", "is_file", 1): _1D,
-    ("infrastructure/claude/mcp_config.py", "ClaudeCodeMcpConfig.back_up", "is_file", 1): _1D,
-    ("infrastructure/secrets/file_store.py", "FileSecretStore.get", "exists", 1): _1D,
-    (
-        "infrastructure/services/launchagent.py",
-        "LaunchAgentManager.differing_keys",
-        "exists",
-        1,
-    ): _1D,
-    (
-        "infrastructure/services/launchagent.py",
-        "LaunchAgentManager.differs_from_installed",
-        "exists",
-        1,
-    ): _1D,
-    ("infrastructure/services/launchagent.py", "LaunchAgentManager.install", "exists", 1): _1D,
-    ("infrastructure/services/launchagent.py", "LaunchAgentManager.install", "exists", 2): _1D,
-    ("infrastructure/services/launchagent.py", "LaunchAgentManager.status", "exists", 1): _1D,
-    (
-        "infrastructure/services/systemd_user.py",
-        "SystemdUserManager.differing_keys",
-        "exists",
-        1,
-    ): _1D,
-    (
-        "infrastructure/services/systemd_user.py",
-        "SystemdUserManager.differs_from_installed",
-        "exists",
-        1,
-    ): _1D,
-    ("infrastructure/services/systemd_user.py", "SystemdUserManager.install", "exists", 1): _1D,
-    ("infrastructure/services/systemd_user.py", "SystemdUserManager.install", "exists", 2): _1D,
-    ("infrastructure/services/systemd_user.py", "SystemdUserManager.status", "exists", 1): _1D,
     ("infrastructure/sqlite/connection.py", "WriteLockUnusableError.__init__", "exists", 1): _1D,
     (
         "infrastructure/sqlite/connection.py",

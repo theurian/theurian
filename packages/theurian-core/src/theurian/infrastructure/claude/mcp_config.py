@@ -49,6 +49,7 @@ from theurian.infrastructure.services.runner import (
     CommandRunner,
     SubprocessRunner,
 )
+from theurian.security.existence import is_file
 from theurian.security.tokens import TOKEN_ENV_VAR
 
 #: The server name Theurian registers under. Also what `uninstall` removes.
@@ -133,17 +134,21 @@ class ClaudeCodeMcpConfig:
     # -- Probing ----------------------------------------------------------
 
     def _servers(self) -> dict[str, Any]:
-        """Every configured MCP server, or empty if there is no config yet.
+        """Every configured MCP server, or empty when there is none to read.
 
-        A malformed config reads as empty rather than raising: the remedy for
-        Claude Code's own broken state file is not a Theurian traceback, and the
-        step that consumes this reports it as a conflict.
+        A config the OS will not stat, open or read raises its errno, so the
+        mcp-connection step reports "Could not check mcp-connection." rather
+        than "no entry" (#1042). A regular file that reads but will not decode
+        reads as empty, and that step reports it ``missing``. A non-regular
+        file such as a FIFO is never opened.
         """
-        if not self.path.is_file():
+        # Outside the `try`, so its errno reaches the caller; probed at all so
+        # the read never waits on a named pipe at this name.
+        if not is_file(self.path):
             return {}
         try:
             loaded = json.loads(self.path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, UnicodeDecodeError, OSError):
+        except (json.JSONDecodeError, UnicodeDecodeError, FileNotFoundError):
             return {}
         servers = loaded.get("mcpServers") if isinstance(loaded, dict) else None
         return servers if isinstance(servers, dict) else {}
@@ -153,8 +158,15 @@ class ClaudeCodeMcpConfig:
         return entry if isinstance(entry, dict) else None
 
     def serena_detected(self) -> bool:
-        """Whether Serena is configured. Reported, never modified (§18)."""
-        return SERENA in self._servers()
+        """Whether Serena is configured. Reported, never modified (§18).
+
+        ``False`` for a config the OS will not stat: `SetupService.run` reports
+        this outside any handler, and the serena-detection step has no action.
+        """
+        try:
+            return SERENA in self._servers()
+        except OSError:
+            return False
 
     def difference(self, spec: ConnectionSpec) -> str:
         """Empty when the installed entry already matches, else what differs.
@@ -320,7 +332,7 @@ class ClaudeCodeMcpConfig:
         propagating `OSError`, because a truncated file under a `.backup` name
         is not a backup for `install` to fall back on.
         """
-        if not self.path.is_file():
+        if not is_file(self.path):
             return None
         payload = self.path.read_bytes()
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
