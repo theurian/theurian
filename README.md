@@ -244,7 +244,8 @@ why the split is deliberate). `[all]` also works and is what a contributor
 checkout installs; measured, it adds 14 distributions — `sqlite_vec`, the
 OpenTelemetry stack and their dependencies — that no module under `src/` imports,
 so it buys nothing here yet. `--python 3.13` makes the interpreter explicit: Core
-0.6.x supports 3.13 only (0.6.1 refuses 3.14; 3.14 support is planned for 0.7.0,
+0.6.x supports 3.13 only (0.6.1 declares `<3.14`, which pip enforces and uv
+ignores; 3.14 support is planned for 0.7.0,
 [#1042](https://github.com/theurian/theurian/issues/1042)), and
 `uv tool install 'theurian[all]'` was observed failing on a machine whose
 default `python3` is 3.9, under a `pre-releases weren't enabled` hint that is

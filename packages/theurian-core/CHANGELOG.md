@@ -26,10 +26,12 @@ Nothing yet.
   under an unreadable `auth/` (#1042 slice 1d-2), `theurian review build` empties
   its store over a directory it cannot examine (#1042 slice 1d-3), and
   `theurian ingest` reports `succeeded: true` while dropping a document (#1042
-  slice 1d-5). A 3.14 resolver now skips 0.6.1; once the earlier releases are
-  yanked it finds no installable Theurian, and only an exact pin such as
-  `theurian==0.6.0` installs a yanked one. 0.7.0 is planned to restore 3.14
-  ([#1042](https://github.com/theurian/theurian/issues/1042)).
+  slice 1d-5). On 3.14, pip now skips 0.6.1, and once every earlier release is
+  yanked it finds no Theurian to install; an exact pin such as
+  `theurian==0.6.0` still installs a yanked release. uv does not refuse: it
+  ignores the upper bound of `Requires-Python` and installs 0.6.1 on 3.14, so
+  pass `--python 3.13` as the README's install commands do. 0.7.0 is planned
+  to restore 3.14 ([#1042](https://github.com/theurian/theurian/issues/1042)).
 
 ## [0.6.0] - 2026-12-02
 
