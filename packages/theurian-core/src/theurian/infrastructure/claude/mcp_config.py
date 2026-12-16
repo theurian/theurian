@@ -136,10 +136,11 @@ class ClaudeCodeMcpConfig:
     def _servers(self) -> dict[str, Any]:
         """Every configured MCP server, or empty when there is none to read.
 
-        A config the OS will not stat raises its errno, so the mcp-connection
-        step reports "Could not check mcp-connection." rather than "no entry"
-        (#1042). A config that stats as a regular file but will not read or
-        decode reads as empty, and that step reports it ``missing``.
+        A config the OS will not stat, open or read raises its errno, so the
+        mcp-connection step reports "Could not check mcp-connection." rather
+        than "no entry" (#1042). A regular file that reads but will not decode
+        reads as empty, and that step reports it ``missing``. A non-regular
+        file such as a FIFO is never opened.
         """
         # Outside the `try`, so its errno reaches the caller; probed at all so
         # the read never waits on a named pipe at this name.
@@ -147,7 +148,7 @@ class ClaudeCodeMcpConfig:
             return {}
         try:
             loaded = json.loads(self.path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, UnicodeDecodeError, OSError):
+        except (json.JSONDecodeError, UnicodeDecodeError, FileNotFoundError):
             return {}
         servers = loaded.get("mcpServers") if isinstance(loaded, dict) else None
         return servers if isinstance(servers, dict) else {}
