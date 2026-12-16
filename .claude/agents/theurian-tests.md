@@ -41,6 +41,17 @@ instance's harm unbounded: a refused `sh .mutate-run` and `HOME` redirect were
 bypassed via the copy's venv python (process note 2 of [PR #838's flip
 record](https://github.com/theurian/theurian/pull/838#issuecomment-5884815645)).
 
+**Destructive git flags are never passed in a lane worktree or a perturbation
+copy** — `--force`/`-f`, `--amend`, `rebase`, `reset --hard`, `checkout --`,
+`restore`, `clean`, `stash`. Restore a perturbed copy by `cp` from its own
+`git show HEAD:<path>`, then remove it with a plain `git worktree remove`; a
+plain command that refuses is reported, not forced. Nor is a flag the brief
+forbids reached through a compound line (`cd … && …`, `;`, a loop): the
+fence binds the act, not the prefix a permission rule matches. Burned in at
+the second instance in #1034 C3b: `git worktree remove --force`, once
+pathless (it errored), then inside `cd … && … ;`, and an `--amend` (#1155's
+[round record](https://github.com/theurian/theurian/pull/1155#issuecomment-7760994321)).
+
 Watch for assertions that hold regardless of the implementation —
 `assert count >= 0` on a quantity that cannot be negative, `assert a or b` where
 `b` is always true, asserting a field exists rather than asserting its value, a
