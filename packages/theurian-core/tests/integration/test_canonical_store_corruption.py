@@ -151,6 +151,8 @@ REFUSALS_WITHOUT_A_REMEDY: Final = frozenset(
         ("knowledge.get", "knowledge_items", "item_id"),
         ("knowledge.get", "knowledge_revisions", "revision_id"),
         ("knowledge.get", "knowledge_revisions", "project_id"),
+        # Trace refuses an unresolvable start through `knowledge.get`'s own refusal.
+        ("knowledge.trace", "knowledge_items", "item_id"),
     }
 )
 
@@ -222,7 +224,19 @@ REFUSALS_WITHOUT_A_REMEDY: Final = frozenset(
 #: the ranked path read title and body from the index and never touched
 #: `knowledge_revisions`. Disclosing revision-row damage as `integrity` rather than
 #: answering it silently is the #30 detector's job, and its scope does not yet
-#: reach `knowledge_revisions`; that is a separate gap, not this fix's to close.
+#: reach `knowledge_revisions`; that is a separate gap, not this fix's to close (#1153).
+#:
+#: **`knowledge.trace` joined on 2026-12-16 (#1034 C3b), at three positions in
+#: `traceability_edges`.** Traced from the knowledge end, as `TOOL_CALLS` traces it,
+#: a sentinel in `project_id`, `target_type` or `target_id` makes the row
+#: unreachable by `list_traceability_edges`'s target-keyed lookup, so the trace
+#: publishes one edge and one node fewer and says nothing. Same class as
+#: `knowledge_items.item_id` above: no detector reads `traceability_edges`, the
+#: failure is on derived state in the safe direction, and no published claim turns
+#: false (`recordedEdgesWalked` is not a count of edges stored, and
+#: `recordedEdgesCoverage` is `not-claimed`). That direction holds for the damage
+#: planted here, a value outside the column's set. The detector's missing reach is
+#: tracked in #1153.
 UNDETECTED_UNDERREPORT: Final = frozenset(
     {
         ("knowledge.search", "knowledge_items", "item_id"),
@@ -230,6 +244,9 @@ UNDETECTED_UNDERREPORT: Final = frozenset(
         ("knowledge.search", "knowledge_revisions", "project_id"),
         ("knowledge.search", "knowledge_revisions", "title"),
         ("knowledge.search", "knowledge_revisions", "body"),
+        ("knowledge.trace", "traceability_edges", "project_id"),
+        ("knowledge.trace", "traceability_edges", "target_type"),
+        ("knowledge.trace", "traceability_edges", "target_id"),
     }
 )
 
@@ -260,6 +277,9 @@ UNDETECTED_UNDERREPORT: Final = frozenset(
 #: `knowledge.get` call the same ``COUNT`` on every request, so they answer over
 #: these cells identically, and a set naming only the tool whose behaviour
 #: changed would leave the other two free to start refusing without a word.
+#: `knowledge.trace` (#1034) is a fourth: it reads the migration history only to
+#: refuse a start, through `_measure_integrity`'s same ``COUNT``, which decodes no
+#: cell, so it answers over these cells as the others do.
 ANSWERED_CLEAN_OVER_A_DAMAGED_CELL: Final = frozenset(
     {
         ("knowledge.search", "migration_history", "migration_id"),
@@ -268,6 +288,8 @@ ANSWERED_CLEAN_OVER_A_DAMAGED_CELL: Final = frozenset(
         ("knowledge.search", "migration_history", "checksum"),
         ("knowledge.get", "migration_history", "checksum"),
         ("knowledge.status", "migration_history", "checksum"),
+        ("knowledge.trace", "migration_history", "migration_id"),
+        ("knowledge.trace", "migration_history", "checksum"),
     }
 )
 
@@ -385,7 +407,10 @@ REFUSES_THE_WHOLE_RESPONSE: Final = frozenset(
 #: `knowledge_revisions.created_at` (a `_dt` read the mutation leaves refusing). So
 #: this pins the `_opt_dt` refusals directly; the set is measured, not asserted.
 #:
-#: Four positions, not two: over the indexed corpus `knowledge.search` reads
+#: `knowledge.trace` (#1034) is a fifth: its start gate reads the item row, so it
+#: refuses `knowledge_items.valid_to` as `knowledge.get` does; it reads no revision.
+#:
+#: Four positions at first, not two: over the indexed corpus `knowledge.search` reads
 #: canonical items and revisions on its ranked path to gate them, so it interprets
 #: both `valid_to` columns exactly as `knowledge.get` does. `knowledge.status`
 #: counts in SQL and builds neither, so it is absent.
@@ -395,6 +420,7 @@ REFUSED_OVER_A_NON_ISO_VALID_TO: Final = frozenset(
         ("knowledge.get", "knowledge_revisions", "valid_to"),
         ("knowledge.search", "knowledge_items", "valid_to"),
         ("knowledge.search", "knowledge_revisions", "valid_to"),
+        ("knowledge.trace", "knowledge_items", "valid_to"),
     }
 )
 
@@ -938,6 +964,7 @@ TOOL_CALLS: Final = (
     ("knowledge.search", {"projectId": "demo", "query": "token"}),
     ("knowledge.get", {"projectId": "demo", "itemId": "architecture.auth-policy"}),
     ("knowledge.status", {"projectId": "demo"}),
+    ("knowledge.trace", {"projectId": "demo", "startId": "architecture.auth-policy"}),
 )
 
 
@@ -2174,6 +2201,39 @@ async def test_a_pre_integrity_database_is_refused_unread_by_every_tool(
         for tool, answer in answers.items()
         if not names_a_remedy(answer.text, commands=commands, tools=tools)
     ] == [], f"a version refusal named nothing the caller can run: {answers}"
+
+
+@pytest.mark.asyncio
+async def test_a_database_from_a_newer_build_is_refused_unread_by_every_tool(
+    corpus: Corpus,
+) -> None:
+    """The other direction of the two-way version refusal, through the published tools.
+
+    ADR-0040 decision 9 row 8, AC-8b. A newer build's file was interpreted
+    successfully and is the wrong one. The store-level test beside it holds the
+    exception; this holds that every tool, `knowledge.trace` included, refuses
+    the file naming the version it found.
+    """
+    unsupported = SCHEMA_VERSION + 1000
+    connection = sqlite3.connect(corpus.database)
+    try:
+        changed = connection.execute(
+            "UPDATE schema_metadata SET schema_version = ? WHERE id = 1", (unsupported,)
+        ).rowcount
+        connection.commit()
+    finally:
+        connection.close()
+    assert changed == 1, "schema_metadata must hold its single row, or nothing was stamped"
+
+    server = build_server(corpus.registry)
+    answers = {tool: await call_tool(server, tool, args) for tool, args in TOOL_CALLS}
+
+    assert [tool for tool, answer in answers.items() if not answer.refused] == [], answers
+    assert [
+        tool
+        for tool, answer in answers.items()
+        if f"written at schema version {unsupported}" not in answer.text
+    ] == [], f"a refusal did not name the version it found: {answers}"
 
 
 def test_the_pre_integrity_schema_versions_are_exactly_one_and_two() -> None:
