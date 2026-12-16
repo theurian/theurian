@@ -385,7 +385,7 @@ class EvidenceReader:
         directory at all.
 
         Raises:
-            ReviewEvidenceError: If the review directory, or a directory on the
+            ReviewEvidenceError: If the review directory, or an entry on the
                 walk's first two levels, cannot be listed or ``stat``-ed --
                 named relative to the project, ``ELOOP`` with a link cure rather
                 than a mode (:meth:`_listing_refusal`) -- **or if something that
