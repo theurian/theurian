@@ -122,7 +122,7 @@ def violations(produced: set[Key], allowed: dict[Key, str]) -> list[str]:
 _1C: Final = "deferred: #1042 cluster 1c"
 _1D: Final = "deferred: #1042 cluster 1d"
 
-#: Site reasons for the sites cluster 1a kept, then one deferral per site whose
+#: Site reasons for the sites a cluster kept, then one deferral per site whose
 #: file a later cluster owns.
 ALLOWED: Final[dict[Key, str]] = {
     ("application/project_service.py", "initialize_project", "exists", 1): (
@@ -190,6 +190,43 @@ ALLOWED: Final[dict[Key, str]] = {
         "`--dry-run` nothing is unlinked, and the only effect is that the entry's bytes are "
         "under-counted."
     ),
+    ("infrastructure/claude/mcp_config.py", "ClaudeCodeMcpConfig._servers", "is_file", 1): (
+        "The contract is every server Theurian can read, `{}` otherwise. The probe runs "
+        "inside the read's `try`, whose `except OSError` arm answers `{}` for a config the "
+        "OS will not read, so a `False` on EACCES, ENAMETOOLONG, ELOOP or EIO gives that "
+        "same answer. It stays so a named pipe at that name is never opened. A raise would "
+        "escape `SetupService.run`, which calls `serena_detected()` outside any handler."
+    ),
+    ("infrastructure/services/launchagent.py", "LaunchAgentManager.install", "exists", 1): (
+        "It only short-cuts a byte-identical plist to `start()`. `install` runs only on a "
+        "MISSING plan, which needs `status()`'s errno-graded probe of this path to have "
+        "answered absent, so another errno here is a race. A `False` on EACCES, "
+        "ENAMETOOLONG, EIO or ELOOP at an ancestor falls through to the parent `mkdir` and "
+        "the temporary write beside the plist, which raise the real `OSError`, and "
+        "`SetupService._apply` records the step FAILED."
+    ),
+    ("infrastructure/services/launchagent.py", "LaunchAgentManager.install", "exists", 2): (
+        "It decides whether to `back_up` before the replace. The `mkdir` above has already "
+        "raised for an over-long or looping ancestor, and a `False` on EACCES or EIO skips "
+        "the backup only for the temporary write beside the plist to raise the same "
+        "`OSError`, so nothing is replaced without a backup. It runs only after "
+        "`status()`'s errno-graded probe answered absent, so another errno here is a race."
+    ),
+    ("infrastructure/services/systemd_user.py", "SystemdUserManager.install", "exists", 1): (
+        "It only short-cuts a byte-identical unit to `start()`. The unit directory's "
+        "`mkdir` above has already raised for an over-long or looping ancestor. A `False` "
+        "on EACCES or EIO falls through to the temporary write beside the unit, which "
+        "raises the real `OSError`, and `SetupService._apply` records the step FAILED. "
+        "`install` runs only on a MISSING plan, which needs `status()`'s errno-graded probe "
+        "of this path to have answered absent, so another errno here is a race."
+    ),
+    ("infrastructure/services/systemd_user.py", "SystemdUserManager.install", "exists", 2): (
+        "It decides whether to `back_up` before the replace. The `mkdir` above has already "
+        "raised for an over-long or looping ancestor, and a `False` on EACCES or EIO skips "
+        "the backup only for the temporary write beside the unit to raise the same "
+        "`OSError`, so nothing is replaced without a backup. It runs only after "
+        "`status()`'s errno-graded probe answered absent, so another errno here is a race."
+    ),
     ("application/okf_export.py", "_make_one_directory", "is_symlink", 1): _1C,
     ("application/okf_export.py", "_refuse_an_unusable_ancestor", "exists", 1): _1C,
     ("application/okf_export.py", "_refuse_an_unusable_ancestor", "is_dir", 1): _1C,
@@ -226,8 +263,6 @@ ALLOWED: Final[dict[Key, str]] = {
     ("cli/okf_commands.py", "_exists_or_is_a_symbolic_link", "exists", 1): _1D,
     ("cli/okf_commands.py", "_exists_or_is_a_symbolic_link", "is_symlink", 1): _1D,
     ("cli/setup_commands.py", "_repository_root", "exists", 1): _1D,
-    ("infrastructure/claude/mcp_config.py", "ClaudeCodeMcpConfig._servers", "is_file", 1): _1D,
-    ("infrastructure/claude/mcp_config.py", "ClaudeCodeMcpConfig.back_up", "is_file", 1): _1D,
     (
         "infrastructure/filesystem/migration_loader.py",
         "_entry_is_migration_file",
@@ -251,37 +286,6 @@ ALLOWED: Final[dict[Key, str]] = {
         "is_symlink",
         1,
     ): _1D,
-    ("infrastructure/secrets/file_store.py", "FileSecretStore.get", "exists", 1): _1D,
-    (
-        "infrastructure/services/launchagent.py",
-        "LaunchAgentManager.differing_keys",
-        "exists",
-        1,
-    ): _1D,
-    (
-        "infrastructure/services/launchagent.py",
-        "LaunchAgentManager.differs_from_installed",
-        "exists",
-        1,
-    ): _1D,
-    ("infrastructure/services/launchagent.py", "LaunchAgentManager.install", "exists", 1): _1D,
-    ("infrastructure/services/launchagent.py", "LaunchAgentManager.install", "exists", 2): _1D,
-    ("infrastructure/services/launchagent.py", "LaunchAgentManager.status", "exists", 1): _1D,
-    (
-        "infrastructure/services/systemd_user.py",
-        "SystemdUserManager.differing_keys",
-        "exists",
-        1,
-    ): _1D,
-    (
-        "infrastructure/services/systemd_user.py",
-        "SystemdUserManager.differs_from_installed",
-        "exists",
-        1,
-    ): _1D,
-    ("infrastructure/services/systemd_user.py", "SystemdUserManager.install", "exists", 1): _1D,
-    ("infrastructure/services/systemd_user.py", "SystemdUserManager.install", "exists", 2): _1D,
-    ("infrastructure/services/systemd_user.py", "SystemdUserManager.status", "exists", 1): _1D,
     ("infrastructure/sqlite/connection.py", "WriteLockUnusableError.__init__", "exists", 1): _1D,
     (
         "infrastructure/sqlite/connection.py",
