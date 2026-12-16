@@ -250,7 +250,7 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   its target inside the project. A link to a readable directory holding the
   proposal as a directory was already refused, "'<the link>' is a symlink; a
   proposal's files and directories must all be real". With a regular file at
-  `<id>` behind a linked `.theurian/proposals`, 0.6.0 answered on 3.13
+  `<id>` behind a linked `.theurian/proposals`, 0.6.0 answered on 3.13 and 3.14
   ".theurian/proposals/<id> is not a directory, so it cannot be a proposal."
   and `accept` now names the link. With the proposal directory, or the location
   directory holding it, at mode `000` or `0444`, `accept` now refuses the link
@@ -276,22 +276,25 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
 
 - **`theurian propose accept` no longer sends a linked proposal location to the
   two-locations refusal, whose remedy deleted the only copy**
-  ([#1144](https://github.com/theurian/theurian/issues/1144)). With
-  `.theurian/proposals` a link to `.theurian/proposals-local`, or the reverse,
-  and the proposal in the real directory, both candidates were present through
-  the link and 0.6.0 answered "Proposal <id> is in two places at once", with the
-  remedy "delete the one that is not the change you mean to accept". Both paths
-  are one directory and `proposals-local` is git-ignored, so following the
-  remedy deleted the only copy. Identical on 3.13 and 3.14. `accept` now
-  refuses with "'<the link>' is a symlink; a proposal's files and directories
-  must all be real" and the remedy "Remove the link and commit the real file or
-  directory." Two more shapes move the same way: `.theurian/proposals/<id>` a
-  link to `../proposals-local/<id>` with both present, which now names
-  `.theurian/proposals/<id>`; and a dangling link at
-  `.theurian/proposals-local/<id>` with the proposal real in
-  `.theurian/proposals/`, which is still refused and never resolved by
-  precedence (ADR-0028). Both locations real and distinct, each holding `<id>`,
-  keeps the two-locations refusal. Refusal to refusal, so not BREAKING.
+  ([#1144](https://github.com/theurian/theurian/issues/1144)). With `<id>`
+  present in both locations, any link in either location's path below the
+  project root — at `.theurian`, at a location, or at `<id>` itself, dangling
+  or not — is now refused as a link and named, never resolved by precedence
+  (ADR-0028): "'<the link>' is a symlink; a proposal's files and directories
+  must all be real", with the remedy "Remove the link and commit the real file
+  or directory." 0.6.0 answered "Proposal <id> is in two places at once" for
+  every such shape, with the remedy "delete the one that is not the change you
+  mean to accept". With `.theurian/proposals` a link to
+  `.theurian/proposals-local`, or the reverse, and the proposal in the real
+  directory, both paths are one directory and `proposals-local` is git-ignored,
+  so following that remedy deleted the only copy. Other examples: `.theurian` a
+  link, with both locations real behind it; `.theurian/proposals` a link to a
+  third directory in the project; `.theurian/proposals/<id>` a link to
+  `../proposals-local/<id>`; and `.theurian/proposals-local/<id>` a link to a
+  copy elsewhere in the project, or a dangling one, with the proposal real in
+  `.theurian/proposals/`. Each shape named here gave the same answer on 3.13
+  and 3.14, in 0.6.0 and now. Both locations real and distinct, each holding
+  `<id>`, keeps the two-locations refusal. Refusal to refusal, so not BREAKING.
 
 ## [0.6.0] - 2026-12-02
 
