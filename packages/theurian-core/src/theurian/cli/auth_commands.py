@@ -180,12 +180,12 @@ def _refresh_env_file(data_dir: Path) -> list[str]:
     ``newline=""`` on both sides and the creation mode on the write, for the
     reasons :func:`~theurian.application.setup_steps.apply_env_reference` states:
     this is the second writer of the same file and the two must not differ. Both
-    go through ``no_follow``'s writer and the bounded reader since #586 -- the
-    byte-identical pair of ``open`` calls they had before carried neither
-    ``O_NOFOLLOW`` nor ``O_NONBLOCK``, so a symbolic link at ``<data_dir>/env``
-    was followed out of the data directory and its victim overwritten at exit 0,
-    and a named pipe there held this command with both channels empty until it
-    was killed.
+    go through ``no_follow``'s writer and its link-refusing reader since #586
+    (the reader was the bounded one until #1042) -- the byte-identical pair of
+    ``open`` calls they had before carried neither ``O_NOFOLLOW`` nor ``O_NONBLOCK``,
+    so a symbolic link at ``<data_dir>/env`` was followed out of the data
+    directory and its victim overwritten at exit 0, and a named pipe there held
+    this command with both channels empty until it was killed.
     """
     env_path = data_dir / "env"
     try:

@@ -406,6 +406,19 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   the remedy "Run `ls -ld <path>` to see why, then run `theurian okf import`
   again." (exit 2).
 
+- **On Python 3.13, `theurian auth rotate` reported the env file as not updated,
+  not as a symbolic link, when `<data_dir>/env` was a link whose target it could
+  not examine** ([#1042](https://github.com/theurian/theurian/issues/1042)).
+  With the link pointing into a directory at mode `0o000`, 0.6.0 on 3.13
+  answered "<data_dir>/env could not be updated (PermissionError): it may still
+  name an older block, hold part of one, be empty ... or be readable by other
+  accounts", the remedy for a half-written file. It now gives the refusal a
+  link to a readable file always got, "<data_dir>/env was left untouched: it is
+  a symbolic link, and Theurian will not write the block through one ...", and
+  the target is untouched. Python 3.14 gave that refusal in 0.6.0 and still
+  does; a link to a readable file, a dangling link and a link to itself are
+  refused the same way on both, and a named pipe has its own refusal.
+
 - **On Python 3.14, `theurian migrate validate` said it could not locate the
   published JSON Schemas when it could not examine `migration.schema.json`**
   ([#1042](https://github.com/theurian/theurian/issues/1042)). With the file's
