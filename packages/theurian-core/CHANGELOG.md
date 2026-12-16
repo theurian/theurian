@@ -292,8 +292,8 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   third directory in the project; `.theurian/proposals/<id>` a link to
   `../proposals-local/<id>`; and `.theurian/proposals-local/<id>` a link to a
   copy elsewhere in the project, or a dangling one, with the proposal real in
-  `.theurian/proposals/`. `accept` does not look for `<id>` behind a link that
-  takes `.theurian` or a location outside the project: that is still refused as
+  `.theurian/proposals/`. `accept` does not look for `<id>` behind a `.theurian`
+  or location that resolves outside the project: that is still refused as
   resolving outside the project root, as in 0.6.0. Each shape named here gave
   the same answer on 3.13 and 3.14, in 0.6.0 and now. Both locations real and
   distinct, each holding `<id>`, keeps the two-locations refusal. Refusal to
