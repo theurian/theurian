@@ -30,6 +30,7 @@ from theurian.domain.enums import (
     RelationType,
     Sensitivity,
     SpecificationStatus,
+    TraceNodeType,
     TrustLevel,
 )
 from theurian.domain.migration import OperationKind
@@ -56,9 +57,10 @@ GOVERNED: Final = (
     Sensitivity,
     TrustLevel,
     SpecificationStatus,
+    TraceNodeType,
 )
 GOVERNED_NAMES: Final = frozenset(cls.__name__ for cls in GOVERNED)
-ADDITIVE: Final = frozenset({"KnowledgeKind", "RelationType", "OperationKind"})
+ADDITIVE: Final = frozenset({"KnowledgeKind", "RelationType", "OperationKind", "TraceNodeType"})
 
 
 def _adr() -> str:

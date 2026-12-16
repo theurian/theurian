@@ -89,12 +89,16 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   state database, the state pointers (`active.json`, `active-index.json`), the
   published index build (`.theurian/state/theurian-index-<id>.sqlite`), the
   project registry, for `propose accept` the two proposal locations
-  (`.theurian/proposals`, `.theurian/proposals-local`), and, for `review build`
-  and `review ingest`, `.theurian/review` and the entries on its first two
-  levels; other paths Core checks for existence are unchanged, except that a
-  symlinked body in a proposal is now refused as a link (above, and *Fixed*,
-  below). A loop is not an absence, which is the stance Core already takes for
-  the migrations directory
+  (`.theurian/proposals`, `.theurian/proposals-local`), the `okf export`
+  target, for `ingest` a source and the two source roots
+  (`.theurian/knowledge`, `.theurian/specifications`), the bundle `okf import`
+  is given, `migration.schema.json` where Core looks for its JSON Schemas, the
+  index path `IndexBuilder.build` is given, and a `.git` in the directory
+  `setup` or `doctor` runs from, and, for `review build` and `review ingest`,
+  `.theurian/review` and the entries on its first two levels; other paths Core checks for existence are
+  unchanged, except that a symlinked body in a proposal is now refused as a
+  link (above, and *Fixed*, below). A loop is not an absence,
+  which is the stance Core already takes for the migrations directory
   (`MigrationsDirectoryUnreadableError`). Per input:
   - A looping state database: `migrate status` exits 4 with a cure naming the
     link, where 0.6.0 reported `stateBuilt: false`; `migrate apply` exits 4
@@ -120,6 +124,45 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     .theurian/proposals-local/" when the proposal was not in the other
     location, and accepted it (exit 0) when it was, without the ADR-0028 check
     that the id is not in both.
+  - A looping link above the `okf export` target that appears after the export
+    has created the target's parent directories, a component swapped between
+    check and use ([#577](https://github.com/theurian/theurian/issues/577)):
+    the export refuses before it reads the corpus, "The export target <target>
+    could not even be checked for emptiness -- the filesystem answered: Too
+    many levels of symbolic links.", with no prescribed cure (*Fixed*, below).
+    0.6.0 read the target as absent, read the corpus, and was refused creating
+    the directory it builds the bundle in, with a cure to check write permission
+    and free space. A loop already there when the export starts is refused
+    naming the link, as in 0.6.0.
+  - A source under `.theurian/knowledge` that is a link to itself: `ingest`
+    lists it in `failures` ("Path traverses more than 40 symbolic links"),
+    publishes `"succeeded": false` and exits 4, where 0.6.0 left it out of both
+    `documents` and `failures` and exited 0 with `"succeeded": true`.
+  - `.theurian/knowledge` or `.theurian/specifications` a link to itself:
+    `ingest` lists that root in `failures` with a reason starting
+    "unreadable:" that names the loop, still ingests the other root's
+    documents, and exits 4, where 0.6.0 skipped the root as absent and exited 0.
+  - A bundle that is a link to itself: `okf import` answers "<path> could not
+    be examined (OSError)." with the remedy "Run `ls -ld <path>` to see why,
+    then run `theurian okf import` again.", where 0.6.0 answered "<path> is
+    not a directory." with "Pass the path to an unpacked OKF bundle
+    directory.". Both exit 2.
+  - `migration.schema.json` a link to itself: `migrate validate` answers
+    "'<path>' could not be read: Too many levels of symbolic links", where
+    0.6.0 answered "Cannot locate the published JSON Schemas. This build is
+    incomplete; reinstall theurian.". Both exit 1.
+  - An index path that is a link to itself: `IndexBuilder.build` raises the
+    loop's `OSError` before it calls its index factory, and the link is still
+    there. 0.6.0 called the factory, failed, and the failed build's cleanup
+    deleted the link, which that build had not created. A dangling link there
+    is still written through, and then deleted, by a failed build
+    ([#1160](https://github.com/theurian/theurian/issues/1160)).
+  - A `.git` that is a link to itself, in the directory `setup --dry-run` or
+    `doctor` runs from inside another repository: both now end in the loop's
+    `OSError` traceback with no JSON document, where 0.6.0 reported on the
+    enclosing repository.
+    [#1167](https://github.com/theurian/theurian/issues/1167) tracks the
+    traceback.
   - A looping `.theurian/review`: `review build` exits 1 with a cure to move
     what stands at that path, and the review search store keeps its records.
     0.6.0 exited 0 and replaced the store with an empty one (`records: 0`).
@@ -185,6 +228,42 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     the project "has no built knowledge state" and recommended `theurian migrate
     apply`, which then failed on the same directory.
 
+- **On Python 3.14, `theurian okf export` read a target it could not examine as
+  absent, and refused it only after reading the whole corpus, with a cure for a
+  write; it now refuses before reading the corpus**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). What 0.6.0
+  answered on 3.14, at exit 1 as now:
+  - A leaf name too long for the filesystem: the bundle was built beside the
+    target and refused at the rename that publishes it, "A directory the bundle
+    needs, <target>, could not be created -- the filesystem answered: File name
+    too long.", with a cure to check write permission and free space under the
+    parent. It now gets 3.13's answer, "The export target <target> could not
+    even be checked for emptiness", with the cure to export into a target with
+    a shorter name.
+  - A target whose parent directory denies search, for example at mode `0600`:
+    refused creating the directory the bundle is built in, beside the target,
+    with the same message reporting "Permission denied" and the same cure. It
+    now gets "could not even be checked for emptiness" and the cure "Check that
+    you can search <parent>" (next bullet).
+
+  Neither left anything beside the target, then or now. Only installations
+  running Core on Python 3.14 were affected; 0.6.0 does not list 3.14 in its
+  classifiers.
+
+- **`theurian okf export`'s cure for a target it cannot examine now fits the
+  error, on Python 3.13 and 3.14**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). 0.6.0 gave
+  "Export into a target with a shorter name" whatever the filesystem answered;
+  that cure now goes only with "File name too long". A permission error
+  (`EACCES` or `EPERM`) gets "Check that you can search <parent>", or "Check
+  that you can read <target>" when the refused call was the target's own
+  listing, each with `ls -ld` of that directory. Any other error gets the same
+  `ls -ld` and no prescribed cure. On 3.13, a target whose parent directory
+  denies search got the shorter-name cure in 0.6.0 and now gets the search
+  cure. A target whose own mode denies you read, for example `0300`, is still
+  refused first by the command's argument check, "Invalid value for
+  'directory': path '<target>' is not readable." (exit 2), as in 0.6.0.
+
 - **On Python 3.14, `theurian propose accept` also read a path the operating
   system would not answer for as absent; it now refuses with the real error and
   its cure** ([#1042](https://github.com/theurian/theurian/issues/1042)). Only
@@ -196,15 +275,11 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     location: with a body subdirectory, the error named that subdirectory and
     the remedy said to `chmod u+rx` "the path above"; without one, `accept`
     exited 4, saying the proposal "appears to have been accepted". It now exits
-    1 and names the proposal directory to `chmod u+x`. Reached through a
-    symbolic link at the location or at `.theurian` whose target is inside the
-    project, the same directory now gets the same remedy, which does not cure
-    it: once applied, `accept` refuses the link. The symlink refusal it should
-    get is [#1144](https://github.com/theurian/theurian/issues/1144).
-  - `.theurian/proposals` or `.theurian/proposals-local` at mode `000`: "No
-    proposal" when the proposal was not in the other location, and accepted
-    (exit 0) when it was, without the ADR-0028 check that the id is not in
-    both. It now exits 1 and names the location to `chmod u+x`.
+    1 and names the proposal directory to `chmod u+x`.
+  - `.theurian/proposals` or `.theurian/proposals-local` at mode `000` or
+    `0444`: "No proposal" when the proposal was not in the other location, and
+    accepted (exit 0) when it was, without the ADR-0028 check that the id is
+    not in both. It now exits 1 and names the location to `chmod u+x`.
   - A body file's directory in the proposal at mode `000`: the file "is not in
     the proposal directory", with a remedy to restore it "or draft the proposal
     again". It now names that directory to `chmod u+x`.
@@ -316,6 +391,138 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   `.theurian/migrations` at `0444`, and a `contentFile` under a directory at
   `000` — `load_migrations` refuses as before, with the same text, on both
   versions.
+
+- **`theurian propose accept` refuses a linked proposal location as a link when
+  a directory behind the link is at mode `000` or `0444`, on Python 3.13 and
+  3.14** ([#1144](https://github.com/theurian/theurian/issues/1144)). The link
+  is at `.theurian/proposals`, `.theurian/proposals-local` or `.theurian`, with
+  its target inside the project. A link to a readable directory holding the
+  proposal as a directory was already refused, "'<the link>' is a symlink; a
+  proposal's files and directories must all be real". With a regular file at
+  `<id>` behind a linked `.theurian/proposals`, 0.6.0 answered on 3.13 and 3.14
+  ".theurian/proposals/<id> is not a directory, so it cannot be a proposal."
+  and `accept` now names the link. With the proposal directory, or the location
+  directory holding it, at mode `000` or `0444`, `accept` now refuses the link
+  the same way. What 0.6.0 answered:
+
+  | Behind the link | Python 3.13 | Python 3.14 |
+  | :-- | :-- | :-- |
+  | the proposal directory at mode `000` | "Permission denied", with a remedy to `chmod u+rX` the proposal directory | the same |
+  | the proposal directory at mode `0444` | "Permission denied", with a remedy to `chmod u+x` the proposal directory | with a body subdirectory, the error named it and the remedy said to `chmod u+rx` "the path above" |
+  | the location directory at mode `000` or `0444` | "Permission denied", with a remedy to `chmod u+x` the location | "No proposal" |
+
+  Applying the 3.13 remedies, or the first row's on 3.14, did not cure it:
+  `chmod` follows the link, and the next run got the symlink refusal.
+
+  With the proposal in one location and the other location a link to a
+  directory at mode `000` or `0444`, `accept` now refuses that link the same
+  way. On 3.13, 0.6.0 already refused it, with "Permission denied" and a remedy
+  to `chmod u+x` that location, which cured it. That one-step `chmod` no longer
+  cures it: the refusal now names the link, with the remedy "Remove the link
+  and commit the real file or directory." On 3.14, which 0.6.0 does not
+  list in its classifiers, it accepted the proposal (exit 0). A link there to a
+  readable directory is still accepted.
+
+- **`theurian propose accept` no longer sends a linked proposal location to the
+  two-locations refusal, whose remedy deleted the only copy**
+  ([#1144](https://github.com/theurian/theurian/issues/1144)). When `accept`
+  finds `<id>` in both locations, any link in either location's path below the
+  project root — at `.theurian`, at a location, or at `<id>` itself, wherever
+  it points, dangling or not — is now refused as a link and named, never
+  resolved by precedence (ADR-0028): "'<the link>' is a symlink; a proposal's
+  files and directories must all be real", with the remedy "Remove the link and
+  commit the real file or directory." 0.6.0 answered "Proposal <id> is in two
+  places at once" for every such shape, with the remedy "delete the one that is
+  not the change you mean to accept". With `.theurian/proposals` a link to
+  `.theurian/proposals-local`, or the reverse, and the proposal in the real
+  directory, both paths are one directory and `proposals-local` is git-ignored,
+  so following that remedy deleted the only copy. Other examples: `.theurian` a
+  link, with both locations real behind it; `.theurian/proposals` a link to a
+  third directory in the project; `.theurian/proposals/<id>` a link to
+  `../proposals-local/<id>`; and `.theurian/proposals-local/<id>` a link to a
+  copy elsewhere in the project, or a dangling one, with the proposal real in
+  `.theurian/proposals/`. `accept` does not look for `<id>` behind a `.theurian`
+  or location that resolves outside the project: that is still refused as
+  resolving outside the project root, as in 0.6.0. Each shape named here gave
+  the same answer on 3.13 and 3.14, in 0.6.0 and now. Both locations real and
+  distinct, each holding `<id>`, keeps the two-locations refusal. Refusal to
+  refusal, so not BREAKING.
+
+- **`theurian ingest` reported success on Python 3.14, and ended in a traceback
+  on 3.13, when it could not examine a source or a source root; it now fails
+  only that source or root, on both** ([#1042](https://github.com/theurian/theurian/issues/1042)).
+  What 0.6.0 answered, by input:
+
+  | Input | Python 3.13 | Python 3.14 |
+  | :-- | :-- | :-- |
+  | a source in a directory Core can list but not search (mode `0o444`) | a `PermissionError` traceback, exit 1 | `"succeeded": true`, exit 0, the source in neither `documents` nor `failures` |
+  | `.theurian/knowledge` a link into a directory at mode `0o000` | the same traceback | `"succeeded": true`, exit 0, nothing under that root read |
+
+  Both now list the source, or the root, in `failures` with a reason starting
+  "unreadable: [Errno 13] Permission denied", still ingest the other
+  documents, publish `"succeeded": false` and exit 4. `.theurian/knowledge`
+  itself at mode `0o000`, rather than a link into such a directory, is still
+  skipped with `"succeeded": true` on both
+  ([#1164](https://github.com/theurian/theurian/issues/1164)).
+
+- **`theurian okf import` said "is not a directory" on Python 3.14, and ended in
+  a traceback on 3.13, for a bundle it could not examine**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). With the bundle
+  under a directory at mode `0o000`, or a bundle name longer than the
+  filesystem allows, 3.14 answered "<path> is not a directory." with the remedy
+  "Pass the path to an unpacked OKF bundle directory." (exit 2), and 3.13 ended
+  in a `PermissionError` or `OSError` traceback (exit 1). Both now answer
+  "<path> could not be examined (PermissionError)." or "… (OSError).", with
+  the remedy "Run `ls -ld <path>` to see why, then run `theurian okf import`
+  again." (exit 2).
+
+- **`theurian auth rotate` answered for a link at `<data_dir>/env` by what the
+  link pointed at, not by the link** ([#1042](https://github.com/theurian/theurian/issues/1042)).
+  0.6.0 read the link's target before its `O_NOFOLLOW` write refused, so the
+  answer depended on the target. By what `<data_dir>/env` linked to:
+
+  | The link's target | 0.6.0, Python 3.13 and 3.14 | Now |
+  | :-- | :-- | :-- |
+  | a named pipe | "it is a named pipe (FIFO)" | the link refusal |
+  | a directory | "could not be updated (IsADirectoryError)" | the link refusal |
+  | a file with two Theurian start markers | "The file holds more than one Theurian start marker" | the link refusal |
+  | a file that is not UTF-8 | a `UnicodeDecodeError` traceback | the link refusal |
+  | a file under a directory at mode `0o000` | 3.13: "could not be updated (PermissionError)"; 3.14: the link refusal | the link refusal |
+
+  The link refusal is "<data_dir>/env was left untouched: it is a symbolic
+  link, and Theurian will not write the block through one ...". It is now
+  given for every link, and the target is not read. A link to a readable plain
+  file gave it in 0.6.0 and still does. The target was not written in any row
+  above, before or after. Not BREAKING: each old answer was another file's
+  condition reported as this one's, or a traceback. A regular
+  `<data_dir>/env` that is not UTF-8 still ends in a `UnicodeDecodeError`
+  traceback ([#1178](https://github.com/theurian/theurian/issues/1178)).
+
+- **On Python 3.14, `theurian migrate validate` said it could not locate the
+  published JSON Schemas when it could not examine `migration.schema.json`**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). With the file's
+  directory at mode `0o000`, or a directory name on its path longer than the
+  filesystem allows, it answered "Cannot locate the published JSON Schemas.
+  This build is incomplete; reinstall theurian.". It now names the file and the
+  error, as on 3.13: "'<path>' could not be read: Permission denied" (or "File
+  name too long"). Exit 1 either way.
+
+- **On Python 3.14, `IndexBuilder.build` called its index factory for an index
+  path it could not examine**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). With the path
+  under a directory at mode `0o000`, or a directory name on it longer than the
+  filesystem allows, it read the path as absent, called the factory, and then
+  failed with that path's errno. It now raises that errno before it calls the
+  factory, as on 3.13.
+
+- **On Python 3.14, `theurian setup --dry-run` and `theurian doctor` reported on
+  the enclosing repository when they could not examine the `.git` in the
+  directory they run from** ([#1042](https://github.com/theurian/theurian/issues/1042)).
+  With that `.git` a link into a directory at mode `0o000`, inside another
+  repository, both answered for the outer repository. They now end in the
+  `PermissionError` traceback they already end in on 3.13, with no JSON
+  document; [#1167](https://github.com/theurian/theurian/issues/1167) tracks
+  that traceback.
 
 ## [0.6.0] - 2026-12-02
 

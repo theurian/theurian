@@ -94,6 +94,20 @@ between two directories that could hold different bytes is the ambiguity class
 this project has already paid for elsewhere; the refusal names both paths and
 tells the author to remove one.
 
+> **Amended in [#1144](https://github.com/theurian/theurian/issues/1144) (PR
+> [#1150](https://github.com/theurian/theurian/pull/1150), 2026-12-16): "names
+> both paths" now holds only when neither path has a link below the project
+> root.** "Not resolved by precedence" still holds. With `.theurian/proposals`
+> a link to `.theurian/proposals-local`, or the reverse, both paths are one
+> directory, and removing one, as the refusal told the author to, deleted the
+> only copy. `accept` now walks each present path from the project root before
+> the ambiguity refusal, and refuses the first link it meets by name, with the
+> remedy "Remove the link and commit the real file or directory." Pinned by
+> `tests/integration/test_proposal_service.py::test_one_location_linked_to_the_other_is_refused_as_a_link_not_as_two_places`,
+> `tests/integration/test_proposal_service.py::test_a_leaf_link_to_the_proposal_in_the_other_location_is_refused_as_a_link`
+> and
+> `tests/integration/test_proposal_service.py::test_a_dangling_symlink_in_one_location_is_refused_as_a_link_never_resolved_by_precedence`.
+
 The reads from the new location go through the *same* code as the reads from
 `.theurian/proposals/` — the same symlink refusal, the same containment check,
 the same size cap. A second location must not become a second reader; SEC-7 is
@@ -265,7 +279,8 @@ Landed in Milestone 7:
   This is the one that goes RED if a later change "tidies up" by folding the new
   entry into `DERIVED_SUBDIRECTORIES`, which would make `doctor` describe
   authored content as rebuildable.
-- `accept` refuses a proposal id present in both locations, naming both paths:
+- `accept` refuses a proposal id present in both locations as two real
+  directories, naming both paths:
   `tests/integration/test_proposal_service.py::test_accept_refuses_a_proposal_id_that_exists_in_both_locations`.
 - A symlinked local proposal directory is refused exactly as a symlinked tracked
   one is (SEC-7, T-5):

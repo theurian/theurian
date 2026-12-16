@@ -100,6 +100,7 @@ from theurian.domain.identifiers import ItemId
 from theurian.domain.knowledge import SourceAnchor
 from theurian.domain.proposal import Evidence, body_extension
 from theurian.domain.values import MARKDOWN, MediaType
+from theurian.security.existence import is_dir
 from theurian.security.paths import read_source_file
 
 #: `index.md`/`log.md` are OKF's reserved names, at every level (§3.1).
@@ -800,7 +801,19 @@ class OkfImportService:
 
     def import_bundle(self, request: OkfImportRequest) -> OkfImportResult:
         root = request.root.resolve()
-        if not root.is_dir():
+        try:
+            is_directory = is_dir(root)
+        except OSError as exc:
+            # Not "is not a directory": 3.14's `Path.is_dir()` said that of a path the
+            # OS would not answer for, and 3.13's raised past the CLI's handlers as a
+            # traceback (#1042).
+            raise OkfImportError(
+                f"{request.root} could not be examined ({type(exc).__name__}).",
+                remedy=(
+                    f"Run `ls -ld {request.root}` to see why, then run `theurian okf import` again."
+                ),
+            ) from exc
+        if not is_directory:
             raise OkfImportError(
                 f"{request.root} is not a directory.",
                 remedy="Pass the path to an unpacked OKF bundle directory.",

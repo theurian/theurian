@@ -1288,9 +1288,14 @@ class ProposalService:
         -- through one lookup, one symlink refusal, one containment check and one
         size cap. ADR-0028's hard condition: a second location must not become a
         second reader, because SEC-7 is held by one implementation or by none.
-        An id present in *both* is refused naming both paths, never resolved by
-        precedence: the two directories can hold different bytes, and choosing
-        silently is the ambiguity class this project has already paid for.
+        An id found in *both* is refused, never resolved by precedence: the two
+        directories can hold different bytes, and choosing silently is the
+        ambiguity class this project has already paid for. The refusal names both
+        paths, or, when either path has a link below the project root, the first
+        link it meets: through a link the two paths can be one directory, and
+        deleting one deleted the only copy (#1144). A ``.theurian`` or location
+        that resolves outside the project is refused before the lookup, by the
+        containment check.
 
         **The operation count is checked before a single body is read** (#306,
         SEC-8): a migration past :data:`MAX_UPSERT_OPERATIONS` is refused on
@@ -2392,15 +2397,13 @@ class ProposalService:
             )
             for parent, local in parents
         )
-        present = [
-            candidate
-            for candidate in candidates
-            # `exists(follow_symlinks=False)`, so a dangling symlink counts as
-            # present: it is something in the way of this id, and answering "no
-            # such proposal" for it would send the author to draft a duplicate.
-            if exists(candidate.directory, follow_symlinks=False)
-        ]
+        present = [candidate for candidate in candidates if self._present(candidate.directory)]
         if len(present) > 1:
+            # A location linked to the other made one directory present twice,
+            # and the ambiguity remedy's "delete the one that is not the change"
+            # deleted the only copy (#1144).
+            for candidate in present:
+                self._reject_symlink_in_chain(candidate.directory)
             raise self._ambiguous_locations(proposal_id, present)
         if not present:
             # "or" states where it was not found; "and" is what the reader has to
@@ -2419,6 +2422,10 @@ class ProposalService:
                 remedy=f"A proposal is a real directory at {location.relative}. "
                 "Remove the link and put the directory itself there.",
             )
+        # Before `is_dir` and `_require_migration`'s listing, which follow a link
+        # above the proposal: a linked location whose proposal was unreadable got
+        # a `chmod` remedy, which follows the link too and cures nothing (#1144).
+        self._reject_symlink_in_chain(location.directory)
         if not is_dir(location.directory):
             raise ProposalError(
                 f"{location.relative} is not a directory, so it cannot be a proposal.",
@@ -2426,6 +2433,30 @@ class ProposalService:
                 "itself there.",
             )
         return location
+
+    def _present(self, directory: Path) -> bool:
+        """Whether anything is at a candidate proposal directory.
+
+        ``exists(follow_symlinks=False)``, so a dangling symlink counts as
+        present: it is something in the way of this id, and answering "no such
+        proposal" for it would send the author to draft a duplicate.
+
+        The probe follows any link above ``directory``. A permission refusal
+        walks the location's chain before it is reported, because its ``chmod``
+        remedy follows that link too and cures nothing (#1144). Walking the chain
+        before the probe instead was measured and rejected: it refused an accept
+        whose proposal sits in the other, real location
+        (``test_a_link_at_the_other_location_does_not_stop_a_proposal_in_the_real_one``),
+        and it replaced the ``ELOOP`` and ``ENAMETOOLONG`` location answers these
+        pin: ``test_a_proposals_directory_that_is_a_loop_of_links_is_refused_not_declared_absent``,
+        ``test_a_proposals_directory_linked_to_an_overlong_name_is_refused_with_its_own_remedy``.
+        """
+        try:
+            return exists(directory, follow_symlinks=False)
+        except OSError as exc:
+            if exc.errno in _PERMISSION_ERRNOS:
+                self._reject_symlink_in_chain(directory.parent)
+            raise
 
     def _ambiguous_locations(
         self, proposal_id: ProposalId, present: Sequence[_ProposalLocation]

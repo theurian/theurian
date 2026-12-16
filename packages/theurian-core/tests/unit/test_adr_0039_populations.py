@@ -50,6 +50,8 @@ from theurian.domain.state import StateInputs
 
 pytestmark = pytest.mark.unit
 
+#: The entry-point population's key, *Context*'s three classes. ``ADDITIVE`` also holds
+#: ``TraceNodeType``, whose sites this key does not hold (ADR-0039 Amendment 1).
 ADDITIVE_CLASSES: Final = (KnowledgeKind, RelationType, OperationKind)
 
 
@@ -94,7 +96,7 @@ def _pasted() -> dict[str, collections.Counter[tuple[str, str]]]:
     return outputs
 
 
-#: Each additive class's member names: an attribute naming one is a static member access.
+#: Each keyed class's member names: an attribute naming one is a static member access.
 _MEMBERS_OF: Final = {cls.__name__: frozenset(cls.__members__) for cls in ADDITIVE_CLASSES}
 
 
@@ -136,7 +138,7 @@ Reference = tuple[str, str, str, str, ast.AST]
 
 
 def _references(trees: Mapping[str, ast.Module] | None = None) -> list[Reference]:
-    """Every reference to an additive class, under the key in the claims module's docstring."""
+    """Every reference to a keyed class, under the key in the claims module's docstring."""
     found: list[Reference] = []
     for path, tree in (_trees() if trees is None else trees).items():
         parents = {
@@ -145,7 +147,7 @@ def _references(trees: Mapping[str, ast.Module] | None = None) -> list[Reference
         annotation, parameter = _annotations(tree)
         for node, scope in _scoped(tree):
             name = _named(node) if isinstance(node, ast.Name | ast.Attribute) else None
-            if name not in ADDITIVE:
+            if name not in _MEMBERS_OF:
                 continue
             if id(node) in parameter and path.startswith("cli/"):
                 form = "option"
@@ -220,7 +222,11 @@ def test_the_pasted_commands_are_the_live_entry_point_population() -> None:
                     for path, _, _, form, node in references
                     if form == "construction"
                 ),
-                *((path, _line(path, node)) for path, node in _class_statements()),
+                *(
+                    (path, _line(path, node))
+                    for path, node in _class_statements()
+                    if node.name in _MEMBERS_OF
+                ),
             ]
         ),
         *(
@@ -247,7 +253,7 @@ def _held(references: list[Reference]) -> collections.Counter[tuple[str, str, st
     )
 
 
-#: Every reference to an additive class under ``src/theurian`` but a member access, by
+#: Every reference to a keyed class under ``src/theurian`` but a member access, by
 #: form: held exact, so a new one of any form -- iteration, a comprehension or
 #: ``next(...)`` over the class, ``.parse`` -- goes RED for a person to classify.
 REFERENCES: Final = {

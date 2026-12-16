@@ -468,6 +468,9 @@ endpoint the caller may not read takes no slot.
 reached, and once one is, no further frontier is listed: the response holds what
 was admitted before the limit, not the whole neighbourhood.
 
+**A trace reads one state:** an apply landing while it runs is not partly
+visible in its response.
+
 **How the two filters apply to the two kinds of hop.**
 
 - `direction` applies only to recorded traceability edges. A relation hop follows

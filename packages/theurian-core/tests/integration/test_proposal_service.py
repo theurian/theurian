@@ -992,7 +992,7 @@ def test_a_filename_check_still_names_a_short_wrong_id(tmp_path: Path) -> None:
     assert "01K1BBBBBB01234567890ABCDE" in str(caught.value)
 
 
-def test_a_dangling_symlink_in_one_location_still_forces_the_ambiguity_refusal(
+def test_a_dangling_symlink_in_one_location_is_refused_as_a_link_never_resolved_by_precedence(
     service: ProposalService, paths: ProjectPaths
 ) -> None:
     """adversarial M-4: presence is ``lexists``, so a broken link is "in the way".
@@ -1000,21 +1000,20 @@ def test_a_dangling_symlink_in_one_location_still_forces_the_ambiguity_refusal(
     A proposal exists in ``.theurian/proposals/`` and a *dangling* symlink of the
     same id sits in ``.theurian/proposals-local/``. Both are present -- the link
     is something in the way of this id even though it resolves to nothing -- so
-    the accept is refused naming both, never resolved by precedence to the real
-    one (ADR-0028). ``exists()`` following the link would drop it and let the
-    tracked proposal win silently, the choice the ambiguity refusal exists to
-    prevent; ``exists(follow_symlinks=False)`` is what keeps it real.
+    the accept is refused, never resolved by precedence to the real one
+    (ADR-0028). ``exists()`` following the link would drop it and let the
+    tracked proposal win silently; ``exists(follow_symlinks=False)`` keeps it
+    present. Before #1144's fix the refusal was "in two places at once"; the walk
+    that now precedes the ambiguity refusal names the link instead.
     """
     drafted = service.draft(_request())
     link = paths.proposals_local / drafted.proposal_id.value
     link.parent.mkdir(parents=True, exist_ok=True)
     link.symlink_to(paths.proposals_local / "target-that-does-not-exist")
 
-    with pytest.raises(ProposalError) as caught:
-        service.accept(drafted.proposal_id)
+    error = _refused_with_nothing_moved(service, paths, drafted.proposal_id)
 
-    assert "two places at once" in str(caught.value), str(caught.value)
-    assert "proposals-local" in str(caught.value) and "proposals/" in str(caught.value)
+    _assert_the_symlink_refusal(error, f"'.theurian/proposals-local/{drafted.proposal_id.value}'")
 
 
 def test_a_symlinked_migration_file_is_named_as_such_not_read_through(
@@ -2146,6 +2145,229 @@ def test_a_proposals_directory_that_is_a_loop_of_links_is_refused_not_declared_a
     assert f"'.theurian/{parent}'" in error.remedy, error.remedy
     assert "No proposal" not in str(error)
     assert "chmod" not in error.remedy.lower(), error.remedy
+
+
+_LINK_POSITIONS = ["proposals", "proposals-local", ".theurian"]
+_UNREADABLE_MODES = [0o000, 0o444]
+_THE_SYMLINK_REFUSAL_REMEDY = "Remove the link and commit the real file or directory."
+
+
+def _link_a_location(
+    service: ProposalService, paths: ProjectPaths, position: str
+) -> tuple[DraftedProposal, Path, str]:
+    """Draft a proposal, then reach its location through an in-project relative link.
+
+    Returns the draft, the real directory that holds ``<id>`` (the link's
+    target, or ``<target>/proposals`` for a link at ``.theurian``), and the link's
+    name as the refusal quotes it.
+    """
+    state = paths.root / ".theurian"
+    drafted = service.draft(_request(), local=position == "proposals-local")
+    if position == ".theurian":
+        real = paths.root / "realtheurian"
+        state.rename(real)
+        state.symlink_to(real.name)
+        return drafted, real / "proposals", "'.theurian'"
+    real = paths.root / f"real-{position}"
+    (state / position).rename(real)
+    (state / position).symlink_to(f"../{real.name}")
+    return drafted, real, f"'.theurian/{position}'"
+
+
+def _assert_the_symlink_refusal(error: ProposalError, named: str) -> None:
+    assert str(error) == (
+        f"{named} is a symlink; a proposal's files and directories must all be real."
+    )
+    assert error.remedy == _THE_SYMLINK_REFUSAL_REMEDY
+
+
+@pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root")
+@pytest.mark.parametrize("mode", _UNREADABLE_MODES, ids=oct)
+@pytest.mark.parametrize("position", _LINK_POSITIONS)
+def test_a_linked_location_over_an_unreadable_proposal_is_refused_as_a_link_not_chmod(
+    service: ProposalService, paths: ProjectPaths, position: str, mode: int
+) -> None:
+    """The proposal directory behind a linked location is at mode 000 or 0444 (#1144).
+
+    ``chmod`` follows the link, so the permission remedy cured nothing and the
+    next run got the symlink refusal. Measured by single-change reverts: this
+    goes RED when the ``_reject_symlink_in_chain(location.directory)`` call in
+    ``_require_directory`` is removed, and stays GREEN when only the walk in
+    ``_present`` is removed.
+    """
+    drafted, real, named = _link_a_location(service, paths, position)
+    proposal = real / drafted.proposal_id.value
+
+    error = _refused_with_nothing_moved(
+        service, paths, drafted.proposal_id, lambda: _mode(proposal, mode)
+    )
+
+    _assert_the_symlink_refusal(error, named)
+
+
+@pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root")
+@pytest.mark.parametrize("mode", _UNREADABLE_MODES, ids=oct)
+@pytest.mark.parametrize("position", _LINK_POSITIONS)
+def test_a_linked_location_whose_target_is_unreadable_is_refused_as_a_link_not_chmod(
+    service: ProposalService, paths: ProjectPaths, position: str, mode: int
+) -> None:
+    """The link's target directory, the parent of ``<id>``, is at mode 000 or 0444 (#1144).
+
+    The presence probe is refused there, and its ``chmod`` remedy follows the
+    link too. Measured by single-change reverts: this goes RED when the chain
+    walk in ``_present`` is removed, and stays GREEN when only the
+    ``_require_directory`` call is removed.
+    """
+    drafted, real, named = _link_a_location(service, paths, position)
+
+    error = _refused_with_nothing_moved(
+        service, paths, drafted.proposal_id, lambda: _mode(real, mode)
+    )
+
+    _assert_the_symlink_refusal(error, named)
+
+
+@pytest.mark.parametrize("local", [False, True], ids=["proposal-tracked", "proposal-local"])
+def test_a_link_at_the_other_location_does_not_stop_a_proposal_in_the_real_one(
+    service: ProposalService, paths: ProjectPaths, local: bool
+) -> None:
+    """The other location is a link to a readable empty directory; the proposal is real.
+
+    A walk of every location before the presence probe refused this accept
+    (measured, #1144's reorder variant). The link is not in the way of an id
+    that is elsewhere, so the accept must land.
+    """
+    drafted = service.draft(_request(), local=local)
+    other = ".theurian/" + ("proposals" if local else "proposals-local")
+    link = paths.root / other
+    if link.exists() or link.is_symlink():
+        link.rename(link.with_name(f"{link.name}.aside"))
+    (paths.root / "real-other").mkdir()
+    link.symlink_to("../real-other")
+
+    service.accept(drafted.proposal_id)
+
+    assert (paths.migrations / drafted.migration_file.name).exists()
+
+
+@pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root")
+@pytest.mark.parametrize("mode", _UNREADABLE_MODES, ids=oct)
+def test_a_link_at_the_other_location_to_an_unreadable_directory_is_refused_as_a_link(
+    service: ProposalService, paths: ProjectPaths, mode: int
+) -> None:
+    """``proposals-local`` links to a directory at 000 or 0444; the proposal is in ``proposals``.
+
+    Recorded decision of #1144's fix: without following the link, this cannot
+    be told from an unreadable link target (the sibling test), so it gets the
+    symlink refusal instead of a ``chmod`` on the link. Measured: this goes RED
+    when the chain walk in ``_present`` is removed.
+    """
+    drafted = service.draft(_request())
+    real = paths.root / "real-other"
+    real.mkdir()
+    link = paths.root / ".theurian" / "proposals-local"
+    if link.exists() or link.is_symlink():
+        link.rename(link.with_name(f"{link.name}.aside"))
+    link.symlink_to("../real-other")
+
+    error = _refused_with_nothing_moved(
+        service, paths, drafted.proposal_id, lambda: _mode(real, mode)
+    )
+
+    _assert_the_symlink_refusal(error, "'.theurian/proposals-local'")
+
+
+@pytest.mark.parametrize(
+    ("real", "link"), [("proposals-local", "proposals"), ("proposals", "proposals-local")]
+)
+def test_one_location_linked_to_the_other_is_refused_as_a_link_not_as_two_places(
+    service: ProposalService, paths: ProjectPaths, real: str, link: str
+) -> None:
+    """Both paths reach one directory, so the ambiguity remedy deletes the only copy (#1144).
+
+    ``proposals-local`` is git-ignored: following the ambiguity remedy through
+    this link destroyed the sole copy. The walk of each present candidate that
+    precedes the ambiguity refusal names the linked location instead.
+    """
+    drafted = service.draft(_request(), local=real == "proposals-local")
+    state = paths.root / ".theurian"
+    if (state / link).exists() or (state / link).is_symlink():
+        (state / link).rename(state / f"{link}.aside")
+    (state / link).symlink_to(real)
+
+    error = _refused_with_nothing_moved(service, paths, drafted.proposal_id)
+
+    _assert_the_symlink_refusal(error, f"'.theurian/{link}'")
+    assert (state / real / drafted.proposal_id.value).is_dir()
+
+
+def test_a_leaf_link_to_the_proposal_in_the_other_location_is_refused_as_a_link(
+    service: ProposalService, paths: ProjectPaths
+) -> None:
+    """``proposals/<id>`` links to ``proposals-local/<id>``: one inode, present in both (#1144)."""
+    drafted = service.draft(_request(), local=True)
+    proposal_id = drafted.proposal_id.value
+    tracked = paths.root / ".theurian" / "proposals"
+    tracked.mkdir(exist_ok=True)
+    (tracked / proposal_id).symlink_to(f"../proposals-local/{proposal_id}")
+
+    error = _refused_with_nothing_moved(service, paths, drafted.proposal_id)
+
+    _assert_the_symlink_refusal(error, f"'.theurian/proposals/{proposal_id}'")
+    assert (paths.root / ".theurian" / "proposals-local" / proposal_id).is_dir()
+
+
+@pytest.mark.parametrize("link", [".theurian", "proposals", "proposals-local/<id>"])
+def test_an_id_in_both_locations_behind_a_link_is_refused_as_that_link(
+    service: ProposalService, paths: ProjectPaths, link: str
+) -> None:
+    """``<id>`` is present in both locations, and one path to it has a link (#1144).
+
+    ``.theurian`` a link with both locations behind it; ``proposals`` a link to
+    a third directory in the project; ``proposals-local/<id>`` a live link to a
+    copy in the project. Measured: each goes RED with the two-places refusal
+    when ``_require_directory``'s walk of each present candidate is deleted.
+    """
+    if link == "proposals-local/<id>":
+        drafted = service.draft(_request())
+        proposal_id = drafted.proposal_id.value
+        shutil.copytree(drafted.directory, paths.root / "elsewhere" / proposal_id)
+        (paths.proposals_local / proposal_id).symlink_to(f"../../elsewhere/{proposal_id}")
+        named = f"'.theurian/proposals-local/{proposal_id}'"
+        behind = paths.root / "elsewhere" / proposal_id
+    else:
+        drafted, real, named = _link_a_location(service, paths, link)
+        proposal_id = drafted.proposal_id.value
+        shutil.copytree(real / proposal_id, paths.proposals_local / proposal_id)
+        behind = real / proposal_id
+
+    error = _refused_with_nothing_moved(service, paths, drafted.proposal_id)
+
+    _assert_the_symlink_refusal(error, named)
+    assert behind.is_dir()
+
+
+def test_a_regular_file_behind_a_linked_location_is_refused_as_a_link_not_as_a_non_directory(
+    service: ProposalService, paths: ProjectPaths
+) -> None:
+    """The link walk in ``_require_directory`` precedes its ``is_dir`` refusal (#1144).
+
+    With ``<id>`` a regular file in the link's target, the ``is_dir`` refusal
+    would otherwise answer ".../<id> is not a directory" and hide the link.
+    """
+    drafted = service.draft(_request())
+    proposal_id = drafted.proposal_id.value
+    state = paths.root / ".theurian"
+    shutil.rmtree(state / "proposals" / proposal_id)
+    real = paths.root / "real-proposals"
+    real.mkdir()
+    (real / proposal_id).write_text("not a directory")
+    (state / "proposals").rename(state / "proposals.aside")
+    (state / "proposals").symlink_to(f"../{real.name}")
+
+    error = _refused_with_nothing_moved(service, paths, drafted.proposal_id)
+
+    _assert_the_symlink_refusal(error, "'.theurian/proposals'")
 
 
 @pytest.mark.parametrize("parent", ["proposals", "proposals-local"])

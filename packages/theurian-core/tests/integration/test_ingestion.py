@@ -6,10 +6,15 @@ down the run, and an unchanged document must not be reparsed.
 
 from __future__ import annotations
 
+import errno
+import json
+import os
+import subprocess
 import sys
 from pathlib import Path, PurePosixPath
 
 import pytest
+from typer.testing import CliRunner
 
 from theurian.application.ingestion_service import (
     INGESTIBLE_SUBDIRECTORIES,
@@ -17,6 +22,7 @@ from theurian.application.ingestion_service import (
     IngestionService,
     manifest_from,
 )
+from theurian.cli.main import app
 from theurian.domain.ingestion import IngestionReport
 from theurian.domain.ports import SourceParser
 from theurian.domain.values import MediaType
@@ -27,6 +33,8 @@ from theurian.infrastructure.filesystem.parsers.registry import (
 from theurian.infrastructure.review_evidence import EvidenceKind, record_path
 
 pytestmark = pytest.mark.integration
+
+_CANNOT_BE_REFUSED_BY_A_MODE = sys.platform == "win32" or os.geteuid() == 0
 
 
 class _Resolver:
@@ -134,6 +142,189 @@ def test_completing_and_succeeding_are_different(project: Path) -> None:
 
     assert report.total_discovered == 2
     assert not report.succeeded
+
+
+#: Per shape: the source, the errno its ``stat`` meets, the failure reason's head.
+#: ``eacces`` is a directory at ``0o444``, which the walk can list but not stat.
+_UNSTATABLE_SOURCES = {
+    "eacces": ("knowledge/sub/hidden.md", errno.EACCES, "unreadable: [Errno 13]"),
+    "self-loop-link": ("knowledge/loop.md", errno.ELOOP, "Path traverses more than"),
+}
+
+
+@pytest.mark.parametrize(
+    "shape",
+    [
+        pytest.param(
+            "eacces",
+            marks=pytest.mark.skipif(
+                _CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root"
+            ),
+        ),
+        pytest.param(
+            "self-loop-link",
+            marks=pytest.mark.skipif(
+                sys.platform == "win32", reason="symlinks need privileges on Windows"
+            ),
+        ),
+    ],
+)
+def test_a_source_the_os_will_not_stat_fails_only_its_own_document(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shape: str
+) -> None:
+    """#1042: a source the walk could not stat was left out of the report.
+
+    3.14's ``Path.is_file()`` answered ``False`` for ``EACCES``, so ``ingest
+    --json`` published ``succeeded: true`` at exit 0 with the source in neither
+    ``documents`` nor ``failures``; 3.13's raised it as a traceback. A self-loop
+    link was skipped silently on both, and now fails its document like any other
+    unreadable source.
+    """
+    relative, refusal, reason = _UNSTATABLE_SOURCES[shape]
+    root = tmp_path / "repo"
+    root.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=root, check=True, capture_output=True)  # noqa: S607
+    monkeypatch.setenv("THEURIAN_DATA_DIR", str(tmp_path / "datadir"))
+    monkeypatch.chdir(root)
+    runner = CliRunner()
+    assert runner.invoke(app, ["init", "--json"], catch_exceptions=False).exit_code == 0
+    _write(root, "knowledge/readable.md", "# Readable\n")
+    source = _write(root, relative, "# Hidden\n")
+    if shape == "self-loop-link":
+        source.unlink()
+        source.symlink_to(source.name)
+    else:
+        source.parent.chmod(0o444)
+    try:
+        with pytest.raises(OSError) as refused:
+            source.stat()
+        assert refused.value.errno == refusal, "the plant carries its shape"
+        result = runner.invoke(app, ["ingest", "--json"], catch_exceptions=False)
+    finally:
+        source.parent.chmod(0o755)
+
+    report = json.loads(result.stdout)
+    assert result.exit_code == 4, report
+    assert report["succeeded"] is False
+    assert [d["path"] for d in report["documents"]] == [".theurian/knowledge/readable.md"]
+    [failure] = report["failures"]
+    assert failure["path"] == f".theurian/{relative}"
+    assert failure["reason"].startswith(reason), failure
+
+
+@pytest.fixture
+def cli_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, CliRunner]:
+    root = tmp_path / "repo"
+    root.mkdir()
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("THEURIAN_DATA_DIR", str(tmp_path / "datadir"))
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=root, check=True, capture_output=True)  # noqa: S607
+    monkeypatch.chdir(root)
+    runner = CliRunner()
+    assert runner.invoke(app, ["init", "--json"], catch_exceptions=False).exit_code == 0
+    _write(root, "knowledge/readable.md", "# Readable\n")
+    _write(root, "specifications/spec.md", "# Spec\n")
+    return root, runner
+
+
+#: Per shape: the source root planted, the errno its ``stat`` meets, the sibling's document.
+_UNSTATABLE_ROOTS = {
+    "link-into-mode-000": ("knowledge", errno.EACCES, ".theurian/specifications/spec.md"),
+    "self-loop-link": ("specifications", errno.ELOOP, ".theurian/knowledge/readable.md"),
+}
+
+
+@pytest.mark.parametrize(
+    "shape",
+    [
+        pytest.param(
+            "link-into-mode-000",
+            marks=pytest.mark.skipif(
+                _CANNOT_BE_REFUSED_BY_A_MODE or sys.platform == "win32",
+                reason="POSIX permission bits and symlinks, and not as root",
+            ),
+        ),
+        pytest.param(
+            "self-loop-link",
+            marks=pytest.mark.skipif(
+                sys.platform == "win32", reason="symlinks need privileges on Windows"
+            ),
+        ),
+    ],
+)
+def test_a_source_root_the_os_will_not_stat_fails_the_run_and_spares_its_sibling(
+    cli_project: tuple[Path, CliRunner], shape: str
+) -> None:
+    """#1042: a source root the OS will not stat must fail the run under its own name.
+
+    At 39425e32, with ``.theurian/knowledge`` a link into a mode-000 directory, ``ingest
+    --json`` raised ``PermissionError`` on 3.13 and published ``succeeded: true`` at exit 0 on
+    3.14; a self-loop link at ``.theurian/specifications`` exited 0 on both.
+    """
+    root, runner = cli_project
+    subdirectory, refusal, sibling = _UNSTATABLE_ROOTS[shape]
+    planted = root / ".theurian" / subdirectory
+    locked = root / "locked"
+    locked.mkdir()
+    planted.rename(locked / "inner")
+    if shape == "self-loop-link":
+        planted.symlink_to(planted.name)
+    else:
+        planted.symlink_to("../locked/inner")
+        locked.chmod(0o000)
+    try:
+        with pytest.raises(OSError) as refused:
+            planted.stat()
+        assert refused.value.errno == refusal, "the plant carries its shape"
+        result = runner.invoke(app, ["ingest", "--json"], catch_exceptions=False)
+    finally:
+        locked.chmod(0o755)
+
+    report = json.loads(result.stdout)
+    assert result.exit_code == 4, report
+    assert (report["succeeded"], report["failed"]) == (False, 1), report
+    [failure] = report["failures"]
+    assert failure["path"] == f".theurian/{subdirectory}"
+    assert failure["reason"].startswith(f"unreadable: [Errno {refusal}]"), failure
+    assert [d["path"] for d in report["documents"]] == [sibling]
+
+
+_ABSENT_ROOT_STDOUT = """\
+{
+  "documents": [
+    {
+      "contentType": "text/markdown",
+      "parser": "markdown",
+      "path": ".theurian/knowledge/readable.md",
+      "structured": true,
+      "title": "Readable"
+    }
+  ],
+  "failed": 0,
+  "failures": [],
+  "ingested": 1,
+  "skipped": 0,
+  "succeeded": true,
+  "unchanged": 0,
+  "warnings": []
+}
+"""
+
+
+def test_an_absent_source_root_is_still_skipped_silently(
+    cli_project: tuple[Path, CliRunner],
+) -> None:
+    """The control beside the refusals above: a project without ``.theurian/specifications``
+    must not fail every ingest. GREEN at 39425e32 on 3.13 and 3.14."""
+    root, runner = cli_project
+    absent = root / ".theurian" / "specifications"
+    absent.rename(root / "set-aside")
+    with pytest.raises(FileNotFoundError):
+        absent.stat()
+
+    result = runner.invoke(app, ["ingest", "--json"], catch_exceptions=False)
+
+    assert (result.exit_code, result.stdout) == (0, _ABSENT_ROOT_STDOUT)
 
 
 def test_invalid_utf8_fails_only_its_own_document(project: Path) -> None:
