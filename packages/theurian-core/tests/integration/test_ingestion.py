@@ -139,7 +139,8 @@ def test_a_source_over_the_size_cap_is_a_failure_not_a_silent_drop(project: Path
     cap: shrinking the cap by patch would pass a small file the old discovery filter kept."""
     _write(project, "knowledge/architecture/good.md", "# Good\n")
     oversized = _write(project, "knowledge/architecture/huge.md", "")
-    oversized.write_bytes(b"a" * (MAX_SOURCE_FILE_BYTES + 1))
+    with oversized.open("r+b") as handle:
+        handle.truncate(MAX_SOURCE_FILE_BYTES + 1)
 
     report = _ingest(project)
 
