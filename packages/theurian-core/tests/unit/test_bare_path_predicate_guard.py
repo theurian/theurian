@@ -122,9 +122,19 @@ def violations(produced: set[Key], allowed: dict[Key, str]) -> list[str]:
 _1C: Final = "deferred: #1042 cluster 1c"
 _1D: Final = "deferred: #1042 cluster 1d"
 
-#: Site reasons for the sites cluster 1a kept, then one deferral per site whose
+#: Site reasons for the sites a cluster kept, then one deferral per site whose
 #: file a later cluster owns.
 ALLOWED: Final[dict[Key, str]] = {
+    ("application/ingestion_service.py", "IngestionService._discover", "is_dir", 1): (
+        "`root` is `.theurian/knowledge` or `.theurian/specifications`, a fixed child of a "
+        "`.theurian` under which `resolve_context`'s loader has already listed `migrations`, "
+        "errno-graded, so EACCES does not reach it: `theurian ingest` with `.theurian` at "
+        "0o600 is refused by the loader at exit 4 before this line (measured at 39425e32). "
+        "A `False` on ENAMETOOLONG skips a subdirectory whose own path the OS refuses, so no "
+        "file under it could be opened either. ELOOP answered `False` on 3.13 too, and a "
+        "link loop holds no documents. An EIO skips the subdirectory for that run only, and "
+        "ingest writes nothing but the disposable manifest, never knowledge (ADR-0013)."
+    ),
     ("application/project_service.py", "initialize_project", "exists", 1): (
         "It is only an occupant check before the `mkdir`. A `False` on EACCES, "
         "ENAMETOOLONG or EIO, or on ELOOP at an ancestor, reaches that `mkdir`, which "
@@ -190,6 +200,33 @@ ALLOWED: Final[dict[Key, str]] = {
         "`--dry-run` nothing is unlinked, and the only effect is that the entry's bytes are "
         "under-counted."
     ),
+    ("cli/okf_commands.py", "_exists_or_is_a_symbolic_link", "exists", 1): (
+        "It only chooses between two cure wordings, inside an `except OSError` handler that "
+        "has already refused the export, and its own `except OSError` answers `False` on "
+        "every errno, which is its stated contract. A `False` on EACCES or ENAMETOOLONG "
+        "withholds the `ls -la <target>` suggestion, which would meet the same errno, and "
+        "the cure still names the target. A raising probe would answer `False` for a "
+        "self-loop link at the target, before `is_symlink` is asked; this answers `True` "
+        "(measured on 3.13 and 3.14 at 39425e32)."
+    ),
+    ("cli/okf_commands.py", "_exists_or_is_a_symbolic_link", "is_symlink", 1): (
+        "`lstat` fails only where an ancestor fails, and then `ls -la <target>` would fail "
+        "the same way, so the `False` that withholds that suggestion is the right wording. "
+        "At the leaf it answers `True` for a link `exists()` cannot follow, a dangling link "
+        "or a self-loop (both measured `True` on 3.13 and 3.14 at 39425e32), which is the "
+        "case this call is there for."
+    ),
+    ("cli/setup_commands.py", "_repository_root", "exists", 1): (
+        "Every reader of `project_root` is a report (`probe_project_registered`, "
+        "`probe_gitignore`, `probe_migrations`, `probe_initial_index`, `doctor`'s published "
+        "scan), and no apply step takes it. EACCES does not reach this call: with an "
+        "ancestor of the working directory unsearchable, `Path.cwd()` raises first "
+        "(measured at 39425e32). ENAMETOOLONG needs a repository root at the platform's "
+        "path limit (1,021 bytes on macOS), where 3.13 raised out of `build_context`, "
+        "uncaught by `setup` and `doctor`; a `False` walks on to the nearest ancestor whose "
+        "`.git` the OS can stat, and only that report changes. A self-loop link at `.git` "
+        "answered `False` on 3.13 too (measured at 39425e32)."
+    ),
     ("application/okf_export.py", "_make_one_directory", "is_symlink", 1): _1C,
     ("application/okf_export.py", "_refuse_an_unusable_ancestor", "exists", 1): _1C,
     ("application/okf_export.py", "_refuse_an_unusable_ancestor", "is_dir", 1): _1C,
@@ -197,11 +234,6 @@ ALLOWED: Final[dict[Key, str]] = {
     ("application/okf_export.py", "_refuse_an_unusable_target", "is_dir", 1): _1C,
     ("application/okf_export.py", "_refuse_an_unusable_target", "is_symlink", 1): _1C,
     ("application/okf_export.py", "_refuse_the_target_the_rename_met", "is_symlink", 1): _1C,
-    ("application/index_builder.py", "IndexBuilder.build", "exists", 1): _1D,
-    ("application/index_secret_scan.py", "_loaded_mapping", "exists", 1): _1D,
-    ("application/ingestion_service.py", "IngestionService._discover", "is_dir", 1): _1D,
-    ("application/ingestion_service.py", "IngestionService._discover", "is_file", 1): _1D,
-    ("application/okf_import.py", "OkfImportService.import_bundle", "is_dir", 1): _1D,
     ("application/setup_steps.py", "_is_runnable_absolute_path", "is_file", 1): _1D,
     ("application/setup_steps.py", "apply_env_reference", "is_file", 1): _1D,
     ("application/setup_steps.py", "probe_data_directory", "exists", 1): _1D,
@@ -220,12 +252,6 @@ ALLOWED: Final[dict[Key, str]] = {
     ("application/setup_steps.py", "probe_token_storage", "is_file", 1): _1D,
     ("application/setup_steps.py", "probe_token_storage", "is_symlink", 1): _1D,
     ("application/withdrawal_purge.py", "publish_purge_for_withdrawal", "is_file", 1): _1D,
-    ("cli/auth_commands.py", "_refresh_env_file", "exists", 1): _1D,
-    ("cli/context.py", "_schema_candidate_exists", "exists", 1): _1D,
-    ("cli/index_status_report.py", "index_schema_version", "is_file", 1): _1D,
-    ("cli/okf_commands.py", "_exists_or_is_a_symbolic_link", "exists", 1): _1D,
-    ("cli/okf_commands.py", "_exists_or_is_a_symbolic_link", "is_symlink", 1): _1D,
-    ("cli/setup_commands.py", "_repository_root", "exists", 1): _1D,
     ("infrastructure/claude/mcp_config.py", "ClaudeCodeMcpConfig._servers", "is_file", 1): _1D,
     ("infrastructure/claude/mcp_config.py", "ClaudeCodeMcpConfig.back_up", "is_file", 1): _1D,
     (
