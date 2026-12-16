@@ -1,4 +1,4 @@
-"""Every value `knowledge.trace` echoes or copies, asserted exactly (#1034).
+"""The `knowledge.trace` values the mutation sweep found unheld, asserted exactly (#1034).
 
 Before this file, the mutation sweep over ``mcp/trace.py`` found these values
 unheld: every ``nodeType`` forced to one constant or swapped between an edge's
