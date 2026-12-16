@@ -209,9 +209,24 @@ _ACCOUNTED: Final[dict[str, str]] = {
         "all, and matching the `sha256-` escape prefix against the folded id so "
         "`SHA256-...` cannot be spelled out to name a hashed leaf"
     ),
-    "reader.py:kind_directory.is_dir": (
-        "a shape question, not a name one. It swallows its own `OSError`, so an "
-        "`ELOOP` directory reads as absent -- recorded at `fingerprints`"
+    "reader.py:Path(filename).is_relative_to": (
+        "`_below` asking whether the filename an `OSError` from the walk carries is under "
+        "the root. Not a case question: measured at 59ee42fd on 3.13 and 3.14 over a "
+        "directory at 0o444 or 0o000 and a looping link on each level, and a root spelled "
+        "`.THEURIAN/REVIEW` on a folding filesystem, that filename was a `str` starting "
+        "with the root's own spelling, so two spellings of `self._root` are compared and "
+        "no name on disk is"
+    ),
+    "reader.py:Path(filename).relative_to": (
+        "the same filename spelled under the root for the refusal. The components after "
+        "the root are carried verbatim: an on-disk `Pull-Request` is named `Pull-Request`, "
+        "as `os.listdir` lists it (measured at 59ee42fd, 3.13 and 3.14)"
+    ),
+    "reader.py:Path(filename).relative_to(root).parts": (
+        "the split of that relative path, which `as_posix` joins back; nothing is compared"
+    ),
+    "reader.py:PurePosixPath(*parts).as_posix": (
+        "joins those components with `/` for the message; nothing is compared"
     ),
     "reader.py:kind_directory.iterdir": "the read walk's third level; folds to find, below",
     "reader.py:kind_directory.name": "folded before the membership test, so a variant is found",
@@ -236,22 +251,10 @@ _ACCOUNTED: Final[dict[str, str]] = {
         "case difference apart from a misfiling. It had no row of its own while the "
         "write's own `relative.casefold` shared a file with it and so shared a key"
     ),
-    "reader.py:repository.is_dir": "a shape question at the walk's second level, as above",
     "reader.py:repository.iterdir": "the read walk's second level",
     "reader.py:repository.name": (
         "carried into the path verbatim and compared by `_stored` against the derived "
         "one, which refuses a case difference by name"
-    ),
-    "reader.py:self._root.exists": (
-        "whether there is anything at the review path at all; an absent one reads as "
-        "an empty corpus, which is the honest answer before a first run. It swallows "
-        "its own `OSError`, so a root behind an unreadable parent reads as absent too "
-        "-- the same residual `is_dir` carried when it asked this question"
-    ),
-    "reader.py:self._root.is_dir": (
-        "asked only of a path that exists, and a shape question rather than a name "
-        "one: something that is there and is not a directory is a corpus this build "
-        "cannot enumerate, so it refuses rather than reporting an empty one"
     ),
     "reader.py:self._root.iterdir": "the read walk's first level",
     "records.py:self.anchor": ("not a `Path`: `EvidenceRecord.anchor` again, in `__post_init__`"),
