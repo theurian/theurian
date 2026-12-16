@@ -363,6 +363,10 @@ def _unstatable_config(tmp_path: Path, shape: str) -> Iterator[tuple[ClaudeCodeM
     if shape == "over-long-home":
         yield config, errno.ENAMETOOLONG
         return
+    if shape == "home-self-loop":
+        home.symlink_to(home.name)
+        yield config, errno.ELOOP
+        return
     home.mkdir()
     if shape == "leaf-self-loop":
         config.path.symlink_to(config.path.name)
@@ -378,6 +382,7 @@ _CONFIG_SHAPES: Final = (
     pytest.param("file-000", marks=_NEEDS_MODES),
     "over-long-home",
     pytest.param("leaf-self-loop", marks=_NEEDS_SYMLINKS),
+    pytest.param("home-self-loop", marks=_NEEDS_SYMLINKS),
 )
 
 
