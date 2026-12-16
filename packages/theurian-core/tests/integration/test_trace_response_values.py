@@ -9,6 +9,7 @@ forced to one polarity or read from each other's columns, all with the suite gre
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import sys
 from pathlib import Path
 from typing import Any, Final
@@ -93,20 +94,32 @@ def test_the_response_echoes_the_requested_project(
     assert response["projectId"] == project
 
 
-#: Across these four records each flag takes both values and no flag's pattern equals
-#: another's or its negation, so a flag reading a constant or another flag's column,
-#: negated or not, fails on at least one. Three records pair shallow with not-capped
-#: and depth with not-budget, so a negated cross-wiring passed them.
-@pytest.mark.parametrize(
-    ("walk", "flags"),
-    [
-        (WALK, (True, True, False, False)),
-        (("e" * 40, None, False, True, "f" * 64), (False, False, True, True)),
-        (("a" * 40, "b" * 64, False, True, None), (True, False, True, False)),
-        (("1" * 40, "2" * 64, True, True, "3" * 64), (True, True, True, True)),
-    ],
-    ids=["shallow-and-depth", "budget-and-capped", "shallow-and-budget", "every-flag"],
-)
+#: Every pair of flags takes all four value pairs across these records, so a flag
+#: read as a constant, as another flag or its negation, or as its AND or OR with
+#: either, misreads at least one record.
+WALK_RECORDS: Final = {
+    "shallow-and-depth": (WALK, (True, True, False, False)),
+    "budget-and-capped": (("e" * 40, None, False, True, "f" * 64), (False, False, True, True)),
+    "shallow-and-budget": (("a" * 40, "b" * 64, False, True, None), (True, False, True, False)),
+    "every-flag": (("1" * 40, "2" * 64, True, True, "3" * 64), (True, True, True, True)),
+    "depth-and-capped": (("7" * 40, None, True, False, "8" * 64), (False, True, False, True)),
+    "no-flag": (("9" * 40, None, False, False, None), (False, False, False, False)),
+}
+
+
+def test_the_walk_records_take_every_pair_of_flag_values() -> None:
+    columns = list(zip(*(flags for _, flags in WALK_RECORDS.values()), strict=True))
+    missing = [
+        (i, j, pair)
+        for i, j in itertools.combinations(range(len(columns)), 2)
+        for pair in itertools.product((True, False), repeat=2)
+        if pair not in set(zip(columns[i], columns[j], strict=True))
+    ]
+
+    assert missing == []
+
+
+@pytest.mark.parametrize(("walk", "flags"), WALK_RECORDS.values(), ids=list(WALK_RECORDS))
 def test_each_walk_flag_reads_its_own_stored_column(
     database: Path, walk: tuple[Any, ...], flags: tuple[bool, bool, bool, bool]
 ) -> None:
