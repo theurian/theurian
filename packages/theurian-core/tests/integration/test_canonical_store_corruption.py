@@ -233,8 +233,11 @@ REFUSALS_WITHOUT_A_REMEDY: Final = frozenset(
 #: `knowledge_items.item_id` above: no detector reads `traceability_edges`, the
 #: failure is on derived state in the safe direction, and no published claim turns
 #: false (`recordedEdgesWalked` is not a count of edges stored, and
-#: `recordedEdgesCoverage` is `not-claimed`). The detector's missing reach is
-#: tracked in #1153.
+#: `recordedEdgesCoverage` is `not-claimed`). That direction holds for the damage
+#: planted here, a value outside the column's set: a `target_type` rewritten to
+#: another member, `knowledge` to `code`, would publish its id as a code node past
+#: `_edge_passes`'s knowledge-only gate -- a write to the state database, not run.
+#: The detector's missing reach is tracked in #1153.
 UNDETECTED_UNDERREPORT: Final = frozenset(
     {
         ("knowledge.search", "knowledge_items", "item_id"),
@@ -275,8 +278,9 @@ UNDETECTED_UNDERREPORT: Final = frozenset(
 #: `knowledge.get` call the same ``COUNT`` on every request, so they answer over
 #: these cells identically, and a set naming only the tool whose behaviour
 #: changed would leave the other two free to start refusing without a word.
-#: `knowledge.trace` (#1034) is a fourth: it reads no migration history, so it
-#: answers over these cells as the others do.
+#: `knowledge.trace` (#1034) is a fourth: it reads the migration history only to
+#: refuse a start, through `_measure_integrity`'s same ``COUNT``, which decodes no
+#: cell, so it answers over these cells as the others do.
 ANSWERED_CLEAN_OVER_A_DAMAGED_CELL: Final = frozenset(
     {
         ("knowledge.search", "migration_history", "migration_id"),

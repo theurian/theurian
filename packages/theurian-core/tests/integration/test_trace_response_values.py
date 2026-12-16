@@ -1,4 +1,4 @@
-"""Every value `knowledge.trace` echoes or copies, asserted exactly (#1034).
+"""The `knowledge.trace` values the mutation sweep found unheld, asserted exactly (#1034).
 
 Before this file, the mutation sweep over ``mcp/trace.py`` found these values
 unheld: every ``nodeType`` forced to one constant or swapped between an edge's
@@ -93,18 +93,19 @@ def test_the_response_echoes_the_requested_project(
     assert response["projectId"] == project
 
 
-#: Across these three records each flag takes both values and no two flags agree on all
-#: three, so a flag reading a constant or another flag's column fails on at least one.
-#: Two records cannot do that for four flags: a flag taking both values has one of only
-#: two patterns across them, so at least two flags share one.
+#: Across these four records each flag takes both values and no flag's pattern equals
+#: another's or its negation, so a flag reading a constant or another flag's column,
+#: negated or not, fails on at least one. Three records pair shallow with not-capped
+#: and depth with not-budget, so a negated cross-wiring passed them.
 @pytest.mark.parametrize(
     ("walk", "flags"),
     [
         (WALK, (True, True, False, False)),
         (("e" * 40, None, False, True, "f" * 64), (False, False, True, True)),
         (("a" * 40, "b" * 64, False, True, None), (True, False, True, False)),
+        (("1" * 40, "2" * 64, True, True, "3" * 64), (True, True, True, True)),
     ],
-    ids=["shallow-and-depth", "budget-and-capped", "shallow-and-budget"],
+    ids=["shallow-and-depth", "budget-and-capped", "shallow-and-budget", "every-flag"],
 )
 def test_each_walk_flag_reads_its_own_stored_column(
     database: Path, walk: tuple[Any, ...], flags: tuple[bool, bool, bool, bool]
