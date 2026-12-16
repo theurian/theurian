@@ -74,22 +74,13 @@ COLLISION_CURE: Final = (
 )
 
 #: What a reader does about a path under the review directory the filesystem
-#: refused. The write is the last step of an ingestion run, so the run is what
-#: gets repeated.
-#:
-#: **"the directory the message names" is what this said, and its sites name
-#: files too.** ``fingerprints`` names the path it could not examine;
-#: ``_temporary_refusal``'s errno fallback names ``<record>.writing``; and
-#: :meth:`~..store.ReviewEvidenceStore._write_one`'s rename arm and
-#: ``_landing_refusal``'s ``OSError`` branch name the record -- and for a file
-#: the mode to look at is the *parent's*. The sentence now covers both rather
-#: than describing one. ``git grep -n "^ *remedy=UNWRITABLE_CURE" --
-#: packages/theurian-core/src`` lists the sites.
+#: refused. A ``stat`` refused with ``EACCES`` is a directory on the way that
+#: denies search, not the named path's own mode; other errnos reach it too.
 UNWRITABLE_CURE: Final = (
-    "Make `.theurian/review/` readable and writable, and the same for the path the "
-    "message names -- if that path is a file, it is the directory holding it whose "
-    "mode decides. `ls -ld .theurian/review` prints the mode and the owner. Then run "
-    "the ingestion again."
+    "If permission was denied: run `chmod u+rwx` on `.theurian/review/` and on every "
+    "directory on the way to the path the message names -- that path too, if it is a "
+    "directory -- so each is readable, writable and searchable. "
+    "`ls -ld .theurian/review` prints the mode and the owner. Then run the command again."
 )
 
 #: What an operator does about something that is not a directory standing where
@@ -108,10 +99,10 @@ UNWRITABLE_CURE: Final = (
 #: a directory at it would contain, and ``ls -l`` on a directory lists its
 #: entries instead of describing it.
 #:
-#: **It names both verbs where every other cure here says "run the ingestion
-#: again", and the difference is which command the reader actually ran.** The
-#: sibling cures are published from the *write* path, which only ``theurian
-#: review ingest`` reaches. This one is published from the **read** walk, which
+#: **It names both verbs rather than "run the ingestion again", and the
+#: difference is which command the reader actually ran.** A cure published only
+#: from the *write* path can say that, since only ``theurian review ingest``
+#: reaches it. This one is published from the **read** walk, which
 #: ``theurian review build`` reaches too -- and that is the command a real run
 #: met it through (measured 2026-09-11 against a scratch project: `theurian
 #: review build` exit 1, this text on stderr). "Run the ingestion again" sends

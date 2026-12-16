@@ -189,13 +189,14 @@ def _step(current: Path, part: str) -> Path:
     ``..`` here is the real parent and not a lexical guess.
 
     "Already expanded" is what :func:`~theurian.security.existence.is_symlink`
-    answered, and a position it cannot ``lstat`` at all -- an unreadable parent
-    directory, a component past ``NAME_MAX`` -- raises out of the walk rather
-    than reaching here (#1042). On CPython 3.14 ``Path.is_symlink()`` answers
-    ``False`` there, and the walk stepped over such a position as though it were
-    a real directory: a link hidden behind a mode-000 directory while both
-    containment checks ran was measured passing them, and the read after the
-    mode was restored returned bytes from outside the root.
+    answered, and a position whose ``lstat`` fails with an errno other than
+    ``ENOENT`` or ``ENOTDIR`` -- an unreadable parent directory, a component past
+    ``NAME_MAX`` -- raises out of the walk rather than reaching here (#1042). On
+    CPython 3.14 ``Path.is_symlink()`` answers ``False`` there, and the walk
+    stepped over such a position as though it were a real directory: a link
+    hidden behind a mode-000 directory while both containment checks ran was
+    measured passing them, and the read after the mode was restored returned
+    bytes from outside the root.
 
     ``part`` is a POSIX component, because ``requested`` is parsed as a
     ``PurePosixPath``. A Windows-style ``a\\b`` therefore arrives as one
@@ -314,8 +315,9 @@ def assert_no_symlink_escape(root: Path, *, base: Path, requested: str | PurePos
     **The closure argument, which is what this function is for:** *every position
     the walk stands on is judged under an anchor-appropriate latch, and a route
     we cannot judge is refused -- no walked position is ever unjudged, no
-    unjudgeable route is ever walked.* A position the walk cannot ``lstat`` is
-    one it cannot judge, so it raises. The argument covers the route as it stood
+    unjudgeable route is ever walked.* A position whose ``lstat`` fails with an
+    errno other than ``ENOENT`` or ``ENOTDIR`` raises; those two, and an
+    embedded NUL, read as absent. The argument covers the route as it stood
     while the walk ran: a link swapped in after it returns is followed by the
     caller's ``open`` (measured on CPython 3.13 and 3.14), the race
     [#577](https://github.com/theurian/theurian/issues/577) records with
@@ -379,9 +381,10 @@ def assert_no_symlink_escape(root: Path, *, base: Path, requested: str | PurePos
             not anchored at a known spelling of ``root`` or ``base``, if a link
             cannot be read, or if it would traverse more than
             :data:`MAX_SYMLINK_HOPS` links.
-        OSError: If a position on the route cannot be ``lstat``-ed --
-            ``EACCES`` under a directory that denies search, ``ENAMETOOLONG``
-            for a component past ``NAME_MAX`` -- carrying that errno.
+        OSError: If a position's ``lstat`` fails with an errno other than
+            ``ENOENT`` or ``ENOTDIR`` -- ``EACCES`` under a directory that
+            denies search, ``ENAMETOOLONG`` for a component past ``NAME_MAX``
+            -- carrying that errno.
 
     ``base`` and ``requested`` are keyword-only because ``root`` and ``base`` are
     both directories: a silent transposition of the two would disable the check
