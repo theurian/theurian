@@ -159,6 +159,18 @@ language: what you added, which scope ran (an unqualified "GREEN" means the full
 suite; claiming it from a narrow run is a false report), the mutation proving
 each new test can fail, any coverage gap you left open, and the re-tense table.
 
+**A test commit's check is the whole gate it can fail**, not the edited file
+alone: `uv run --frozen ruff format --check .`, `uv run --frozen ruff check .`,
+`uv run --frozen mypy`, and the claims and population pins that key on what the
+edit references, found with `git grep -l <symbol or record path> -- '**/test_*.py'`
+and run by name. Burned in after #1173 missed it twice: its commit `baa31bb7`,
+checked against its own file only, added an `add_traceability_edge` reference
+that ADR-0038's population pin went RED on after the push (fixed in
+`ab3c2c8c`), and `7176789e`, checked with ruff alone, failed mypy in CI (fixed
+in `610f2c3e`) ([round
+record](https://github.com/theurian/theurian/pull/1173#issuecomment-7767591693),
+item 4).
+
 ## A costless-removal claim is a shape claim
 
 A cure/remedy that says removal "loses nothing" may only render for shapes
