@@ -447,13 +447,15 @@ def review_ingest(
     configuration carries a transport override, `gh` is missing, below the
     recorded version floor or unauthenticated, a recorded bound was reached,
     `.theurian/config.yaml` cannot be read or names a value this build does not
-    recognise, or a file already under `.theurian/review/` cannot be read or
-    written; and **both** when the records landed and the rebuild that follows
-    them did not. The `{error, remedy}` shape carries no `clean` field at all, so
-    a caller scripting `--json | jq .clean` has to allow for a run that published
-    nothing on stdout. 4 when a path under `.theurian/` could not be proved to
-    stay inside the working tree -- carrying the run document too, if the escape
-    was met by the rebuild rather than before the fetch.
+    recognise, a file already under `.theurian/review/` cannot be read or
+    written, or that directory, or an entry on its first two levels, cannot be
+    examined or is a looping link; and **both** when the records landed and the
+    rebuild that follows them did not. The `{error, remedy}` shape carries no
+    `clean` field at all, so a caller scripting `--json | jq .clean` has to allow
+    for a run that published nothing on stdout. 4 when a path under `.theurian/`
+    could not be proved to stay inside the working tree -- carrying the run
+    document too, if the escape was met by the rebuild rather than before the
+    fetch.
 
     A pull request this run skipped gets no `remedy` on stderr, because the run
     did not end on it: `skipped` names the pull request and the grade, and
@@ -621,7 +623,9 @@ def review_build(as_json: JsonOption = False) -> None:
     remedy there is, so a rebuild that refused there would go on serving the records
     you removed. 1 when
     the store was not rebuilt -- a record this build cannot store (the message
-    names the file), a corpus that is still there when this build reaches its
+    names the file), a .theurian/review/, or an entry on its first two levels, that
+    cannot be examined or is a looping link (the message names it), a corpus that
+    is still there when this build reaches its
     publish while the build has nothing left it can publish from it (its whole read
     went stale, or it read nothing while records were landing; either way something
     else was writing .theurian/review/ underneath it -- another theurian run, or a
