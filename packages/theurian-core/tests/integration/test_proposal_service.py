@@ -992,7 +992,7 @@ def test_a_filename_check_still_names_a_short_wrong_id(tmp_path: Path) -> None:
     assert "01K1BBBBBB01234567890ABCDE" in str(caught.value)
 
 
-def test_a_dangling_symlink_in_one_location_still_forces_the_ambiguity_refusal(
+def test_a_dangling_symlink_in_one_location_is_refused_as_a_link_never_resolved_by_precedence(
     service: ProposalService, paths: ProjectPaths
 ) -> None:
     """adversarial M-4: presence is ``lexists``, so a broken link is "in the way".
@@ -1000,21 +1000,20 @@ def test_a_dangling_symlink_in_one_location_still_forces_the_ambiguity_refusal(
     A proposal exists in ``.theurian/proposals/`` and a *dangling* symlink of the
     same id sits in ``.theurian/proposals-local/``. Both are present -- the link
     is something in the way of this id even though it resolves to nothing -- so
-    the accept is refused naming both, never resolved by precedence to the real
-    one (ADR-0028). ``exists()`` following the link would drop it and let the
-    tracked proposal win silently, the choice the ambiguity refusal exists to
-    prevent; ``exists(follow_symlinks=False)`` is what keeps it real.
+    the accept is refused, never resolved by precedence to the real one
+    (ADR-0028). ``exists()`` following the link would drop it and let the
+    tracked proposal win silently; ``exists(follow_symlinks=False)`` keeps it
+    present. Before #1144's fix the refusal was "in two places at once"; the walk
+    that now precedes the ambiguity refusal names the link instead.
     """
     drafted = service.draft(_request())
     link = paths.proposals_local / drafted.proposal_id.value
     link.parent.mkdir(parents=True, exist_ok=True)
     link.symlink_to(paths.proposals_local / "target-that-does-not-exist")
 
-    with pytest.raises(ProposalError) as caught:
-        service.accept(drafted.proposal_id)
+    error = _refused_with_nothing_moved(service, paths, drafted.proposal_id)
 
-    assert "two places at once" in str(caught.value), str(caught.value)
-    assert "proposals-local" in str(caught.value) and "proposals/" in str(caught.value)
+    _assert_the_symlink_refusal(error, f"'.theurian/proposals-local/{drafted.proposal_id.value}'")
 
 
 def test_a_symlinked_migration_file_is_named_as_such_not_read_through(

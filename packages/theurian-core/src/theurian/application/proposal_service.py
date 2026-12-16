@@ -2394,6 +2394,11 @@ class ProposalService:
         )
         present = [candidate for candidate in candidates if self._present(candidate.directory)]
         if len(present) > 1:
+            # A location linked to the other made one directory present twice,
+            # and the ambiguity remedy's "delete the one that is not the change"
+            # deleted the only copy (#1144).
+            for candidate in present:
+                self._reject_symlink_in_chain(candidate.directory)
             raise self._ambiguous_locations(proposal_id, present)
         if not present:
             # "or" states where it was not found; "and" is what the reader has to
@@ -2435,9 +2440,10 @@ class ProposalService:
         walks the location's chain before it is reported, because its ``chmod``
         remedy follows that link too and cures nothing (#1144). Walking the chain
         before the probe instead was measured and rejected: it refused an accept
-        whose proposal sits in the other, real location, and it replaced the
-        ``ELOOP`` and ``ENAMETOOLONG`` location answers these pin:
-        ``test_a_proposals_directory_that_is_a_loop_of_links_is_refused_not_declared_absent``,
+        whose proposal sits in the other, real location
+        (``test_a_link_at_the_other_location_does_not_stop_a_proposal_in_the_real_one``),
+        and it replaced the ``ELOOP`` and ``ENAMETOOLONG`` location answers these
+        pin: ``test_a_proposals_directory_that_is_a_loop_of_links_is_refused_not_declared_absent``,
         ``test_a_proposals_directory_linked_to_an_overlong_name_is_refused_with_its_own_remedy``.
         """
         try:
