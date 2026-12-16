@@ -319,7 +319,12 @@ _RESEED_PAYLOAD_MARKERS: Final[tuple[_PayloadMarker, ...]] = (
     # counts 2 in the new body and 0 in all three earlier corpus bodies and at every
     # source commit before 7976ba91.
     _PayloadMarker(ItemId("architecture.yaml-knowledge-migrations"), "ADR-0040", 2),
-    _PayloadMarker(ItemId("architecture.dependency-pinning-and-pre-1-0-isolation"), "`3.13`", 1),
+    # Re-measured 2026-12-15 for the #1034 re-seed: `3.13` counts 1 in both the new
+    # body and the revision it replaced, so it stopped discriminating. `#1125` counts
+    # 1 in the new body and 0 in both earlier corpus bodies and at each of the four
+    # source commits before b9c63713; it is the issue reference of the `[daemon]`
+    # opentelemetry-api bullet the correction added.
+    _PayloadMarker(ItemId("architecture.dependency-pinning-and-pre-1-0-isolation"), "#1125", 1),
     _PayloadMarker(ItemId("architecture.dco-over-cla"), "30/30", 1),
     # Re-measured 2026-12-04 for the #1120 re-seed: `ADR-0040` counts 4 in the
     # revision it replaced, so the old pin stopped discriminating. It stays the key
@@ -369,21 +374,18 @@ _RESEED_PAYLOAD_MARKERS: Final[tuple[_PayloadMarker, ...]] = (
     # correction's added lines, which carry no issue reference.
     _PayloadMarker(ItemId("architecture.state-hash-partitioned-databases"), "ADR-0040", 4),
     _PayloadMarker(ItemId("architecture.index-lives-in-its-own-database"), "#497", 1),
-    # Added 2026-10-08 for #832's re-seed, whose ADR-0011 twin gained its second
-    # revision. The path-qualified cite counts 1 in the new body and 0 in the body
-    # it replaced and at every source commit before 011441b3; the bare test name
-    # counts 1 in the replaced body.
-    _PayloadMarker(
-        ItemId("architecture.local-mcp-authentication"),
-        "`test_env_file_merge.py::test_an_end_marker_above_the_block_does_not_become_the_blocks_own_end`",
-        1,
-    ),
-    # Re-measured 2026-10-20 for the re-seed after #962 (d2c2aa95): "B5's" counts 1
-    # in the new body and in the revision it replaced, so it stopped discriminating.
-    # "#962" counts 1 in the new body and 0 in all three earlier corpus bodies and at
-    # every one of the 11 source commits before d2c2aa95; it names the PR of the
-    # amendment whose absence a reverted payload would show.
-    _PayloadMarker(ItemId("architecture.ai-writes-produce-proposals"), "#962", 1),
+    # Re-measured 2026-12-15 for the #1034 re-seed: the path-qualified
+    # `test_env_file_merge.py` cite counts 1 in both the new body and the revision it
+    # replaced, so it stopped discriminating. `#1128` counts 1 in the new body and 0
+    # in both earlier corpus bodies and at each of the seven source commits before
+    # c5b918b0; it is the issue reference of the correction block the revision added.
+    _PayloadMarker(ItemId("architecture.local-mcp-authentication"), "#1128", 1),
+    # Re-measured 2026-12-15 for the #1034 re-seed: "#962" counts 1 in both the new
+    # body and the revision it replaced, so it stopped discriminating. "#1034" counts
+    # 1 in the new body and 0 in all four earlier corpus bodies and at each of the 12
+    # source commits before 45c8451e; it is the issue reference of the amendment
+    # whose absence a reverted payload would show.
+    _PayloadMarker(ItemId("architecture.ai-writes-produce-proposals"), "#1034", 1),
 )
 
 #: Frozen rather than ``datetime.now()``: a project row's ``registered_at`` is

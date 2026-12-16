@@ -1,0 +1,17 @@
+{
+  "proposalId": "01M9W4BPKA3QSS4J0RSHQFVR3A",
+  "migrationId": "01M9W4BPKA3QSS4J0RSHQFVR3B",
+  "itemId": "architecture.dependency-pinning-and-pre-1-0-isolation",
+  "agentId": "claude-code-theurian-tests",
+  "taskId": "1034-reseed-adr-0014",
+  "model": "claude-sonnet-5-5",
+  "reasoning": "the revision this supersedes pins the body as it stood at 266e6b66, and b9c63713 (#1129) moved the source since",
+  "sourceAnchors": [
+    {
+      "provider": "git",
+      "sourceUri": "https://github.com/theurian/theurian.git",
+      "commitSha": "b9c637138d0624214b1f620bf5a060e2f0e49903",
+      "filePath": "docs/adr/0014-dependency-pinning-and-pre-1-0-isolation.md"
+    }
+  ]
+}
