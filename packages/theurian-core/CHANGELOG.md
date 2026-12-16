@@ -230,15 +230,11 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     location: with a body subdirectory, the error named that subdirectory and
     the remedy said to `chmod u+rx` "the path above"; without one, `accept`
     exited 4, saying the proposal "appears to have been accepted". It now exits
-    1 and names the proposal directory to `chmod u+x`. Reached through a
-    symbolic link at the location or at `.theurian` whose target is inside the
-    project, the same directory now gets the same remedy, which does not cure
-    it: once applied, `accept` refuses the link. The symlink refusal it should
-    get is [#1144](https://github.com/theurian/theurian/issues/1144).
-  - `.theurian/proposals` or `.theurian/proposals-local` at mode `000`: "No
-    proposal" when the proposal was not in the other location, and accepted
-    (exit 0) when it was, without the ADR-0028 check that the id is not in
-    both. It now exits 1 and names the location to `chmod u+x`.
+    1 and names the proposal directory to `chmod u+x`.
+  - `.theurian/proposals` or `.theurian/proposals-local` at mode `000` or
+    `0444`: "No proposal" when the proposal was not in the other location, and
+    accepted (exit 0) when it was, without the ADR-0028 check that the id is
+    not in both. It now exits 1 and names the location to `chmod u+x`.
   - A body file's directory in the proposal at mode `000`: the file "is not in
     the proposal directory", with a remedy to restore it "or draft the proposal
     again". It now names that directory to `chmod u+x`.
@@ -293,6 +289,62 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   | a name inside the project longer than the filesystem allows | the remedy to correct the `contentFile` | the same as the row above |
   | the link itself (a loop), or a chain of more links than the operating system follows | the same as the first row's 3.14 answer | the same |
   | nothing (a dangling link) | the same as the first row's 3.14 answer | the same |
+
+- **`theurian propose accept` refuses a linked proposal location as a link when
+  a directory behind the link is at mode `000` or `0444`, on Python 3.13 and
+  3.14** ([#1144](https://github.com/theurian/theurian/issues/1144)). The link
+  is at `.theurian/proposals`, `.theurian/proposals-local` or `.theurian`, with
+  its target inside the project. A link to a readable directory holding the
+  proposal as a directory was already refused, "'<the link>' is a symlink; a
+  proposal's files and directories must all be real". With a regular file at
+  `<id>` behind a linked `.theurian/proposals`, 0.6.0 answered on 3.13 and 3.14
+  ".theurian/proposals/<id> is not a directory, so it cannot be a proposal."
+  and `accept` now names the link. With the proposal directory, or the location
+  directory holding it, at mode `000` or `0444`, `accept` now refuses the link
+  the same way. What 0.6.0 answered:
+
+  | Behind the link | Python 3.13 | Python 3.14 |
+  | :-- | :-- | :-- |
+  | the proposal directory at mode `000` | "Permission denied", with a remedy to `chmod u+rX` the proposal directory | the same |
+  | the proposal directory at mode `0444` | "Permission denied", with a remedy to `chmod u+x` the proposal directory | with a body subdirectory, the error named it and the remedy said to `chmod u+rx` "the path above" |
+  | the location directory at mode `000` or `0444` | "Permission denied", with a remedy to `chmod u+x` the location | "No proposal" |
+
+  Applying the 3.13 remedies, or the first row's on 3.14, did not cure it:
+  `chmod` follows the link, and the next run got the symlink refusal.
+
+  With the proposal in one location and the other location a link to a
+  directory at mode `000` or `0444`, `accept` now refuses that link the same
+  way. On 3.13, 0.6.0 already refused it, with "Permission denied" and a remedy
+  to `chmod u+x` that location, which cured it. That one-step `chmod` no longer
+  cures it: the refusal now names the link, with the remedy "Remove the link
+  and commit the real file or directory." On 3.14, which 0.6.0 does not
+  list in its classifiers, it accepted the proposal (exit 0). A link there to a
+  readable directory is still accepted.
+
+- **`theurian propose accept` no longer sends a linked proposal location to the
+  two-locations refusal, whose remedy deleted the only copy**
+  ([#1144](https://github.com/theurian/theurian/issues/1144)). When `accept`
+  finds `<id>` in both locations, any link in either location's path below the
+  project root — at `.theurian`, at a location, or at `<id>` itself, wherever
+  it points, dangling or not — is now refused as a link and named, never
+  resolved by precedence (ADR-0028): "'<the link>' is a symlink; a proposal's
+  files and directories must all be real", with the remedy "Remove the link and
+  commit the real file or directory." 0.6.0 answered "Proposal <id> is in two
+  places at once" for every such shape, with the remedy "delete the one that is
+  not the change you mean to accept". With `.theurian/proposals` a link to
+  `.theurian/proposals-local`, or the reverse, and the proposal in the real
+  directory, both paths are one directory and `proposals-local` is git-ignored,
+  so following that remedy deleted the only copy. Other examples: `.theurian` a
+  link, with both locations real behind it; `.theurian/proposals` a link to a
+  third directory in the project; `.theurian/proposals/<id>` a link to
+  `../proposals-local/<id>`; and `.theurian/proposals-local/<id>` a link to a
+  copy elsewhere in the project, or a dangling one, with the proposal real in
+  `.theurian/proposals/`. `accept` does not look for `<id>` behind a `.theurian`
+  or location that resolves outside the project: that is still refused as
+  resolving outside the project root, as in 0.6.0. Each shape named here gave
+  the same answer on 3.13 and 3.14, in 0.6.0 and now. Both locations real and
+  distinct, each holding `<id>`, keeps the two-locations refusal. Refusal to
+  refusal, so not BREAKING.
 
 ## [0.6.0] - 2026-12-02
 

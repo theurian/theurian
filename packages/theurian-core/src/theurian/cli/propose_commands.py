@@ -388,10 +388,12 @@ def propose_accept(
     and the git-ignored ``.theurian/proposals-local/`` that ``theurian propose
     --local`` writes -- through one implementation, with the same symlink
     refusal, containment check and size cap (ADR-0028, SEC-7). There is no flag
-    that picks one: an id present in *both* is refused naming both paths, and
-    never resolved by precedence, because the two directories can hold different
-    bytes and choosing silently would accept one while the author was reading
-    the other.
+    that picks one: an id found in *both* is refused, and never resolved by
+    precedence, because the two directories can hold different bytes and
+    choosing silently would accept one while the author was reading the other.
+    The refusal names both paths, or, if either has a link below the project
+    root, that link. A ``.theurian`` or location that resolves outside the
+    project fails the containment check first.
 
     **What is checked before anything moves**: that nothing it would land carries
     a secret, and that the project's migration set, with this proposal in it, still
