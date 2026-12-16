@@ -4,10 +4,10 @@ build-backend = "hatchling.build"
 
 [project]
 name = "theurian"
-version = "0.6.0"
+version = "0.6.1"
 description = "Git-native engineering knowledge platform: versioned, traceable context for AI agents."
 readme = "README.md"
-requires-python = ">=3.13"
+requires-python = ">=3.13,<3.14"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 authors = [{ name = "Theurian Contributors" }]

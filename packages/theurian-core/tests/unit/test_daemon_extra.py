@@ -43,11 +43,13 @@ PACKAGE_ROOT: Final = pathlib.Path(__file__).resolve().parents[2]
 SRC: Final = PACKAGE_ROOT / "src" / "theurian"
 PYPROJECT: Final = PACKAGE_ROOT / "pyproject.toml"
 
-#: ``requires-python``, in the only shape this repository writes it. Matched
-#: whole rather than searched, because a spec that grew a second clause is a
+#: ``requires-python``, in the only shapes this repository writes it: a floor,
+#: and on 0.6.x the floor with an exclusive cap below 3.14 (#1042). Matched
+#: whole rather than searched, because a spec that grew another clause is a
 #: question about which bound the install commands should name -- and answering
-#: it by taking the first number found is how the wrong one gets shipped.
-_REQUIRES_PYTHON: Final = re.compile(r">=\s*(?P<floor>\d+\.\d+)")
+#: it by taking the first number found is how the wrong one gets shipped. Under
+#: the cap the install commands still name the floor.
+_REQUIRES_PYTHON: Final = re.compile(r">=\s*(?P<floor>\d+\.\d+)(?:\s*,\s*<\s*\d+\.\d+)?")
 
 #: The interpreter an install command pins, whatever flags surround it.
 _PINNED_PYTHON: Final = re.compile(r"--python (?P<version>\S+)")
@@ -96,7 +98,7 @@ def _requires_python_floor() -> str:
 
     match = _REQUIRES_PYTHON.fullmatch(spec.strip())
     assert match is not None, (
-        f"`requires-python` is now `{spec}`, which is not a bare `>=X.Y`. Decide "
+        f"`requires-python` is now `{spec}`, which is not `>=X.Y` or `>=X.Y,<X.Z`. Decide "
         f"which bound the install commands should name and teach this test the "
         f"new shape -- theurian/domain/extras.py holds the literals."
     )
