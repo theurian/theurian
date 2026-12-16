@@ -992,6 +992,11 @@ other — a proposal a human reviews.
   `knowledge.getContext` stays `Planned` in
   [`docs/protocol/mcp-tools.md`](../protocol/mcp-tools.md), and `knowledge.trace`
   with it.
+
+  > **Amended in #1034 (2026-12-16): `knowledge.trace` did not stay
+  > `Planned`.** [#1140](https://github.com/theurian/theurian/pull/1140)
+  > registered it, and that page lists it as `Shipped`; `knowledge.getContext`
+  > is still `Planned` there. No part of this ADR shipped it.
 - **The export command's surface is S2's.** This ADR fixes the artifact and the
   population, not the flags, the help text or the output format — those are a
   wire contract reviewed in their own slice.

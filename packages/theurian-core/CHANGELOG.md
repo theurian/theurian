@@ -59,7 +59,62 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   list-member's key, which is the whole member when it has no `=` (read, not
   timed). The URI row was measured on 0.6.0 only.
 
+### Added
+
+- **`knowledge.trace`, a bounded walk over the recorded traceability edges and
+  knowledge relations around one node**
+  ([#1034](https://github.com/theurian/theurian/issues/1034); ADR-0040
+  decisions 6–9). The contract is
+  `schemas/mcp/knowledge-trace-input.schema.json` and
+  `schemas/mcp/knowledge-trace-response.schema.json`. Tests named below are in
+  `tests/integration/test_knowledge_trace.py` unless a file is named.
+  - **It claims no coverage.** A response reports what was recorded, not what
+    is true of the code: `recordedEdgesCoverage` is `"not-claimed"`, a required
+    `const` of the response schema.
+  - **Every hop is gated, and no item content is published.** An item endpoint
+    the caller may not read takes no slot and is in no count: whether it is a
+    draft, a confidential or a revisionless item, a response equals the one
+    from a corpus that never held it
+    (`test_a_withheld_w_anywhere_answers_as_an_absent_id_does`). No title, body
+    or excerpt is published
+    (`test_the_response_holds_its_schema_the_walk_record_and_no_item_content`).
+  - **Limits.** `depth` is 1 to 4, default 2, and a deeper request is refused
+    rather than truncated (the input schema's `depth`;
+    `test_a_depth_beyond_four_is_refused_by_the_published_schema`,
+    `test_the_default_depth_is_two`). At most 100 nodes, and at most 500 edges
+    and relations together, counted after the gate; reaching either sets
+    `truncated` (`test_the_limits_count_only_what_passed_the_gate`;
+    `test_trace_relation_hops.py`'s
+    `test_edges_and_relations_spend_one_shared_five_hundred`).
+  - **The start.** A `knowledge` start at a withheld id (the test's is a draft)
+    or at one never stored gets the refusal `knowledge.get` gives for that id,
+    once the SDK's `Error executing tool <name>: ` prefix is removed
+    (`test_a_start_at_w_is_refused_as_an_absent_id_is_and_as_get_refuses_it`).
+    An alias id answers as absent, where `knowledge.get` resolves it
+    (`test_an_alias_at_the_start_answers_as_absent_though_get_resolves_it`). A
+    `knowledge` start that is not a valid item id is refused by the input
+    schema when empty and as absent from 1 to 1,000 characters, where
+    `knowledge.get` answers differently; `docs/protocol/mcp-tools.md` states
+    the three bands
+    (`test_a_malformed_start_is_refused_on_the_wire_as_each_tool_judges_it`).
+  - **The published tool set is eleven**
+    (`tests/e2e/test_daemon_single_instance.py::test_the_tool_set_is_exactly_the_published_eleven`).
+
 ### Changed
+
+- **BREAKING — `system.capabilities`' `traceability` changes meaning, and is
+  `true`** ([#1034](https://github.com/theurian/theurian/issues/1034)). Old
+  meaning, `false` in every release through 0.6.0: whether any tool answers
+  FR-T3's questions, which code implements a spec and which tests verify one.
+  New meaning: whether `knowledge.trace` serves a bounded walk of the recorded
+  edges and relations, claiming none of FR-T3's questions. A 0.6.0 client
+  reading `true` would believe FR-T3 is served. `protocolVersion` stays
+  `theurian/v1` by an exemption scoped to this flag
+  (`docs/protocol/mcp-tools.md`, "Changing this contract"). The new description
+  is in `schemas/mcp/system-capabilities-response.schema.json`;
+  `test_knowledge_trace.py`'s
+  `test_traceability_is_published_true_with_a_sentence_claiming_only_the_trace`
+  holds it and the value.
 
 - **BREAKING — `migrate apply --json` can publish `traceability: null` on a
   successful apply** ([#1101](https://github.com/theurian/theurian/issues/1101)).

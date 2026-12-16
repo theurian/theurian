@@ -110,8 +110,11 @@ A workflow that uses both:
 5. implement
 ```
 
-Review, specification, and traceability-specific MCP tools are part of
-Theurian's protocol design, not callable tools in the current server.
+Of the review tools, `review.findings`, `review.search` and
+`review.generateKnowledgeCandidate` are callable in the current server, and of
+the traceability tools, `knowledge.trace`. The other `review.*` tools and every
+`spec.*` and `trace.*` tool are protocol design, not callable tools; see
+[docs/protocol/mcp-tools.md](../../docs/protocol/mcp-tools.md).
 
 Configure both as independent MCP servers. Theurian never calls Serena, and
 Serena never calls Theurian. Full detail:
