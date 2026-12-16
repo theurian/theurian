@@ -21,9 +21,10 @@ Two instruments carry that count. :class:`_BodyReadCounter` wraps one
 ``SqliteCanonicalStore`` instance and tallies the body-materialising reads
 (``get_item``/``get_item_exact``/``get_revision``/``current_revision``)
 separately from the bodyless metadata reads; :class:`_HandlerBodyReads` patches
-the same reads on the *class*, so it reaches the store the shipped
-``knowledge.get`` builds for itself. A regression that reads a withheld body
-again turns these zeros non-zero either way.
+three of those four on the *class* (``get_item``, ``get_item_exact`` and
+``current_revision``, not ``get_revision``), so it reaches the store the shipped
+``knowledge.get`` builds for itself. A body read turns these zeros non-zero when
+it goes through a counted method on a path these tests drive.
 
 **Each pin that drives shipped code is RED before 0.2.3**, where the withheld
 path read the body through the joined ``get_item``/``get_item_exact``: faces 2
