@@ -19,7 +19,8 @@ Nothing yet.
 ### Changed
 
 - **BREAKING for Python 3.14 — `requires-python` is now `>=3.13,<3.14`**, where
-  0.6.0 declared `>=3.13` while classifying only 3.13. No code changed. On 3.14,
+  0.6.0 declared `>=3.13` while classifying only 3.13. No runtime behaviour
+  changed: under `src/`, only the `__version__` literal moved. On 3.14,
   `pathlib`'s existence checks return `False` for a path they cannot examine
   where 3.13 raised, and 0.6.0 reads that as "absent" in three places that lose
   data: `theurian setup` and `theurian daemon start` replace the token stored
