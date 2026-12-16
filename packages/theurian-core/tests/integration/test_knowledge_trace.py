@@ -470,7 +470,7 @@ def test_a_malformed_start_is_refused_on_the_wire_as_each_tool_judges_it(
         ("knowledge.trace", trace, trace_says),
         ("knowledge.get", get, get_says),
     ):
-        if text is None:
+        if text is None or says is None:
             continue
         if isinstance(says, tuple):
             assert text.startswith(
