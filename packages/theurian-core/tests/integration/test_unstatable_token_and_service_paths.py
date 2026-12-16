@@ -17,20 +17,27 @@ import asyncio
 import errno
 import json
 import os
+import signal
 import stat
 import sys
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Final
+from typing import Final, cast, override
 
 import pytest
 from setup_migrations import state_hash_from_the_loader, unchecked_migrations
 
 from theurian.application.setup_context import SetupContext
 from theurian.application.setup_service import SetupRequest, SetupService
-from theurian.application.setup_steps import apply_token
+from theurian.application.setup_steps import (
+    Step,
+    apply_mcp_connection,
+    apply_token,
+    probe_mcp_connection,
+)
 from theurian.daemon.runner import ensure_token
+from theurian.domain.setup import StepId
 from theurian.infrastructure.claude.mcp_config import ClaudeCodeMcpConfig, ConnectionSpec
 from theurian.infrastructure.secrets.file_store import (
     TOKEN_KEY,
@@ -72,6 +79,14 @@ class _NoCommandRunner:
         pytest.fail(f"a command was looked up: {executable}")
 
 
+class _ClaudeOnPathRunner(_NoCommandRunner):
+    """``claude`` is found, so the step goes on to read the config; no command runs."""
+
+    @override
+    def which(self, executable: str) -> str | None:
+        return "/usr/local/bin/claude"
+
+
 @contextmanager
 def _mode(path: Path, mode: int) -> Iterator[None]:
     original = stat.S_IMODE(path.stat().st_mode)
@@ -82,8 +97,8 @@ def _mode(path: Path, mode: int) -> Iterator[None]:
         path.chmod(original)
 
 
-def _setup_context(tmp_path: Path) -> SetupContext:
-    home = tmp_path / "home"
+def _setup_context(tmp_path: Path, home: Path | None = None) -> SetupContext:
+    home = home or tmp_path / "home"
     data = tmp_path / "data"
     return SetupContext(
         home=home,
@@ -91,7 +106,7 @@ def _setup_context(tmp_path: Path) -> SetupContext:
         port=7420,
         project_root=None,
         connection=ConnectionSpec(port=7420),
-        mcp_config=ClaudeCodeMcpConfig(home=home, runner=_NoCommandRunner()),
+        mcp_config=ClaudeCodeMcpConfig(home=home, runner=_ClaudeOnPathRunner()),
         secrets=FileSecretStore(data),
         health=lambda: None,
         service=None,
@@ -180,7 +195,10 @@ def test_an_unsearchable_token_directory_is_never_re_minted(
 
 @_NEEDS_SYMLINKS
 def test_a_looping_link_at_the_token_name_is_refused_as_a_link(tmp_path: Path) -> None:
-    """``set`` refuses this link as a link; a bare ``ELOOP`` from ``get`` carries no cure."""
+    """``set`` refuses this link as a link; ``get`` refuses it the same way.
+
+    At 39425e32 ``get`` raised a bare ``ELOOP`` here, which names no cure.
+    """
     auth = tmp_path / "auth"
     auth.mkdir(mode=0o700)
     (auth / TOKEN_KEY).symlink_to(TOKEN_KEY)
@@ -199,6 +217,59 @@ def test_a_dangling_link_at_the_token_name_is_no_token(tmp_path: Path) -> None:
     assert asyncio.run(FileSecretStore(tmp_path).get(TOKEN_KEY)) is None
 
 
+@contextmanager
+def _leaf_link(tmp_path: Path, shape: str) -> Iterator[tuple[Path, Path]]:
+    """A data directory whose token name is a link to a target the OS will not stat.
+
+    Yields the data directory and the link's target as stored.
+    """
+    data = tmp_path / "data"
+    auth = data / "auth"
+    auth.mkdir(parents=True, mode=0o700)
+    if shape == "over-long-target":
+        target = tmp_path / _OVER_LONG / "t"
+        (auth / TOKEN_KEY).symlink_to(target)
+        yield data, target
+        return
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    target = locked / "t"
+    target.write_text(_ORIGINAL, encoding="utf-8")
+    (auth / TOKEN_KEY).symlink_to(target)
+    with _mode(locked, 0o000):
+        yield data, target
+
+
+_LEAF_LINK_SHAPES: Final = (
+    pytest.param("target-under-000-dir", marks=[_NEEDS_MODES, _NEEDS_SYMLINKS]),
+    pytest.param("over-long-target", marks=_NEEDS_SYMLINKS),
+)
+
+
+@pytest.mark.parametrize("route", ["get", "ensure_token"])
+@pytest.mark.parametrize("shape", _LEAF_LINK_SHAPES)
+def test_a_link_at_the_token_name_the_os_cannot_follow_is_refused_as_a_link_and_not_minted_over(
+    tmp_path: Path, shape: str, route: str
+) -> None:
+    """ADR-0011: a link at the token's name is refused as a link, whatever its target raises.
+
+    At 740c13cd both routes raised the target's bare ``EACCES`` or
+    ``ENAMETOOLONG``, which names no cure; ``ensure_token`` minting here would
+    replace a token the operator may have placed on purpose.
+    """
+    with _leaf_link(tmp_path, shape) as (data, target):
+        if route == "get":
+            call: Callable[[], object] = lambda: asyncio.run(FileSecretStore(data).get(TOKEN_KEY))  # noqa: E731
+        else:
+            call = lambda: asyncio.run(ensure_token(data))  # noqa: E731
+        with pytest.raises(SecretPathIsASymbolicLinkError):
+            call()
+
+    link = data / "auth" / TOKEN_KEY
+    assert link.is_symlink()
+    assert link.readlink() == target
+
+
 # -- The service definitions -------------------------------------------------
 
 
@@ -214,6 +285,10 @@ def _unstatable_definition(tmp_path: Path, kind: str, shape: str) -> Iterator[tu
     manager: Manager = make(executable="/x/theurian", home=home, runner=_NoCommandRunner())
     if shape == "over-long-home":
         yield manager, errno.ENAMETOOLONG
+        return
+    if shape == "prefix-self-loop":
+        home.symlink_to(home.name)
+        yield manager, errno.ELOOP
         return
     definition = _definition(manager)
     definition.parent.mkdir(parents=True)
@@ -231,6 +306,7 @@ _DEFINITION_SHAPES: Final = (
     pytest.param("parent-000", marks=_NEEDS_MODES),
     "over-long-home",
     pytest.param("leaf-self-loop", marks=_NEEDS_SYMLINKS),
+    pytest.param("prefix-self-loop", marks=_NEEDS_SYMLINKS),
 )
 
 
@@ -273,6 +349,11 @@ def test_a_definition_the_os_will_not_stat_is_not_reported_as_matching(
 
 # -- Claude Code's config ----------------------------------------------------
 
+#: Differs from what the step would install, and names Serena.
+_CONFIG_BODY: Final = json.dumps(
+    {"mcpServers": {"theurian": {"type": "http", "url": "http://elsewhere"}, "serena": {}}}
+)
+
 
 @contextmanager
 def _unstatable_config(tmp_path: Path, shape: str) -> Iterator[tuple[ClaudeCodeMcpConfig, int]]:
@@ -286,19 +367,19 @@ def _unstatable_config(tmp_path: Path, shape: str) -> Iterator[tuple[ClaudeCodeM
         config.path.symlink_to(config.path.name)
         yield config, errno.ELOOP
         return
-    config.path.write_text('{"mcpServers": {}}', encoding="utf-8")
+    config.path.write_text(_CONFIG_BODY, encoding="utf-8")
     with _mode(home, 0o000):
         yield config, errno.EACCES
 
 
-@pytest.mark.parametrize(
-    "shape",
-    [
-        pytest.param("home-000", marks=_NEEDS_MODES),
-        "over-long-home",
-        pytest.param("leaf-self-loop", marks=_NEEDS_SYMLINKS),
-    ],
+_CONFIG_SHAPES: Final = (
+    pytest.param("home-000", marks=_NEEDS_MODES),
+    "over-long-home",
+    pytest.param("leaf-self-loop", marks=_NEEDS_SYMLINKS),
 )
+
+
+@pytest.mark.parametrize("shape", _CONFIG_SHAPES)
 def test_a_config_the_os_will_not_stat_is_not_backed_up_as_absent(
     tmp_path: Path, shape: str
 ) -> None:
@@ -312,17 +393,85 @@ def test_a_config_the_os_will_not_stat_is_not_backed_up_as_absent(
     assert raised.value.errno == expected
 
 
-@_NEEDS_MODES
-def test_an_unreadable_claude_config_reads_as_no_servers_not_a_traceback(tmp_path: Path) -> None:
-    """``SetupService.run`` calls ``serena_detected`` outside any handler, in every report."""
-    context = _setup_context(tmp_path)
-    context.home.mkdir()
-    (context.home / ".claude.json").write_text(
-        json.dumps({"mcpServers": {"serena": {}}}), encoding="utf-8"
+@pytest.mark.parametrize("shape", _CONFIG_SHAPES)
+def test_a_config_the_os_will_not_stat_is_not_removed_as_absent(tmp_path: Path, shape: str) -> None:
+    """``remove`` returned ``""`` here at 740c13cd, which reads as "nothing to remove"."""
+    with (
+        _unstatable_config(tmp_path, shape) as (config, expected),
+        pytest.raises(OSError) as raised,
+    ):
+        config.remove()
+
+    assert raised.value.errno == expected
+
+
+def _mcp_connection_only(context: SetupContext) -> SetupService:
+    step = Step(StepId.MCP_CONNECTION, probe_mcp_connection, apply_mcp_connection, critical=False)
+    return SetupService(context, steps=(step,))
+
+
+@pytest.mark.parametrize("shape", _CONFIG_SHAPES)
+def test_the_mcp_connection_step_cannot_check_a_config_the_os_will_not_stat(
+    tmp_path: Path, shape: str
+) -> None:
+    """Reading it as no entry made the step ``missing``, and a later apply installs over it.
+
+    The config here holds a ``theurian`` entry that differs from the one the
+    step would write, so ``conflicting`` is the answer a readable config gives
+    and ``missing`` is the answer the unexaminable one must not give.
+    """
+    with _unstatable_config(tmp_path, shape) as (config, _):
+        context = _setup_context(tmp_path, home=config.path.parent)
+        report = _mcp_connection_only(context).run(SetupRequest(dry_run=True)).to_json()
+
+    (published,) = cast("list[dict[str, str]]", report["steps"])
+    assert (published["status"], published["summary"]) == (
+        "conflicting",
+        "Could not check mcp-connection.",
     )
 
-    with _mode(context.home, 0o000):
-        report = SetupService(context, steps=()).run(SetupRequest(dry_run=True))
 
-    published = report.to_json()
-    assert (published["state"], published["serenaDetected"]) == ("plan-built", False)
+@pytest.mark.parametrize("shape", _CONFIG_SHAPES)
+def test_an_unexaminable_claude_config_reports_serena_not_detected_not_a_traceback(
+    tmp_path: Path, shape: str
+) -> None:
+    """``SetupService.run`` calls ``serena_detected`` outside any handler, in every report."""
+    with _unstatable_config(tmp_path, shape) as (config, _):
+        context = _setup_context(tmp_path, home=config.path.parent)
+        report = SetupService(context, steps=()).run(SetupRequest(dry_run=True)).to_json()
+
+    assert (report["state"], report["serenaDetected"]) == ("plan-built", False)
+
+
+class _Blocked(BaseException):
+    """Raised by the alarm: the read waited on a named pipe.
+
+    Not an ``OSError``, so no ``except OSError`` in the code under test swallows it.
+    """
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="named pipes and SIGALRM")
+def test_a_named_pipe_at_the_config_name_is_never_opened(tmp_path: Path) -> None:
+    """An open of a FIFO waits for a writer, which hangs ``setup`` on a planted pipe.
+
+    The wait is cut by a ``BaseException`` from ``SIGALRM``: ``TimeoutError`` is
+    an ``OSError`` and ``_servers`` would read it as an empty config.
+    """
+    home = tmp_path / "home"
+    home.mkdir()
+    config = ClaudeCodeMcpConfig(home=home, runner=_NoCommandRunner())
+    os.mkfifo(config.path)
+
+    def _alarm(_signum: int, _frame: object) -> None:
+        raise _Blocked
+
+    previous = signal.signal(signal.SIGALRM, _alarm)
+    signal.alarm(5)
+    try:
+        servers = config._servers()
+        detected = config.serena_detected()
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
+
+    assert (servers, detected) == ({}, False)
