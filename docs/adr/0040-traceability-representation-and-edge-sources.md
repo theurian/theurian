@@ -1534,11 +1534,11 @@ gate decides (row 9).
 >    106 in B, each of a distinct endpoint, within one read per endpoint per
 >    request; B's 106 materialise 101 rows, since the 5 endpoints its edges
 >    name do not exist there. The other 2 rows in each are the walk record and
->    1 row read elsewhere. The script does not print this split, the read
->    counts or the edge count. They were measured by a scratch script outside
->    the tree, at `d672e77c`, a commit on the branch of #1154. It wraps
->    `list_relations_by_literal_id`, `list_traceability_edges`,
->    `get_item_exact_metadata` and `walk_record` in the same meter.
+>    1 row read elsewhere. The script's `synthetic depth=… split A` and
+>    `split B` lines print this split: 230 + 5 and 130 + 5 pre-gate rows, 201
+>    and 106 gate calls, and 201 and 101 gate-read rows. Its
+>    `synthetic depth=…` lines print the response's `edges=0 relations=99`.
+>    It prints both since `f323829a2a14`, a commit on the branch of #1154.
 >
 >    *On the branch of #1155:* Dogfood corpus at `e3b168e6` (26 items, 68
 >    revisions, 0 relations, 0 edges): 3 rows per request at depth 2 and 4.
@@ -1546,7 +1546,8 @@ gate decides (row 9).
 >
 >    The family is a resource the query consumes, bounded and recorded. It is
 >    the T-17a class (the store still holds the withheld rows), and no new
->    finding. The synthetic corpus's totals are re-checked by item 1's command.
+>    finding. The synthetic corpus's totals and split are re-checked by item 1's
+>    command.
 >    The dogfood corpus is a clone at `e3b168e6`, a commit on the branch of
 >    #1155, in which `theurian project register` and `theurian migrate apply`
 >    have run with `HOME` and `THEURIAN_DATA_DIR` pointed at scratch
