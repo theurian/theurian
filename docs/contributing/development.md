@@ -4,7 +4,7 @@
 
 | Tool | Version | Why |
 | :-- | :-- | :-- |
-| Python | 3.13+ | `StrEnum`, `override`, modern generics |
+| Python | 3.13 | `StrEnum`, `override`, modern generics |
 | uv | 0.7+ | workspace resolution and the committed lock file |
 | Git | 2.30+ | worktrees |
 

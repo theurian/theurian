@@ -23,15 +23,24 @@ Nothing yet.
   changed: under `src/`, only the `__version__` literal moved. On 3.14,
   `pathlib`'s existence checks return `False` for a path they cannot examine
   where 3.13 raised, and 0.6.0 reads that as "absent" in three places that lose
-  data: `theurian setup` and `theurian daemon start` replace the token stored
-  under an unreadable `auth/` (#1042 slice 1d-2), `theurian review build` empties
+  data and that a permission or a link makes reachable: `theurian setup` and
+  `theurian daemon start` replace the token stored under an unreadable `auth/`
+  (#1042 slice 1d-2), `theurian review build` empties
   its store over a directory it cannot examine (#1042 slice 1d-3), and
   `theurian ingest` reports `succeeded: true` while dropping a document (#1042
   slice 1d-5). On 3.14, pip now skips 0.6.1, and once every earlier release is
   yanked it finds no Theurian to install; an exact pin such as
   `theurian==0.6.0` still installs a yanked release. uv does not refuse: it
   ignores the upper bound of `Requires-Python` and installs 0.6.1 on 3.14, so
-  pass `--python 3.13` as the README's install commands do. 0.7.0 is planned
+  pass `--python 3.13` as the README's install commands do. An existing 3.14
+  install does not move: `uv tool upgrade theurian` keeps the environment's
+  interpreter and installs 0.6.1 on 3.14. Rebuild it on 3.13 with
+  `uv tool install --python 3.13 'theurian[daemon]'` (measured with uv 0.13.6;
+  pipx is not measured), then run `theurian index build` in each project:
+  `HashingEmbedding` vectors differ between the two interpreters' Unicode
+  versions under one model identity, so an index built on 3.14 and queried on
+  3.13 mixes them ([#1161](https://github.com/theurian/theurian/issues/1161)).
+  0.7.0 is planned
   to restore 3.14 ([#1042](https://github.com/theurian/theurian/issues/1042)).
 
 ## [0.6.0] - 2026-12-02
