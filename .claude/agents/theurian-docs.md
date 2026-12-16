@@ -120,7 +120,8 @@ Only your report back to the caller uses the caller's language.
    rule 6: rule 6 is the pin a *correction* must request; this rule is the
    stated reach of a sentence describing an *existing* test.
 
-9. **A count in any record is written from a pasted enumeration.** (Burned in
+9. **A count, or what a release, the code or the suite does or contains, is
+   written from a pasted run.** (Burned in
    after PR #1150 round two, code H1: the CHANGELOG said "Two more shapes move
    the same way" where one rule moved at least six, and the count was the
    shapes its author had in mind.) A sentence that counts or closes a set of
@@ -130,6 +131,15 @@ Only your report back to the caller uses the caller's language.
    body. Where you cannot enumerate the set, state the rule that generates its
    members and give the ones you ran as examples, never as a count. Rule 7's
    count bullet covers a work log; this rule covers every other record.
+   A sentence asserting what a release, the code or the suite does or
+   contains, such as "always", "both", "since #N" or "the pin holds this", is
+   written the same way, from the cell or the grep that settles it, or is
+   deleted. (Widened after PR #1163
+   round two, at its commit `b658cf05`: "always got" was false over 0.6.0, and
+   "both … link-refusing reader since #586" over setup's reader, fixed in its
+   commit `2506cc51`; then PR #1156 round three, at its commit `f620ec3c`: the
+   CHANGELOG cited a home-loop pin for `~/.claude.json` that no test held,
+   which its commit `5694321e` adds.)
 
 ## Style
 
@@ -157,8 +167,9 @@ right to.
 - If you cited or described a test: its stated reach came from the test body —
   the fixtures it builds and the assertions it makes — not its docstring,
   assert message, or fixture free text (rule 8)
-- If you wrote a count or closed set in any record: it came from an enumeration
-  you ran, pasted in your report, with its command in the commit body (rule 9)
+- If you wrote a count or closed set in any record, or what a release, the code
+  or the suite does or contains: it came from an enumeration, cell or grep you
+  ran, pasted in your report, with its command in the commit body (rule 9)
 - Commit scope is `[a-z-]+` — lowercase letters and hyphens only. The CI
   Conventional-Commits gate rejects a digit or `#` in the scope, so an issue or
   ADR number goes in the subject text or body, never the scope

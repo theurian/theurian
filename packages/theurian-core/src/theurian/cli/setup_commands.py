@@ -60,6 +60,7 @@ from theurian.infrastructure.secrets.file_store import FileSecretStore, default_
 from theurian.infrastructure.services import detect_manager
 from theurian.infrastructure.sqlite.schema import SCHEMA_VERSION
 from theurian.security.env_file import TOKEN_KEY
+from theurian.security.existence import exists
 
 #: A setup that could not converge. Distinct from 1 so a caller can tell "you
 #: need to decide something" from "it broke".
@@ -304,7 +305,7 @@ def _repository_root() -> Path | None:
     """
     current = Path.cwd().resolve()
     for candidate in (current, *current.parents):
-        if (candidate / ".git").exists():
+        if exists(candidate / ".git"):
             return candidate
     return None
 

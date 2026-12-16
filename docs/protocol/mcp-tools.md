@@ -486,9 +486,22 @@ its id literally names and judged as `knowledge.get` judges a relation's
 endpoints when `includeUnapproved` is `false`; one that is absent, withheld or
 has no current revision is published and counted nowhere. A `knowledge` start
 that fails that judgement is refused with the message `knowledge.get` gives for
-an item it cannot return, so a withheld start and an absent one read the same
-(SEC-13). No title, body or excerpt of any item is published: content is read
-through `knowledge.get`.
+an absent id, after the SDK's `Error executing tool knowledge.trace: `, so a
+withheld start and an absent one read the same (SEC-13). A `knowledge` start
+that is not a valid item id is answered by its length, and differently from
+`knowledge.get`:
+
+- empty: refused by the input schema (`startId`'s `minLength` 1);
+- 1 to 200 characters: the absent-id refusal, where `knowledge.get` answers
+  "`itemId` is not a usable identifier";
+- 201 to 1,000 characters: the absent-id refusal, where `knowledge.get`'s input
+  schema refuses it (`itemId`'s `maxLength` 200).
+
+`test_knowledge_trace.py`'s
+`test_a_malformed_start_is_refused_on_the_wire_as_each_tool_judges_it` holds
+each band through the SEC-12 middleware, at an empty start, an id with a space,
+one with a control character, and 201 and 1,000 characters. No title, body or
+excerpt of any item is published: content is read through `knowledge.get`.
 
 **Seven fields describe the recorded edges, not the walk.** Each of the four
 booleans reads `false` also when no walk is recorded.
@@ -1348,3 +1361,26 @@ Each of the three is named as BREAKING in the Core changelog by the release that
 ships SEC-12, under that release's `### Changed`. That entry is what protects an
 integrator, and it is **not written yet** — it lands with the release commit, not
 with this section.
+
+**`system.capabilities.traceability`'s change of meaning is the ninth, exempted
+on `milestone`'s form** ([#1034](https://github.com/theurian/theurian/issues/1034)).
+Through 0.6.0 the schema said the flag reports "whether any tool answers FR-T3's
+questions — which code implements a spec, which tests verify one";
+[#1140](https://github.com/theurian/theurian/pull/1140) (`45c8451e`) made it
+`true` and narrowed it to whether `knowledge.trace` serves a bounded traversal,
+claiming none of those questions. A client written against 0.6.0 that reads
+`true` would believe FR-T3 is served. Three facts ground the exemption. The flag
+was `false` in every Core release through 0.6.0, so no release published `true`
+under the old meaning: run on 2026-12-16, the loop below printed
+`"traceability": False` for each of the 31 tags, `core-v0.1.0.dev0` through
+`core-v0.6.0`. No plugin reads it: `git grep -n -w traceability -- plugins/`
+finds a `keywords` entry in the plugin manifest and README prose naming
+`knowledge.trace`. And Core is pre-1.0, the second shared leg above. **Scoped to
+`traceability` alone**: it says nothing about any other capability, and the
+BREAKING changelog entry is what tells an integrator.
+
+```sh
+for t in $(git tag -l 'core-v*'); do
+  echo "$t $(git grep -h -o -E '"traceability": *[A-Za-z]+' "$t" -- packages/theurian-core/src)"
+done
+```

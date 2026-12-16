@@ -523,7 +523,7 @@ def test_the_e2e_tool_set_test_is_named_for_the_number_of_tools_this_build_regis
 ) -> None:
     """RED means the E2E test's own name states a count this build does not have.
 
-    That test's name is a claim -- *the tool set is exactly the published ten* --
+    That test's name is a claim -- *the tool set is exactly the published eleven* --
     and it is the only one of this module's records whose claim lives in an
     identifier rather than in prose. An identifier is the worst place for a stale
     number: nothing renders it, three documents quote it verbatim, and the test

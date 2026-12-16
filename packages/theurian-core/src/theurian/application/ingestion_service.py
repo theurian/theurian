@@ -36,7 +36,8 @@ from theurian.domain.knowledge import SourceAnchor
 from theurian.domain.ports import NormalizedDocument, SourceParser
 from theurian.domain.values import ContentHash, MediaType
 from theurian.normalization.projection import project
-from theurian.security.paths import MAX_SOURCE_FILE_BYTES, read_source_file
+from theurian.security.existence import is_dir, is_file
+from theurian.security.paths import read_source_file
 
 #: Directories under `.theurian/` that hold ingestible sources. Derived
 #: directories are excluded: ingesting `generated/` would feed Theurian's own
@@ -96,7 +97,7 @@ class IngestionService:
         """
         report = IngestionReport()
 
-        for path in self._discover(request.knowledge_dir):
+        for path in self._discover(request, report):
             relative = path.relative_to(request.project_root).as_posix()
             try:
                 self._ingest_one(relative, request, report)
@@ -162,24 +163,49 @@ class IngestionService:
             )
         )
 
-    def _discover(self, knowledge_dir: Path) -> Iterator[Path]:
+    def _discover(self, request: IngestionRequest, report: IngestionReport) -> Iterator[Path]:
         """Yield candidate source files in a stable order.
 
         Sorted so a failure reports the same first offender on every run rather
-        than whichever the filesystem happened to yield first.
+        than whichever the filesystem happened to yield first. A root the OS
+        will not examine is a failure, not an absence (#1042): with
+        ``.theurian/knowledge`` a link into a mode-000 directory, 3.13's
+        ``Path.is_dir()`` raised out of ``ingest`` as a traceback, and 3.14's
+        answered ``False`` and published ``succeeded: true``.
         """
         for subdirectory in INGESTIBLE_SUBDIRECTORIES:
-            root = knowledge_dir / subdirectory
-            if not root.is_dir():
+            root = request.knowledge_dir / subdirectory
+            try:
+                walkable = is_dir(root)
+            except OSError as exc:
+                relative = root.relative_to(request.project_root).as_posix()
+                report.failures.append(ParseFailure(path=relative, reason=f"unreadable: {exc}"))
+                continue
+            if not walkable:
                 continue
             for path in sorted(root.rglob("*")):
-                if not path.is_file() or path.name.startswith("."):
-                    continue
-                # A symlink is refused later by read_source_file if it escapes;
-                # skipping obviously-oversized files here avoids reading them.
-                if path.stat().st_size > MAX_SOURCE_FILE_BYTES:
+                if path.name.startswith(".") or not _is_candidate(path):
                     continue
                 yield path
+
+
+def _is_candidate(path: Path) -> bool:
+    """A regular file, or a path the OS will not stat.
+
+    The latter is yielded so that ``_ingest_one``'s read fails that source path
+    alone; ``rglob`` also yields directories, so the path may be one. CPython
+    3.13's ``Path.is_file()`` raised ``EACCES`` out of ``ingest`` as a traceback;
+    3.14's answered ``False``, which left the path out of both ``documents`` and
+    ``failures`` in a run that succeeded at exit 0 (#1042). A dangling link
+    answers absent by ``existence``'s ENOENT rule and is not reported, whereas a
+    self-loop raises ELOOP and is.
+    A symbolic link is followed here and refused by ``read_source_file`` if it
+    escapes.
+    """
+    try:
+        return is_file(path)
+    except OSError:
+        return True
 
 
 def _warnings(parser: SourceParser, data: bytes) -> tuple[ParseWarning, ...]:

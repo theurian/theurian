@@ -14,6 +14,7 @@ from typing import Final, final
 
 from theurian.domain.errors import SecurityError
 from theurian.security.env_file import TOKEN_KEY as _TOKEN_KEY
+from theurian.security.existence import exists, is_symlink
 from theurian.security.no_follow import (
     is_a_symbolic_link_refusal,
     open_for_reading_without_following_a_link,
@@ -235,15 +236,23 @@ class FileSecretStore:
         :meth:`set` gives: a probe decides about a path before the call that acts
         on it, and this directory's write bit is exactly what the attacker has.
 
-        The existing checks keep their order and their meaning. ``exists()`` still
-        answers "no secret yet" with ``None`` -- and note it answers ``False`` for
-        a *dangling* link, so that shape is a missing token rather than a refusal,
-        which is correct: nothing was stored and nothing was read. It also answers
-        ``False`` for a **prefix loop**, because ``pathlib`` swallows ``ELOOP``
-        among the errnos it treats as "not there", and that is what keeps a loop
-        above this file from reaching the open at all -- the read side's whole
+        The existing checks keep their order.
+        :func:`~theurian.security.existence.exists` answers "no secret yet" with
+        ``None`` only for ``ENOENT`` and ``ENOTDIR`` -- and note it answers
+        ``False`` for a *dangling* link, so that shape is a missing token rather
+        than a refusal, which is correct: nothing was stored and nothing was read.
+        **Every other errno raises, because "no secret" is what mints one**
+        (#1042): on 3.14, ``Path.exists()`` answered ``False`` for an ``auth/``
+        at ``0o000`` or ``0o600``, and ``daemon.runner.ensure_token`` and
+        ``setup_steps.apply_token`` each replaced the stored token (measured).
+        A **prefix loop** raises ``ELOOP`` from that probe, before the open, and
+        ``is_world_accessible``'s ``stat`` would raise it next: either call keeps
+        a loop above this file from reaching the open -- the read side's whole
         ELOOP attribution, recorded on :mod:`theurian.security.no_follow` and
-        pinned by ``test_no_follow_writes.py``.
+        pinned by ``test_no_follow_writes.py``. A link at the secret's own name
+        whose target that probe cannot examine -- a link to itself, a target
+        under a ``0o000`` directory, an over-long target -- raises there too,
+        and is refused as the link it is, whatever the errno.
 
         **The two refusals are ordered, and the order decides which one a planted
         link produces** (round two, security M-5). ``is_world_accessible`` runs
@@ -273,17 +282,29 @@ class FileSecretStore:
 
         Raises:
             InsecureSecretPermissionsError: If the file -- or, through a link, the
-                file it names -- is group- or world-accessible. Checked first, so
-                it pre-empts the two refusals below.
+                file it names -- is group- or world-accessible. Checked before the
+                open, so wherever the target can be stat'ed it pre-empts the two
+                refusals below.
             SecretPathIsASymbolicLinkError: If the secret's own name is a symbolic
-                link and its target is not world-accessible.
+                link whose target cannot be examined, or exists and is not
+                world-accessible.
             SecretPathIsNotAFileError: If it is a named pipe, a socket or a
                 device.
-            OSError: For every other way the open or the read can fail.
+            OSError: For every other way the existence probe, the open or the
+                read can fail.
         """
         path = self._path(key)
-        if not path.exists():
-            return None
+        try:
+            if not exists(path):
+                return None
+        except OSError as exc:
+            # `is_symlink` is an `lstat`, so it asks about the name itself: a
+            # link there is refused whatever errno its target raised. A loop or
+            # an unsearchable directory above the name fails the `lstat` too,
+            # and that propagates.
+            if is_symlink(path):
+                raise SecretPathIsASymbolicLinkError(path) from exc
+            raise
 
         if is_world_accessible(path):
             raise InsecureSecretPermissionsError(path, path.stat().st_mode & 0o777)
