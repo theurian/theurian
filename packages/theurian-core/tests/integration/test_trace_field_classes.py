@@ -101,11 +101,29 @@ def _resolve(root: dict[str, Any], node: dict[str, Any]) -> dict[str, Any]:
     return resolved
 
 
+#: Keywords that can carry properties the walk does not descend into: meeting one
+#: raises rather than letting a field behind it go unclassified.
+UNWALKED: Final = frozenset(
+    {
+        "anyOf", "oneOf", "allOf", "not", "if", "then", "else", "patternProperties",
+        "prefixItems", "dependentSchemas", "unevaluatedProperties", "contains",
+        "additionalProperties",
+    }
+)  # fmt: skip
+
+
 def schema_pointers(root: dict[str, Any]) -> Iterator[str]:
-    """Every property of ``root``, as `a.b[].c`, following each `$ref`."""
+    """Every property of ``root``, as `a.b[].c`, following each `$ref`.
+
+    Raises on a shape it cannot classify (`UNWALKED`); `additionalProperties: false` is fine.
+    """
 
     def walk(node: dict[str, Any], prefix: str) -> Iterator[str]:
-        for name, raw in _resolve(root, node).get("properties", {}).items():
+        node = _resolve(root, node)
+        for keyword in sorted(UNWALKED & node.keys()):
+            if node[keyword] is not False:
+                raise ValueError(f"unclassifiable `{keyword}` at `{prefix or '<root>'}`")
+        for name, raw in node.get("properties", {}).items():
             path = f"{prefix}{name}"
             yield path
             sub = _resolve(root, raw)
@@ -147,6 +165,22 @@ def test_the_walk_follows_a_ref_and_names_a_property_added_behind_one() -> None:
 
     assert after - before == {"edges[].evidence[].extra"}
     assert before == FIELD_CLASSES.keys(), "the unmodified schema adds nothing: green control"
+
+
+@pytest.mark.parametrize(
+    ("keyword", "value"),
+    [
+        ("anyOf", [{"type": "number"}, {"type": "object", "properties": {"leak": {}}}]),
+        ("additionalProperties", {"type": "object", "properties": {"leak": {}}}),
+    ],
+)
+def test_the_walk_refuses_a_shape_it_cannot_classify(keyword: str, value: Any) -> None:
+    """A field behind `anyOf` or a schema-valued `additionalProperties` goes unclassified."""
+    schema = _live_schema()
+    schema["properties"]["edges"]["items"]["properties"]["confidence"] = {keyword: value}
+
+    with pytest.raises(ValueError, match=rf"`{keyword}` at `edges\[\]\.confidence\.`"):
+        list(schema_pointers(schema))
 
 
 def _values(node: Any, parts: list[str]) -> list[Any]:
