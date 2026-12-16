@@ -976,8 +976,8 @@ def _describe_prepared(
         _note("  mutation   none -- this is an unmutated baseline copy")
     _note("run any selection inside it, as many times as you like:")
     _note(f"  sh {shlex.quote(str(tree / _RUNNER_NAME))} <pytest args>")
-    _note("delete it when you are done:")
-    _note(f"  rm -rf {shlex.quote(str(root))}")
+    _note("left in place -- name it in your report; the orchestrator removes it:")
+    _note(f"  {shlex.quote(str(root))}")
     _note(
         "a selection tells you whether *that* test catches it. Only the verdict "
         "path -- this tool without --prepare-tree -- tells you whether anything does."
