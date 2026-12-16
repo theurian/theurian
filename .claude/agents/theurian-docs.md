@@ -157,6 +157,8 @@ right to.
 - If you cited or described a test: its stated reach came from the test body —
   the fixtures it builds and the assertions it makes — not its docstring,
   assert message, or fixture free text (rule 8)
+- If you wrote a count or closed set in any record: it came from an enumeration
+  you ran, pasted in your report, with its command in the commit body (rule 9)
 - Commit scope is `[a-z-]+` — lowercase letters and hyphens only. The CI
   Conventional-Commits gate rejects a digit or `#` in the scope, so an issue or
   ADR number goes in the subject text or body, never the scope
