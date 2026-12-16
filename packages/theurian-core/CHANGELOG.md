@@ -247,11 +247,14 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   a directory behind the link is at mode `000` or `0444`, on Python 3.13 and
   3.14** ([#1144](https://github.com/theurian/theurian/issues/1144)). The link
   is at `.theurian/proposals`, `.theurian/proposals-local` or `.theurian`, with
-  its target inside the project. A link to a readable directory was already
-  refused, "'<the link>' is a symlink; a proposal's files and directories must
-  all be real". With the proposal directory, or the location directory holding
-  it, at mode `000` or `0444`, `accept` now refuses the link the same way. What
-  0.6.0 answered:
+  its target inside the project. A link to a readable directory holding the
+  proposal as a directory was already refused, "'<the link>' is a symlink; a
+  proposal's files and directories must all be real". With a regular file at
+  `<id>` behind a linked `.theurian/proposals`, 0.6.0 answered on 3.13
+  ".theurian/proposals/<id> is not a directory, so it cannot be a proposal."
+  and `accept` now names the link. With the proposal directory, or the location
+  directory holding it, at mode `000` or `0444`, `accept` now refuses the link
+  the same way. What 0.6.0 answered:
 
   | Behind the link | Python 3.13 | Python 3.14 |
   | :-- | :-- | :-- |
@@ -270,6 +273,25 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   and commit the real file or directory." On 3.14, which 0.6.0 does not
   list in its classifiers, it accepted the proposal (exit 0). A link there to a
   readable directory is still accepted.
+
+- **`theurian propose accept` no longer sends a linked proposal location to the
+  two-locations refusal, whose remedy deleted the only copy**
+  ([#1144](https://github.com/theurian/theurian/issues/1144)). With
+  `.theurian/proposals` a link to `.theurian/proposals-local`, or the reverse,
+  and the proposal in the real directory, both candidates were present through
+  the link and 0.6.0 answered "Proposal <id> is in two places at once", with the
+  remedy "delete the one that is not the change you mean to accept". Both paths
+  are one directory and `proposals-local` is git-ignored, so following the
+  remedy deleted the only copy. Identical on 3.13 and 3.14. `accept` now
+  refuses with "'<the link>' is a symlink; a proposal's files and directories
+  must all be real" and the remedy "Remove the link and commit the real file or
+  directory." Two more shapes move the same way: `.theurian/proposals/<id>` a
+  link to `../proposals-local/<id>` with both present, which now names
+  `.theurian/proposals/<id>`; and a dangling link at
+  `.theurian/proposals-local/<id>` with the proposal real in
+  `.theurian/proposals/`, which is still refused and never resolved by
+  precedence (ADR-0028). Both locations real and distinct, each holding `<id>`,
+  keeps the two-locations refusal. Refusal to refusal, so not BREAKING.
 
 ## [0.6.0] - 2026-12-02
 
