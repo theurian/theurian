@@ -216,13 +216,21 @@ def _unstatable_definition(tmp_path: Path, kind: str, shape: str) -> Iterator[tu
         return
     definition = _definition(manager)
     definition.parent.mkdir(parents=True)
+    if shape == "leaf-self-loop":
+        definition.symlink_to(definition.name)
+        yield manager, errno.ELOOP
+        return
     definition.write_text("installed by someone\n", encoding="utf-8")
     with _mode(definition.parent, 0o000):
         yield manager, errno.EACCES
 
 
 _KINDS: Final = ("launchagent", "systemd")
-_DEFINITION_SHAPES: Final = (pytest.param("parent-000", marks=_NEEDS_MODES), "over-long-home")
+_DEFINITION_SHAPES: Final = (
+    pytest.param("parent-000", marks=_NEEDS_MODES),
+    "over-long-home",
+    pytest.param("leaf-self-loop", marks=_NEEDS_SYMLINKS),
+)
 
 
 @pytest.mark.parametrize("shape", _DEFINITION_SHAPES)
