@@ -443,7 +443,7 @@ Landed after Milestone 6, discharging point 10 as amended
   the path, the variable and the marker, exactly once, and never the line itself.
 
 Landed in [#1042](https://github.com/theurian/theurian/issues/1042) (Python 3.14
-support), slice 1d-2, discharging point 8 as amended, both in
+support), slice 1d-2, discharging point 8 as amended, all in
 `tests/integration/test_unstatable_token_and_service_paths.py`:
 
 - `test_an_unsearchable_token_directory_is_never_re_minted` — `ensure_token`
@@ -454,6 +454,13 @@ support), slice 1d-2, discharging point 8 as amended, both in
   with the OS's errno, rather than answering "no token", for `auth/` at
   `0o000` and `0o600` (`EACCES`; skipped as above) and for a data directory
   path too long for the filesystem (`ENAMETOOLONG`).
+- `test_a_link_at_the_token_name_the_os_cannot_follow_is_refused_as_a_link_and_not_minted_over`
+  — a link at `auth/mcp-token` whose target is under a directory at `0o000`, or
+  is too long for the filesystem: `get` and `ensure_token` each raise
+  `SecretPathIsASymbolicLinkError`, and the link is still a link to the same
+  target. The target-under-`0o000` cells are skipped as root and on Windows.
+  `test_a_looping_link_at_the_token_name_is_refused_as_a_link` holds the same
+  for a self-loop, through `get` alone.
 
 Still owed, with the milestone that will satisfy it:
 

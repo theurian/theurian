@@ -129,17 +129,30 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   - A looping link at `auth/mcp-token` itself: the daemon's start-up refuses it
     as a symbolic link, as 0.6.0 did; the refusal now comes from reading the
     token, which 0.6.0 read as absent before its write refused the link.
-  - A looping link at the LaunchAgent plist's or systemd unit's own name:
-    setup's `daemon-service` step answers "Could not check daemon-service."
-    where 0.6.0 answered that no service was registered and planned an install.
+  - A link at `auth/mcp-token` whose target is under a directory at mode
+    `0o000`, or is longer than the filesystem allows: both `get` and
+    `ensure_token` refuse it as a symbolic link, and nothing is minted over it.
+    0.6.0 raised the target's errno 13 or 63 from both on 3.13, which names no
+    cure and no link; on 3.14, `get` read the token as absent, and
+    `ensure_token` already refused it as a link.
+  - A looping link at the LaunchAgent plist's or systemd unit's own name, or a
+    loop at a directory above it (the pin links the home directory to itself):
+    `status`, `differs_from_installed` and `differing_keys` raise errno 62,
+    where 0.6.0 answered not installed, that the installed definition matched,
+    and that no key differed. Setup's `daemon-service` step answers "Could not
+    check daemon-service." where 0.6.0 answered that no service was registered
+    and planned an install.
     `daemon start`, `daemon stop`, `daemon status` and `auth rotate` call the
     same check with no handler for its error (read, not run), so they end in the
     traceback [#1157](https://github.com/theurian/theurian/issues/1157) tracks,
     where 0.6.0 answered that no service was registered.
-  - A looping link at `~/.claude.json`: `ClaudeCodeMcpConfig.back_up` raises
-    errno 62 where 0.6.0 answered that there was no config to back up, so
-    `install` refuses to remove an existing entry it could not back up. Setup
-    reaches that removal only when the file changes while setup runs.
+  - A looping link at `~/.claude.json`: setup's mcp-connection step answers
+    `conflicting`, "Could not check mcp-connection.", where 0.6.0 read no entry
+    and reported `missing`. `ClaudeCodeMcpConfig.remove` and `back_up` raise
+    errno 62 where 0.6.0 raised nothing, so `install` refuses to remove an
+    existing entry it could not back up. Setup reaches that removal only when
+    the file changes while setup runs. `theurian uninstall` over such a link
+    reaches the unhandled `OSError` ([#1167](https://github.com/theurian/theurian/issues/1167)).
   - A looping link above the `okf export` target that appears after the export
     has created the target's parent directories, a component swapped between
     check and use ([#577](https://github.com/theurian/theurian/issues/577)):
@@ -346,15 +359,31 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   [#1157](https://github.com/theurian/theurian/issues/1157) tracks the fix.
 
 - **Setup's dry run (`SetupService.run` with `dry_run`) no longer raises on
-  Python 3.13 when Core cannot examine the home directory**
-  ([#1042](https://github.com/theurian/theurian/issues/1042)). Every report
-  setup builds asks whether Claude Code's `~/.claude.json` configures Serena,
-  outside any handler, and on 3.13 a home directory at mode `0o000` raised
-  errno 13 out of the dry run, and one whose path is too long for the
-  filesystem raised errno 63. The config now reads as configuring no servers,
-  as it did on 3.14 and as an unreadable `~/.claude.json` did on both, so the
-  dry run returns its plan; a Serena entry in that file goes undetected
-  (`serenaDetected: false`).
+  Python 3.13 when Core cannot examine the home directory, and the
+  mcp-connection step no longer reads an unexaminable Claude config as no
+  entry** ([#1042](https://github.com/theurian/theurian/issues/1042)). Every
+  report setup builds asks whether Claude Code's `~/.claude.json` configures
+  Serena, outside any handler, and on 3.13 a home directory at mode `0o000`
+  raised errno 13 out of the dry run, and one whose path is too long for the
+  filesystem raised errno 63. `serenaDetected` now reads `false` for a config
+  Core cannot examine, so the dry run reaches its report; a Serena entry in
+  that file goes undetected.
+
+  Setup's mcp-connection step reports `conflicting`, "Could not check
+  mcp-connection.", rather than `missing`, for a home directory at `0o000`, an
+  over-long home directory path, and a symbolic link at `~/.claude.json` that
+  loops back on itself, and `remove()` raises. 0.6.0 reported `missing` for all
+  three on 3.14, and for the loop on 3.13 (a later apply installs over a
+  `missing` entry); on 3.13 `installed_entry` already raised for the first two.
+  A named pipe, a file at mode `0o000` and malformed JSON stay `missing`,
+  unchanged and by design: `_servers` reads a config that stats as a regular
+  file but will not read or decode as empty, and a named pipe is never opened.
+
+  The trade: on 3.14, `theurian uninstall` over a `~/.claude.json` it cannot
+  examine now reaches the unhandled `OSError` that 3.13 already reached, where
+  0.6.0 on 3.14 skipped the entry as absent. Not run: the real `uninstall` was
+  not executed, the unhandled call sites were read.
+  [#1167](https://github.com/theurian/theurian/issues/1167) tracks the fix.
 
 - **`theurian propose accept` refuses a linked proposal location as a link when
   a directory behind the link is at mode `000` or `0444`, on Python 3.13 and
