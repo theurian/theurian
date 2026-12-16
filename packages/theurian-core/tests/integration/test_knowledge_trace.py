@@ -430,7 +430,7 @@ async def test_a_start_at_w_is_refused_as_an_absent_id_is_and_as_get_refuses_it(
 async def test_a_malformed_start_answers_as_absent_where_get_names_the_identifier(
     a: ProjectRegistry, malformed: str
 ) -> None:
-    """D7, D9 row 5, SEC-13: the start judgement answers one refusal for every start it cannot read.
+    """D7, D9 row 5: a malformed `knowledge` start gets the absent-id refusal, get refuses the id.
 
     `knowledge.get` validates `itemId` and says so; trace's `_Walk.item()` turns the
     `InvalidIdentifierError` into `None`, so a malformed start reads as an absent one.
