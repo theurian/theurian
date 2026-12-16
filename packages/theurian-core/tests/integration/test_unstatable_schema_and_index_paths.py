@@ -57,7 +57,7 @@ SHAPES = pytest.mark.parametrize(
 
 @contextmanager
 def _unanswerable(shape: str, under: Path, relative: str) -> Iterator[Path]:
-    """``under / relative``, planted so that its ``stat`` fails with ``shape``'s errno.
+    """A path ending in ``relative`` under ``under``, whose ``stat`` fails with ``shape``'s errno.
 
     ``eacces`` locks the path's parent at ``0o000``, ``enametoolong`` puts a
     300-byte component above ``relative``, and ``self-loop`` makes the path a
