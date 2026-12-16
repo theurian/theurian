@@ -37,7 +37,7 @@ class ParseWarning:
 
 @dataclass(frozen=True, slots=True)
 class ParseFailure:
-    """One document that could not be parsed.
+    """One source path that could not be parsed, or a source root the OS would not examine.
 
     Carried in the report rather than raised, so one bad file does not take down
     the run.
@@ -114,7 +114,7 @@ class IngestionReport:
 
     @property
     def succeeded(self) -> bool:
-        """Whether every discovered document parsed.
+        """Whether every discovered document parsed and every source root could be examined.
 
         Distinct from "the run completed": a run that parses 199 of 200
         documents completes and did not succeed, and the caller needs to be able

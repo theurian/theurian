@@ -35,6 +35,7 @@ from theurian.infrastructure.determinism import SystemClock, UlidGenerator
 from theurian.infrastructure.filesystem.migration_loader import load_migrations
 from theurian.infrastructure.git.environment import child_environment
 from theurian.infrastructure.sqlite.schema import SCHEMA_VERSION
+from theurian.security.existence import exists
 
 #: Timeout on every `git` invocation. An unbounded subprocess in a CLI that a
 #: hook may call is a hang the user cannot explain (SEC-19).
@@ -159,19 +160,22 @@ def repository_url(root: Path) -> str | None:
 
 
 def _schema_candidate_exists(candidate: Path) -> bool:
-    """``.exists()`` on one candidate schema location, translating a probe failure.
+    """Whether one candidate schema location exists, translating a probe failure.
 
-    CPython's ``Path.exists()`` swallows ``ENOENT``/``ENOTDIR`` -- "not there"
-    -- but re-raises ``EACCES`` the same way ``Path.is_dir()`` does. A
-    permission problem on an ancestor of the installation directory is
-    install-integrity, not a location that is simply absent, so it is not the
-    ``ProjectError`` this function's caller raises when *neither* candidate
-    exists -- that message says "reinstall" for the right reason only when
-    reinstalling would actually help (issue #205's Class 1, applied to the
-    schema-location probes rather than the read that follows them).
+    :func:`~theurian.security.existence.exists` answers "not there" only for
+    ``ENOENT``/``ENOTDIR`` and raises every other errno, as CPython 3.13's
+    ``Path.exists()`` did for ``EACCES``. 3.14's answers ``False`` for every
+    ``OSError``, which published "Cannot locate the published JSON Schemas" for
+    a candidate under a mode-``000`` directory (#1042). A permission problem on
+    an ancestor of the installation directory is install-integrity, not a
+    location that is simply absent, so it is not the ``ProjectError`` this
+    function's caller raises when *neither* candidate exists -- that message
+    says "reinstall" for the right reason only when reinstalling would actually
+    help (issue #205's Class 1, applied to the schema-location probes rather
+    than the read that follows them).
     """
     try:
-        return candidate.exists()
+        return exists(candidate)
     except OSError as exc:
         raise SchemaUnreadableError(str(candidate), exc.strerror or str(exc)) from exc
 

@@ -121,8 +121,8 @@ def violations(produced: set[Key], allowed: dict[Key, str]) -> list[str]:
 
 _1D: Final = "deferred: #1042 cluster 1d"
 
-#: Site reasons for the sites clusters 1a and 1c kept, then one deferral per site
-#: whose file a later cluster owns.
+#: Site reasons for the sites a cluster kept, then one deferral per site whose
+#: file a later cluster owns.
 ALLOWED: Final[dict[Key, str]] = {
     ("application/project_service.py", "initialize_project", "exists", 1): (
         "It is only an occupant check before the `mkdir`. A `False` on EACCES, "
@@ -189,6 +189,23 @@ ALLOWED: Final[dict[Key, str]] = {
         "`--dry-run` nothing is unlinked, and the only effect is that the entry's bytes are "
         "under-counted."
     ),
+    ("cli/okf_commands.py", "_exists_or_is_a_symbolic_link", "exists", 1): (
+        "It only chooses between two cure wordings, inside an `except OSError` handler that "
+        "has already refused the export, and its own `except OSError` answers `False` on "
+        "every errno, which is its stated contract. For a target under a mode-000 directory "
+        "(EACCES) or a 300-byte leaf (ENAMETOOLONG) it answers `False`, withholding the "
+        "`ls -la <target>` suggestion, and `ls -la` on that target fails with the same "
+        "errno; the cure still names the target. For a self-loop link at the target it "
+        "answers `True`, and with `theurian.security.existence.exists` in place of "
+        "`path.exists()` it answers `False` (all measured on 3.13 and 3.14 at 316a86cb)."
+    ),
+    ("cli/okf_commands.py", "_exists_or_is_a_symbolic_link", "is_symlink", 1): (
+        "`lstat` failed for a target under a mode-000 directory (EACCES) and for a 300-byte "
+        "leaf (ENAMETOOLONG), and `ls -la` on each failed with the same errno, so the "
+        "`False` that withholds that suggestion is the right wording. It answers `True` for "
+        "a link `exists()` cannot follow, a dangling link or a self-loop, which is the case "
+        "this call is there for (all measured on 3.13 and 3.14 at 316a86cb)."
+    ),
     ("application/okf_export.py", "_make_one_directory", "is_symlink", 1): (
         "It runs only on `mkdir`'s `FileExistsError`. An export meets it on its own staging "
         "root, and a `False` there, which EIO injected into that `lstat` gave on 3.14, let "
@@ -217,11 +234,6 @@ ALLOWED: Final[dict[Key, str]] = {
         "`_publish` untyped, which `okf_commands.py`'s `except OSError` arm words as a "
         "failed write."
     ),
-    ("application/index_builder.py", "IndexBuilder.build", "exists", 1): _1D,
-    ("application/index_secret_scan.py", "_loaded_mapping", "exists", 1): _1D,
-    ("application/ingestion_service.py", "IngestionService._discover", "is_dir", 1): _1D,
-    ("application/ingestion_service.py", "IngestionService._discover", "is_file", 1): _1D,
-    ("application/okf_import.py", "OkfImportService.import_bundle", "is_dir", 1): _1D,
     ("application/setup_steps.py", "_is_runnable_absolute_path", "is_file", 1): _1D,
     ("application/setup_steps.py", "apply_env_reference", "is_file", 1): _1D,
     ("application/setup_steps.py", "probe_data_directory", "exists", 1): _1D,
@@ -240,12 +252,6 @@ ALLOWED: Final[dict[Key, str]] = {
     ("application/setup_steps.py", "probe_token_storage", "is_file", 1): _1D,
     ("application/setup_steps.py", "probe_token_storage", "is_symlink", 1): _1D,
     ("application/withdrawal_purge.py", "publish_purge_for_withdrawal", "is_file", 1): _1D,
-    ("cli/auth_commands.py", "_refresh_env_file", "exists", 1): _1D,
-    ("cli/context.py", "_schema_candidate_exists", "exists", 1): _1D,
-    ("cli/index_status_report.py", "index_schema_version", "is_file", 1): _1D,
-    ("cli/okf_commands.py", "_exists_or_is_a_symbolic_link", "exists", 1): _1D,
-    ("cli/okf_commands.py", "_exists_or_is_a_symbolic_link", "is_symlink", 1): _1D,
-    ("cli/setup_commands.py", "_repository_root", "exists", 1): _1D,
     ("infrastructure/claude/mcp_config.py", "ClaudeCodeMcpConfig._servers", "is_file", 1): _1D,
     ("infrastructure/claude/mcp_config.py", "ClaudeCodeMcpConfig.back_up", "is_file", 1): _1D,
     (

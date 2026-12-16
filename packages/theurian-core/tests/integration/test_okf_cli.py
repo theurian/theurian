@@ -9,8 +9,11 @@ service's own acceptance criteria are ``test_okf_import.py``'s.
 
 from __future__ import annotations
 
+import errno
 import json
+import os
 import subprocess
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -25,6 +28,8 @@ pytestmark = pytest.mark.integration
 runner = CliRunner()
 
 EXIT_INVALID_INPUT = 2
+
+_CANNOT_BE_REFUSED_BY_A_MODE = sys.platform == "win32" or os.geteuid() == 0
 
 _VANILLA_CONCEPT = """---
 type: decision
@@ -271,3 +276,64 @@ def test_the_import_service_is_handed_the_draft_only_facade_and_not_the_service(
     assert not isinstance(drafts, ProposalService)
     assert not hasattr(drafts, "accept")
     assert not hasattr(drafts, "_commit")
+
+
+#: Per shape: the bundle path under ``project.parent``, the errno its ``stat``
+#: meets, and the exception type the refusal names. ``eacces`` sits under a
+#: directory at ``0o000``.
+_UNANSWERABLE_BUNDLES = {
+    "eacces": ("locked/bundle", errno.EACCES, "PermissionError"),
+    "enametoolong": ("x" * 300, errno.ENAMETOOLONG, "OSError"),
+    "self-loop": ("bundle", errno.ELOOP, "OSError"),
+}
+
+
+@pytest.mark.parametrize(
+    "shape",
+    [
+        pytest.param(
+            "eacces",
+            marks=pytest.mark.skipif(
+                _CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root"
+            ),
+        ),
+        "enametoolong",
+        pytest.param(
+            "self-loop",
+            marks=pytest.mark.skipif(
+                sys.platform == "win32", reason="symlinks need privileges on Windows"
+            ),
+        ),
+    ],
+)
+def test_okf_import_of_a_path_the_os_will_not_answer_for_names_the_errno(
+    project: Path, shape: str
+) -> None:
+    """#1042: "is not a directory" was false of a path the OS would not answer for.
+
+    3.14's ``Path.is_dir()`` answered ``False`` for ``EACCES`` and
+    ``ENAMETOOLONG``, so the import said so and told the caller to pass a
+    directory; 3.13's raised past the CLI's handlers as a traceback. A self-loop
+    link got the "not a directory" sentence on both.
+    """
+    relative, refusal, kind = _UNANSWERABLE_BUNDLES[shape]
+    bundle = project.parent / relative
+    locked = project.parent / "locked"
+    if shape == "self-loop":
+        bundle.symlink_to(bundle.name)
+    if shape == "eacces":
+        locked.mkdir()
+        locked.chmod(0)
+    try:
+        with pytest.raises(OSError) as refused:
+            bundle.stat()
+        assert refused.value.errno == refusal, "the plant carries its shape"
+        code, payload = _invoke("okf", "import", str(bundle), *_BUNDLE_OPTIONS)
+    finally:
+        if shape == "eacces":
+            locked.chmod(0o755)
+
+    assert code == EXIT_INVALID_INPUT, payload
+    assert payload["error"] == f"{bundle} could not be examined ({kind})."
+    assert f"ls -ld {bundle}" in payload["remedy"]
+    assert "theurian okf import" in payload["remedy"]

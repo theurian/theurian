@@ -3405,9 +3405,10 @@ def test_status_answers_for_a_pointer_naming_a_filename_the_platform_refuses(
     which had crashed this way since the probe was written.
 
     ``index_for``'s own conversion cannot catch it: ``Path.resolve()`` in
-    non-strict mode never stats, so the name it returns is one the OS has not
-    yet been asked about. Both surfaces now answer, with schema ``0`` -- this
-    function's documented "unknowable" -- which makes the build stale.
+    non-strict mode swallows its ``lstat`` failures, so the name it returns is
+    one the OS has already refused without saying so. Both surfaces now answer,
+    with schema ``0`` -- this function's documented "unknowable" -- which makes
+    the build stale.
 
     The other two ``index_for`` callers (``index gc``, ``mcp/search``) reach the
     same probe by their own routes and are issue #388's; nothing here touches

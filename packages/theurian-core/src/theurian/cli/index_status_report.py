@@ -43,6 +43,7 @@ from theurian.domain.errors import TheurianError
 from theurian.infrastructure.secrets.file_store import default_data_dir
 from theurian.infrastructure.sqlite.index_schema import INDEX_SCHEMA_VERSION
 from theurian.infrastructure.sqlite.index_store import SqliteIndexStore
+from theurian.security.existence import is_file
 
 if TYPE_CHECKING:
     from theurian.application.project_service import ProjectPaths
@@ -250,11 +251,13 @@ def index_schema_version(paths: ProjectPaths, published: dict[str, Any] | None) 
     deleted, is a status to report rather than a command to fail -- so both
     answer 0, which is "unknowable" and not "version zero".
 
-    **The ``is_file()`` probe is inside the ``try``, and that is the whole
-    guard.** ``Path.is_file()`` swallows only the errnos ``pathlib`` lists as
-    "this is not a file", and ``ENAMETOOLONG`` is not among them; ``index_for``
-    cannot convert it either, because ``Path.resolve()`` in non-strict mode
-    never stats, so it hands back a name the OS has not been asked about yet.
+    **The ``is_file`` probe is inside the ``try``, and that is the whole
+    guard.** :func:`~theurian.security.existence.is_file` answers "not a file"
+    only for ``ENOENT``/``ENOTDIR`` and raises ``ENAMETOOLONG``, as CPython
+    3.13's ``Path.is_file()`` did; 3.14's answers ``False``, the same ``0`` by
+    another road (#1042). ``index_for`` cannot convert it either, because
+    ``Path.resolve()`` in non-strict mode swallows its ``lstat`` failures, so it
+    hands back a name the OS has already refused without saying so.
     Measured through the real CLI: an ``indexBuildId`` of 234 characters or more
     -- 15 + 234 + 7 exceeds a 255-byte ``NAME_MAX`` -- ended ``theurian index
     status`` *and* ``theurian project status`` in a bare ``OSError`` at exit 1
@@ -268,7 +271,7 @@ def index_schema_version(paths: ProjectPaths, published: dict[str, Any] | None) 
         return None
     try:
         path = paths.index_for(str(published.get("indexBuildId", "")))
-        return SqliteIndexStore(path).schema_version() if path.is_file() else 0
+        return SqliteIndexStore(path).schema_version() if is_file(path) else 0
     except (TheurianError, OSError):
         return 0
 

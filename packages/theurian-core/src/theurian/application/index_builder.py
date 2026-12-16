@@ -77,6 +77,7 @@ from theurian.domain.ports.embedding import EmbeddingProvider
 from theurian.domain.ports.index_store import IndexStore
 from theurian.domain.raptor import IndexableNode
 from theurian.security.content_secrets import MAX_FINDINGS, SecretFinding, scan_text
+from theurian.security.existence import exists
 from theurian.security.project_config import SecretScanPolicy
 
 #: Chunks per embedding request. An API-backed provider caps request size, and a
@@ -225,8 +226,11 @@ class IndexBuilder:
         contract says an existing file is left alone.
         """
         # Sampled before `create` rather than inferred from the exception: only a
-        # path this call brought into existence may be removed by it.
-        preexisting = request.index_path.exists()
+        # path this call brought into existence may be removed by it. The probe
+        # raises for every errno but ENOENT/ENOTDIR, and it sits above the `try`:
+        # a path the OS will not answer for, a self-loop link included, is never
+        # licensed for the `unlink` (#1042).
+        preexisting = exists(request.index_path)
         try:
             return self._build(request)
         except Exception:
