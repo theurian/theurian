@@ -23,6 +23,7 @@ from typing import Final, final
 from theurian.domain.ports.daemon_manager import ServiceState, ServiceStatus
 from theurian.domain.setup import DifferingFields, SetupError
 from theurian.infrastructure.services.runner import CommandRunner, SubprocessRunner
+from theurian.security.existence import exists
 
 UNIT_NAME: Final = "theurian.service"
 
@@ -271,7 +272,7 @@ WantedBy=default.target
         override it did not create (SEC-18). Filed as
         https://github.com/theurian/theurian/issues/52.
         """
-        if not self.unit_path.exists():
+        if not exists(self.unit_path):
             return ""
 
         wanted = self.render(port=port, data_directory=data_directory)
@@ -310,7 +311,7 @@ WantedBy=default.target
         difference is withheld rather than naming fields, which stays true either
         way, and the full diff is one ``theurian doctor`` away.
         """
-        if not self.unit_path.exists():
+        if not exists(self.unit_path):
             return DifferingFields()
 
         text = self._installed_unit()
@@ -343,7 +344,7 @@ WantedBy=default.target
     # -- Lifecycle --------------------------------------------------------
 
     async def status(self) -> ServiceStatus:
-        if not self.unit_path.exists():
+        if not exists(self.unit_path):
             return ServiceStatus(
                 state=ServiceState.NOT_INSTALLED,
                 service_identifier=UNIT_NAME,

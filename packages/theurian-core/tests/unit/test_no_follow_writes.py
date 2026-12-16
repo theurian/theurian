@@ -55,6 +55,7 @@ from typing import Final
 import pytest
 
 from theurian.application.project_service import ProjectPaths
+from theurian.infrastructure.secrets import file_store
 from theurian.infrastructure.secrets.file_store import TOKEN_KEY, FileSecretStore
 from theurian.security import no_follow
 from theurian.security.no_follow import (
@@ -289,26 +290,28 @@ def test_the_descriptor_is_closed_when_wrapping_it_fails(
     ],
 )
 def test_a_prefix_loop_is_answered_before_the_read_open(
-    tmp_path: Path, plant: tuple[str, ...]
+    tmp_path: Path, plant: tuple[str, ...], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Security round two, H-B: what stops a *prefix* loop reaching the read open.
 
     The write side's answer is the ``mkdir`` that runs first, and the module
     docstring used to give it for both directions. ``FileSecretStore.get`` never
-    mkdirs anything. What actually holds the read side is ``Path.exists()``, which
-    ``pathlib`` implements over an ``os.stat`` whose ``ELOOP`` it swallows into
-    ``False`` -- so ``get`` returns ``None`` and no open is attempted.
+    mkdirs anything. The read side is held by the stats ahead of the open: its
+    existence probe, :func:`~theurian.security.existence.exists`, raises ``ELOOP``
+    rather than answering, and ``is_symlink``, an ``lstat``, raises it again for a
+    loop above the token and answers ``True`` for one at the token's own name,
+    which is refused as a link. (With the probe deleted, ``is_world_accessible``'s
+    ``stat`` raises the same ``ELOOP``.)
 
-    That barrier is a **side effect of a probe written for a different question**
-    ("is there a secret yet?"), which is exactly why it is pinned: an edit that
-    reordered or dropped that check would take the read side's ELOOP attribution
-    with it and change no other line. Both loop shapes are driven, because a
-    self-loop and a mutual loop reach ``stat`` differently and only one of them
-    was measured when the finding was written.
+    That barrier is a **side effect of probes written to ask other things** --
+    whether a secret exists yet, and whether it is world-accessible -- which is
+    exactly why it is pinned: an edit that moved the open, with its link-refusal
+    arm, ahead of them, or answered this ``ELOOP`` as a link at the leaf, would
+    report a loop above the token as a link at its name and change no other line.
 
     The raw open is asserted beside it, so the test cannot pass by the loop having
-    been harmless: it must be the ``exists()`` call that answered, not the
-    absence of anything to trip over.
+    been harmless: it must be a probe that answered, not the absence of anything
+    to trip over.
     """
     data_dir = tmp_path / "data"
     data_dir.mkdir()
@@ -319,16 +322,19 @@ def test_a_prefix_loop_is_answered_before_the_read_open(
         (data_dir / "auth").symlink_to("a")
     token = data_dir / "auth" / TOKEN_KEY
 
-    assert token.exists() is False, (
-        "`Path.exists()` no longer swallows the prefix loop, so the read side's "
-        "ELOOP attribution now rests on something this test does not describe"
-    )
-    assert asyncio.run(FileSecretStore(data_dir).get(TOKEN_KEY)) is None
+    def refuse(path: Path) -> int:
+        pytest.fail(f"`get` reached the read open for {path.name}")
 
+    monkeypatch.setattr(file_store, "open_for_reading_without_following_a_link", refuse)
+
+    with pytest.raises(OSError) as excinfo:
+        asyncio.run(FileSecretStore(data_dir).get(TOKEN_KEY))
+
+    assert excinfo.value.errno == errno.ELOOP
     with pytest.raises(OSError) as excinfo:
         open_for_reading_without_following_a_link(token)
     assert is_a_symbolic_link_refusal(excinfo.value), (
-        "the raw open did not trip on the loop, so `exists()` was not what "
+        "the raw open did not trip on the loop, so a probe was not what "
         "prevented it and this test proves nothing"
     )
 

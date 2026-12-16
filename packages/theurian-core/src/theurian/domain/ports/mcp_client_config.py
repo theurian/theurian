@@ -47,7 +47,11 @@ class McpClientConfig(Protocol):
         ...
 
     def installed_entry(self) -> dict[str, Any] | None:
-        """Theurian's current entry, or ``None``."""
+        """Theurian's current entry, or ``None`` when there is none to read.
+
+        Raises ``OSError`` when the OS will not examine the config (#1042): an
+        unexaminable config is not an absent one.
+        """
         ...
 
     def serena_detected(self) -> bool:
