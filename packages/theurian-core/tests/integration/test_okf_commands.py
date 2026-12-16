@@ -385,13 +385,14 @@ def test_a_target_component_the_filesystem_will_not_take_is_reported_as_a_docume
 
     A 400-character component refuses the ancestor `mkdir` with `ENAMETOOLONG`,
     and the lineage walk that was meant to name the blocker raised the same errno
-    from its own probe: `Path.exists` re-raises everything outside
+    from its own probe: on 3.13 `Path.exists` re-raised everything outside
     `ENOENT`/`ENOTDIR`/`EBADF`/`ELOOP`. So the refusal reached the CLI as a bare
     `OSError`. `catch_exceptions=False` is what makes this pin the no-traceback
     claim: an escaping exception fails the test rather than being graded.
 
     "Nothing was created" is asserted as the parent's own listing, because
-    `Path.exists()` on the too-long path raises the very errno under test.
+    `Path.exists()` on the too-long path cannot answer it: 3.13 raises the very
+    errno under test, and 3.14 answers `False`.
     """
     _applied(project)
     target = project.parent / ("x" * 400) / "bundle"
@@ -412,10 +413,11 @@ def test_a_leaf_name_the_filesystem_will_not_take_is_reported_as_a_document(
     """The leaf-position twin of the ancestor `ENAMETOOLONG` above.
 
     Here the target's own probe (`_refuse_an_unusable_target`) is what used to
-    raise untyped, for the same reason: `pathlib`'s ignored-errno set does not
-    include `ENAMETOOLONG` (round five, adversarial MEDIUM). The remedy names
-    the target itself, since nothing here goes through a link -- the canonical
-    and the typed path agree.
+    raise untyped on 3.13, for the same reason (round five, adversarial MEDIUM),
+    and on 3.14 answered `False`, so the export read the whole corpus and was
+    refused only at the publish (#1042). The remedy names the target itself,
+    since nothing here goes through a link -- the canonical and the typed path
+    agree.
     """
     _applied(project)
     target = project.parent / ("o" * 300)
@@ -439,9 +441,9 @@ def test_the_oserror_recovery_does_not_raise_inside_its_own_probe(
     """
     _applied(project)
     target = project.parent / "bundle"
-    # The guard's own `directory.exists()` call, before the walk, must see the
-    # real filesystem -- only the *second* call, from the CLI's own recovery
-    # after the write below has already failed, is the one under test.
+    # Armed only once the write below has failed, so the one call it raises
+    # from is the CLI's own recovery. The guard before the walk probes through
+    # `theurian.security.existence`, which this patch does not reach.
     armed = {"go": False}
 
     def _failing_write(path: Path, text: str, **kwargs: object) -> None:

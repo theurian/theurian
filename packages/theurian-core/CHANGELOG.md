@@ -88,10 +88,11 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   ([#1042](https://github.com/theurian/theurian/issues/1042)). The paths are the
   state database, the state pointers (`active.json`, `active-index.json`), the
   published index build (`.theurian/state/theurian-index-<id>.sqlite`), the
-  project registry, and, for `propose accept`, the two proposal locations
-  (`.theurian/proposals`, `.theurian/proposals-local`); other paths Core checks
-  for existence are unchanged, except that a symlinked body in a proposal is
-  now refused as a link (above, and *Fixed*, below). A loop is not an absence,
+  project registry, for `propose accept` the two proposal locations
+  (`.theurian/proposals`, `.theurian/proposals-local`), and the `okf export`
+  target; other paths Core checks for existence are unchanged, except that a
+  symlinked body in a proposal is now refused as a link (above, and *Fixed*,
+  below). A loop is not an absence,
   which is the stance Core already takes for the migrations directory
   (`MigrationsDirectoryUnreadableError`). Per input:
   - A looping state database: `migrate status` exits 4 with a cure naming the
@@ -118,6 +119,16 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     .theurian/proposals-local/" when the proposal was not in the other
     location, and accepted it (exit 0) when it was, without the ADR-0028 check
     that the id is not in both.
+  - A looping link above the `okf export` target that appears after the export
+    has created the target's parent directories, a component swapped between
+    check and use ([#577](https://github.com/theurian/theurian/issues/577)):
+    the export refuses before it reads the corpus, "The export target <target>
+    could not even be checked for emptiness -- the filesystem answered: Too
+    many levels of symbolic links.", with no prescribed cure (*Fixed*, below).
+    0.6.0 read the target as absent, read the corpus, and was refused creating
+    the directory it builds the bundle in, with a cure to check write permission
+    and free space. A loop already there when the export starts is refused
+    naming the link, as in 0.6.0.
 
 ### Fixed
 
@@ -171,6 +182,42 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     false`, `applied: 0`, `built: false`, `bytesReclaimed: 0`). `knowledge.search` said
     the project "has no built knowledge state" and recommended `theurian migrate
     apply`, which then failed on the same directory.
+
+- **On Python 3.14, `theurian okf export` read a target it could not examine as
+  absent, and refused it only after reading the whole corpus, with a cure for a
+  write; it now refuses before reading the corpus**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). What 0.6.0
+  answered on 3.14, at exit 1 as now:
+  - A leaf name too long for the filesystem: the bundle was built beside the
+    target and refused at the rename that publishes it, "A directory the bundle
+    needs, <target>, could not be created -- the filesystem answered: File name
+    too long.", with a cure to check write permission and free space under the
+    parent. It now gets 3.13's answer, "The export target <target> could not
+    even be checked for emptiness", with the cure to export into a target with
+    a shorter name.
+  - A target whose parent directory denies search, for example at mode `0600`:
+    refused creating the directory the bundle is built in, beside the target,
+    with the same message reporting "Permission denied" and the same cure. It
+    now gets "could not even be checked for emptiness" and the cure "Check that
+    you can search <parent>" (next bullet).
+
+  Neither left anything beside the target, then or now. Only installations
+  running Core on Python 3.14 were affected; 0.6.0 does not list 3.14 in its
+  classifiers.
+
+- **`theurian okf export`'s cure for a target it cannot examine now fits the
+  error, on Python 3.13 and 3.14**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). 0.6.0 gave
+  "Export into a target with a shorter name" whatever the filesystem answered;
+  that cure now goes only with "File name too long". A permission error
+  (`EACCES` or `EPERM`) gets "Check that you can search <parent>", or "Check
+  that you can read <target>" when the refused call was the target's own
+  listing, each with `ls -ld` of that directory. Any other error gets the same
+  `ls -ld` and no prescribed cure. On 3.13, a target whose parent directory
+  denies search got the shorter-name cure in 0.6.0 and now gets the search
+  cure. A target whose own mode denies you read, for example `0300`, is still
+  refused first by the command's argument check, "Invalid value for
+  'directory': path '<target>' is not readable." (exit 2), as in 0.6.0.
 
 - **On Python 3.14, `theurian propose accept` also read a path the operating
   system would not answer for as absent; it now refuses with the real error and

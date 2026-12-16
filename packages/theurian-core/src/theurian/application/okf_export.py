@@ -57,6 +57,7 @@ from theurian.domain.errors import InvariantViolationError, TheurianError
 from theurian.domain.identifiers import ItemId, ProjectId
 from theurian.domain.knowledge import KnowledgeItem, KnowledgeRelation, KnowledgeRevision
 from theurian.domain.ports.canonical_store import IndexBuildSession
+from theurian.security.existence import exists, is_dir, is_symlink
 from theurian.security.no_follow import write_text_without_following_a_link
 
 #: Why an export target was refused. Seven arms, each with its own message and
@@ -99,12 +100,14 @@ class OkfExportError(TheurianError):
     ``ENOTDIR`` for the other two, told apart by one ``lstat`` (measured on
     Darwin; see :func:`_publish`).
     ``target-not-probable`` is what :func:`_refuse_an_unusable_target` raises when
-    one of its own probes cannot even answer -- a name too long for the filesystem
-    at the target's own leaf, unlike ``ancestors-not-created``'s reach, which is the
-    directories *above* it. ``tree-not-created`` is the same shape one layer
-    later: a directory the tree needs that :func:`_make_one_directory` could not
-    create for a reason other than a symbolic link standing in for it, the
-    staging directory itself, or a publishing rename that failed for a reason
+    one of its own probes cannot even answer about the target's own leaf, unlike
+    ``ancestors-not-created``'s reach, which is the directories *above* it. It
+    carries ``cause``, the errno, because a name too long for the filesystem, a
+    permission that refuses the probe and anything else need three different cures
+    (:func:`_the_unprobable_target_cure`). ``tree-not-created`` is the same shape
+    one layer later: a directory the tree needs that :func:`_make_one_directory`
+    could not create for a reason other than a symbolic link standing in for it,
+    the staging directory itself, or a publishing rename that failed for a reason
     none of the arms above names -- always after the walk, since every directory
     but the root is discovered by it.
 
@@ -122,7 +125,13 @@ class OkfExportError(TheurianError):
     """
 
     def __init__(
-        self, directory: Path, *, reason: TargetRefusal = "not-empty", detail: str = ""
+        self,
+        directory: Path,
+        *,
+        reason: TargetRefusal = "not-empty",
+        detail: str = "",
+        cause: int | None = None,
+        listing: bool = False,
     ) -> None:
         match reason:
             case "unusable-ancestor":
@@ -200,11 +209,7 @@ class OkfExportError(TheurianError):
                     f"directory and never merged into an existing one."
                 )
             case "target-not-probable":
-                self.remedy = (
-                    f"Export into a target with a shorter name: {directory} could not be "
-                    f"checked -- the filesystem answered: {detail}. `ls -ld {directory.parent}` "
-                    f"shows what is under it now."
-                )
+                self.remedy = _the_unprobable_target_cure(directory, detail, cause, listing=listing)
                 message = (
                     f"The export target {directory} could not even be checked for emptiness -- "
                     f"the filesystem answered: {detail}."
@@ -223,6 +228,39 @@ class OkfExportError(TheurianError):
                     f"filesystem answered: {detail}."
                 )
         super().__init__(message)
+
+
+def _the_unprobable_target_cure(
+    directory: Path, detail: str, cause: int | None, *, listing: bool
+) -> str:
+    """The cure for the errno that stopped :func:`_refuse_an_unusable_target`.
+
+    A permission cure names the directory that refused: the parent, whose
+    search bit every probe of the leaf's name needs -- or the target itself when
+    the refused call was its ``listing``, which needs read. Any other errno gets
+    ``ls -ld`` and no cure: one written for a cause this cannot see would send the
+    operator to the wrong one.
+    """
+    where = directory if listing else directory.parent
+    match cause:
+        case errno.ENAMETOOLONG:
+            return (
+                f"Export into a target with a shorter name: {directory} could not be "
+                f"checked -- the filesystem answered: {detail}. `ls -ld {directory.parent}` "
+                f"shows what is under it now."
+            )
+        case errno.EACCES | errno.EPERM:
+            return (
+                f"Check that you can {'read' if listing else 'search'} {where}: "
+                f"`ls -ld {where}` shows its mode and owner. Then run `theurian okf export` "
+                f"again."
+            )
+        case _:
+            return (
+                f"{directory} could not be checked -- the filesystem answered: {detail}, "
+                f"and no cure for that is known here. `ls -ld {where}` shows its mode and "
+                f"owner; once the cause is resolved, run `theurian okf export` again."
+            )
 
 
 class OkfExportSession(IndexBuildSession, Protocol):
@@ -534,8 +572,9 @@ def _refuse_an_unusable_ancestor(target: Path, cause: OSError) -> NoReturn:
     ``os.mkdir`` instead, one level higher than the true cause. So the lineage is
     walked instead, and one ``lstat`` per ancestor asks the whole question --
     something is there and it is not a directory -- whatever shape that something
-    has. It is ``exists(follow_symlinks=False)`` because ``exists()`` follows a
-    link and reads a looping one as absent, and a loop is the one ancestor shape
+    has. It is ``exists(follow_symlinks=False)`` because a following probe raises
+    ``ELOOP`` on a looping link, and ``is_dir`` stays ``pathlib``'s because its
+    ``False`` there is what names the link: a loop is the one ancestor shape
     :func:`_the_canonical_target` cannot widen through.
 
     Direction cannot change which blocker is found -- nothing exists *under* a
@@ -546,11 +585,12 @@ def _refuse_an_unusable_ancestor(target: Path, cause: OSError) -> NoReturn:
     deepest = Path(target.anchor)
     for ancestor in reversed(target.parents):
         try:
-            here = ancestor.exists(follow_symlinks=False)
+            here = exists(ancestor, follow_symlinks=False)
             usable = ancestor.is_dir()
         except OSError:
             # A component the filesystem will not even answer about -- a name too
-            # long for it, measured as errno ENAMETOOLONG from `exists` itself.
+            # long for it, or one under a directory that denies search: measured as
+            # errno ENAMETOOLONG and EACCES from the `exists` probe itself.
             # Nothing deeper is answerable either, so the fallback below reports
             # what the `mkdir` said rather than a guess about this component.
             break
@@ -587,11 +627,16 @@ def _refuse_an_unusable_target(directory: Path) -> None:
     :func:`_create_the_canonical_ancestors` has already made every component above
     it real.
 
-    **Every probe is wrapped, not just ``lstat``.** ``pathlib``'s ignored-errno set
-    is ``ENOENT``/``ENOTDIR``/``EBADF``/``ELOOP`` -- ``ENAMETOOLONG`` is not in it,
-    so a 300-character leaf raised straight out of ``is_symlink()`` untyped (round
-    five, adversarial MEDIUM). :func:`_refuse_an_unusable_ancestor`'s lineage walk
-    already wraps the same shape one level up; this is the target's own.
+    **Every probe is wrapped, and none is ``pathlib``'s.** The
+    :mod:`~theurian.security.existence` probes answer "absent" for
+    ``ENOENT``/``ENOTDIR`` and raise every other errno into ``target-not-probable``.
+    ``pathlib``'s own predicates failed this guard twice: on 3.13 a 300-character
+    leaf raised ``ENAMETOOLONG`` straight out of ``is_symlink()`` untyped (round
+    five, adversarial MEDIUM), and on 3.14 that leaf, or one under a parent that
+    denies search, answered ``False`` -- so the export read the whole corpus and
+    was refused only at the publish, with a cure for a write (#1042).
+    :func:`_refuse_an_unusable_ancestor`'s lineage walk wraps the same shape one
+    level up; this is the target's own.
 
     **This is the early refusal; the atomic publish is the guarantee.** Two
     concurrent exports can both clear every probe here. What stops the second
@@ -603,18 +648,24 @@ def _refuse_an_unusable_target(directory: Path) -> None:
     What this guard buys is the *early* refusal -- before the corpus is read, with
     a cure keyed on what is actually at the path (round five, adversarial HIGH).
     """
+    listing = False
     try:
-        if directory.is_symlink():
+        if is_symlink(directory):
             raise OkfExportError(directory, reason="symbolic-link")
-        if not directory.exists():
+        if not exists(directory):
             return
-        if not directory.is_dir():
+        if not is_dir(directory):
             raise OkfExportError(directory, reason="not-a-directory")
+        listing = True
         if any(directory.iterdir()):
             raise OkfExportError(directory)
     except OSError as exc:
         raise OkfExportError(
-            directory, reason="target-not-probable", detail=exc.strerror or type(exc).__name__
+            directory,
+            reason="target-not-probable",
+            detail=exc.strerror or type(exc).__name__,
+            cause=exc.errno,
+            listing=listing,
         ) from exc
 
 
