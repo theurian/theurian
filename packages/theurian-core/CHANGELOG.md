@@ -226,9 +226,10 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     cure to "Move it somewhere outside `.theurian/review/`" and "Do not delete
     it". 0.6.0 left the link out and built from the other records (exit 0).
 
-  `review ingest` reads the same listing before it fetches anything, and on the
-  last two inputs now exits 1 with the same message and cure; 0.6.0 went on to
-  the fetch.
+  `review ingest` reads the same listing before it fetches anything, and on a
+  looping `.theurian/review` or a looping link under it or under one of its
+  repository directories now exits 1 with the same message and cure; 0.6.0 went
+  on to the fetch.
 
 ### Fixed
 
@@ -434,7 +435,8 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   `ReviewEvidenceStore.write` now grades that error as the directory's: with
   `.theurian/review` empty and at mode `0444`, it refuses "`<record>` could not
   be reached under the review directory: Permission denied." with the cure to
-  make that path readable and writable. 0.6.0 refused the same write on 3.13 as
+  run `chmod u+rwx` on `.theurian/review/` and every directory on the way to the
+  path it names. 0.6.0 refused the same write on 3.13 as
   a record that "could not be turned into the bytes of a file: PermissionError",
   with a cure to look at the pull request and report the provider adapter, and
   on 3.14 named the record's `.writing` temporary instead. This is the write
