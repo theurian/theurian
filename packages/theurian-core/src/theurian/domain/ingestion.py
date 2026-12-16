@@ -37,7 +37,7 @@ class ParseWarning:
 
 @dataclass(frozen=True, slots=True)
 class ParseFailure:
-    """One document that could not be parsed, or a source root the OS would not examine.
+    """One source path that could not be parsed, or a source root the OS would not examine.
 
     Carried in the report rather than raised, so one bad file does not take down
     the run.

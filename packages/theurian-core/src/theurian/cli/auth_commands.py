@@ -15,6 +15,7 @@ can, and says plainly what the user must do when it cannot.
 from __future__ import annotations
 
 import asyncio
+import os
 from pathlib import Path
 from typing import Annotated, Final
 
@@ -34,12 +35,10 @@ from theurian.security.env_file import MalformedEnvBlockError, merge_env_file
 from theurian.security.existence import exists
 from theurian.security.no_follow import (
     is_a_symbolic_link_refusal,
+    open_for_reading_without_following_a_link,
     write_text_without_following_a_link,
 )
-from theurian.security.regular_file import (
-    IrregularArtefactError,
-    read_text_from_a_regular_file,
-)
+from theurian.security.regular_file import IrregularArtefactError
 from theurian.security.tokens import TOKEN_ENV_VAR, describe, generate_token
 
 #: The mode `<data_dir>/env` is created with and re-asserted at, matching
@@ -192,8 +191,16 @@ def _refresh_env_file(data_dir: Path) -> list[str]:
     try:
         # `exists()` rather than `is_file()`: the latter answers `False` for a
         # named pipe, which would read as "no file yet" and send a planted
-        # artefact into the write below rather than to the refusal.
-        existing = read_text_from_a_regular_file(env_path, newline="") if exists(env_path) else None
+        # artefact into the write below rather than to the refusal. Probe and
+        # reader both refuse to follow a link, as the writer does: a link into a
+        # directory the process cannot enter would otherwise raise `EACCES` from
+        # one of them and hide the planted-link refusal (#1042).
+        existing = None
+        if exists(env_path, follow_symlinks=False):
+            with os.fdopen(
+                open_for_reading_without_following_a_link(env_path), encoding="utf-8", newline=""
+            ) as handle:
+                existing = handle.read()
         merged = merge_env_file(existing, data_dir)
         write_text_without_following_a_link(env_path, merged, mode=_ENV_FILE_MODE)
         # Re-asserted, for the same two reasons the setup step re-asserts it:

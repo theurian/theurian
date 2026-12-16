@@ -192,10 +192,13 @@ class IngestionService:
 def _is_candidate(path: Path) -> bool:
     """A regular file within the size cap, or a path the OS will not stat.
 
-    The latter is yielded so that ``_ingest_one``'s read fails that document
-    alone. CPython 3.13's ``Path.is_file()`` raised ``EACCES`` out of ``ingest``
-    as a traceback; 3.14's answered ``False``, which left the path out of both
-    ``documents`` and ``failures`` in a run that succeeded at exit 0 (#1042).
+    The latter is yielded so that ``_ingest_one``'s read fails that source path
+    alone; ``rglob`` also yields directories, so the path may be one. CPython
+    3.13's ``Path.is_file()`` raised ``EACCES`` out of ``ingest`` as a traceback;
+    3.14's answered ``False``, which left the path out of both ``documents`` and
+    ``failures`` in a run that succeeded at exit 0 (#1042). A dangling link
+    answers absent by ``existence``'s ENOENT rule and is not reported, whereas a
+    self-loop raises ELOOP and is.
     A symbolic link is followed here and refused by ``read_source_file`` if it
     escapes.
     """
