@@ -120,6 +120,17 @@ Only your report back to the caller uses the caller's language.
    rule 6: rule 6 is the pin a *correction* must request; this rule is the
    stated reach of a sentence describing an *existing* test.
 
+9. **A count in any record is written from a pasted enumeration.** (Burned in
+   after PR #1150 round two, code H1: the CHANGELOG said "Two more shapes move
+   the same way" where one rule moved at least six, and the count was the
+   shapes its author had in mind.) A sentence that counts or closes a set of
+   behaviours, such as "two more shapes", "three sites", "every caller" or
+   "the only path", is written from an enumeration you ran: a probe's cells or
+   a search's output, pasted in your report, with its command in the commit
+   body. Where you cannot enumerate the set, state the rule that generates its
+   members and give the ones you ran as examples, never as a count. Rule 7's
+   count bullet covers a work log; this rule covers every other record.
+
 ## Style
 
 Plain, direct, and specific. No marketing register. Prefer the concrete failure
