@@ -1442,11 +1442,14 @@ gate decides (row 9).
 ### Amended 2026-12-16 — decision 9's rows 3, 6, 8 and 9, and decision 7's edge limit (#1034)
 
 > **Amended 2026-12-16, for [#1034](https://github.com/theurian/theurian/issues/1034)'s
-> C3b pull request, [#1154](https://github.com/theurian/theurian/pull/1154).**
-> Each item names the sentence it amends, which stays where it is with a
-> pointer here. `0a0356f1`, `e3b168e6` and `73493672` are commits on the branch
-> of #1154, and source lines are read at the last of them. Commands run from
-> the repository root.
+> C3b pull requests: [#1155](https://github.com/theurian/theurian/pull/1155),
+> which holds row 8's fix, and [#1154](https://github.com/theurian/theurian/pull/1154),
+> stacked on it, which holds these measurements and records.** Each item names
+> the sentence it amends, which stays where it is with a pointer here, and
+> commands run from the repository root.
+> `0a0356f1` and `e3b168e6` are commits on the branch of #1155, which #1154's
+> branch contains; `73493672` and `d672e77c` are commits on the branch of
+> #1154, and source lines are read at the first of the two.
 >
 > 1. **Row 3, a duration** (row 3's "A two-corpora timing measurement across
 >    hop counts, reported as a measurement").
@@ -1499,14 +1502,14 @@ gate decides (row 9).
 >    The responses are identical (100 nodes, truncated). Both are within the
 >    100 × largest-fan-out bound (23500 for A, 13500 for B).
 >
->    *On the branch of #1154:* Dogfood corpus at `e3b168e6` (26 items, 68
+>    *On the branch of #1155:* Dogfood corpus at `e3b168e6` (26 items, 68
 >    revisions, 0 relations, 0 edges): 3 rows per request at depth 2 and 4.
 >    This is degenerate for relation cost, as the DoR expected.
 >
 >    The family is a resource the query consumes, bounded and recorded. It is
 >    the T-17a class (the store still holds the withheld rows), and no new
 >    finding. The synthetic corpus is re-checked by item 1's command. The
->    dogfood corpus is a clone at `e3b168e6`, a commit on the branch of #1154,
+>    dogfood corpus is a clone at `e3b168e6`, a commit on the branch of #1155,
 >    in which `theurian project register` and `theurian migrate apply` have run
 >    with `HOME` and `THEURIAN_DATA_DIR` pointed at scratch directories:
 >
@@ -1524,7 +1527,7 @@ gate decides (row 9).
 >    "a trace racing either sees the old state or the new one, never both").
 >    `run_trace` reads from the start's gate read through `store.walk_record()`
 >    inside one `store.read_snapshot()` (`mcp/trace.py:100-111`;
->    `0a0356f1`, a commit on the branch of #1154). An apply that commits
+>    `0a0356f1`, a commit on the branch of #1155). An apply that commits
 >    mid-walk is therefore invisible.
 >    `test_an_apply_committing_mid_trace_leaves_one_whole_state_in_the_response`
 >    (`packages/theurian-core/tests/integration/test_trace_read_snapshot.py`)
