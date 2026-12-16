@@ -1052,11 +1052,12 @@ def test_a_symbolic_link_to_a_nonempty_directory_is_still_refused_by_its_own_gua
     """Two guards can both refuse a link target, and only one names a safe cure.
 
     An *empty*-directory link, above, falls through `_refuse_an_unusable_target`
-    under `if directory.is_symlink(): -> if False:` and is still refused --
-    correctly, but by `_make_one_directory`'s separate check during `_write`, not
-    by this one -- so that pin proves nothing about which guard fired and the
+    under `if is_symlink(directory): -> if False:` and is still refused --
+    correctly, but by the publishing rename's own check
+    (`_refuse_the_target_the_rename_met`), not by this one -- so that pin proves
+    nothing about which guard fired and the
     mutation survived 111 tests (adversarial MEDIUM). A link to a *non-empty*
-    directory tells the two guards apart: mutated away, `is_symlink()` is skipped
+    directory tells the two guards apart: mutated away, `is_symlink` is skipped
     and `iterdir()` -- which follows the link -- finds what is inside it, so the
     "not-empty" arm raises first and `_write` is never reached. Its cure offers
     `directory / 'okf-bundle'`, which resolves *through* the link into what it
@@ -1189,7 +1190,7 @@ def test_a_target_reached_through_an_absent_then_dotdot_component_is_still_refus
 ) -> None:
     """``absent/../out`` is the operator naming ``out``, and it is refused as ``out``.
 
-    Every probe in ``_refuse_an_unusable_target`` ``lstat``s the exact path it is
+    Every probe in ``_refuse_an_unusable_target`` asks about the exact path it is
     given, and a not-yet-existing component makes all three read as absent --
     ``exists()`` is ``False``, so the not-empty arm never ran -- regardless of
     what the same path names once that component is real. The ancestor ``mkdir``
@@ -1464,9 +1465,12 @@ def test_an_ancestor_that_is_a_looping_symbolic_link_is_refused_with_a_named_cur
     as it found it -- measured on 3.13: ``loop -> loop`` stays in the canonical
     path -- so the ancestor ``mkdir`` meets the link itself, raises
     ``FileExistsError``, and the lineage walk is what names it. That walk probes
-    with ``exists(follow_symlinks=False)`` because ``exists()`` follows the link
-    and reads a loop as absent; keyed on ``exists()`` alone, this refusal falls
-    through to the no-blocker arm and blames the parent's mode. It is also the
+    with ``exists(follow_symlinks=False)`` because a following probe raises
+    ``ELOOP`` on the link and ``Path.exists()`` reads it as absent; keyed on either,
+    this refusal falls through to the no-blocker arm and blames the parent's mode.
+    The walk's ``Path.is_dir()`` stays ``pathlib``'s: its ``False`` on the link is
+    what names it, and converted to the probe it falls through to that same arm.
+    It is also the
     only ancestor still *being* a symbolic link once the parent has resolved,
     which is what the cure's "repoint it" clause is for.
     """
@@ -1613,12 +1617,14 @@ def test_a_leaf_link_under_an_unsearchable_directory_is_refused_as_a_symbolic_li
 ) -> None:
     """The link check runs first, so it never has to resolve through the link.
 
-    Moving it after ``exists()``/``is_dir()`` survives every other shape in the
-    suite (mutation ``guard-link-check-last``), because both of those *follow*
-    the link -- and ``Path.exists()`` does not swallow ``EACCES``, so a leaf
-    link pointing *under* a directory the process cannot search would raise an
-    untyped ``PermissionError`` in place of this typed refusal (round five,
-    adversarial MEDIUM).
+    ``exists`` and ``is_dir`` *follow* the link. Moved after them (mutation
+    ``guard-link-check-last``), the check is pre-empted here by the ``exists``
+    probe raising ``EACCES`` into ``target-not-probable``, because the link points
+    *under* a directory the process cannot search; in this file, only this test
+    kills that mutation. At 39425e32 it did so on 3.13, while on 3.14
+    ``Path.exists()`` answered ``False`` and the publishing rename refused the link
+    as a symbolic link, so the mutation survived this file (#1042). The pin dates
+    from round five (adversarial MEDIUM).
     """
     database = corpus(tmp_path, [Row("keeper", 1)])
     closed = tmp_path / "closed"
@@ -1667,10 +1673,13 @@ def test_a_parent_that_denies_writes_at_the_targets_own_level_is_refused_as_a_do
 def test_a_leaf_name_the_filesystem_will_not_take_is_refused_as_a_document(
     tmp_path: Path,
 ) -> None:
-    """``_refuse_an_unusable_target``'s own probes raised ``ENAMETOOLONG`` untyped
-    for a leaf this long -- ``pathlib``'s ignored-errno set is
-    ``ENOENT``/``ENOTDIR``/``EBADF``/``ELOOP``, and ``ENAMETOOLONG`` is not in it
-    (round five, adversarial MEDIUM). Unlike the ancestor's own version of this
+    """``_refuse_an_unusable_target``'s ``pathlib`` probes failed on this leaf twice.
+    Round five (adversarial MEDIUM) found its ``ENAMETOOLONG`` escaping them untyped
+    on 3.13. At 39425e32 they answered ``False`` on 3.14, so the corpus was read
+    before the publishing rename refused it as ``tree-not-created`` with a cure for
+    a write (#1042).
+    That message carries "File name too long" too, so only the arm's own wording
+    and cure tell the two apart. Unlike the ancestor's own version of this
     failure, this one never reaches ``_create_the_canonical_ancestors`` at all:
     the target's parent exists already, so the leaf itself is what the guard
     cannot probe.
@@ -1681,7 +1690,9 @@ def test_a_leaf_name_the_filesystem_will_not_take_is_refused_as_a_document(
     with pytest.raises(OkfExportError) as caught:
         export(database, target)
 
+    assert "could not even be checked" in str(caught.value)
     assert "File name too long" in str(caught.value)
+    assert "shorter name" in caught.value.remedy
 
 
 # -- The publish (round five) -----------------------------------------------

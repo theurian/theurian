@@ -41,6 +41,22 @@ instance's harm unbounded: a refused `sh .mutate-run` and `HOME` redirect were
 bypassed via the copy's venv python (process note 2 of [PR #838's flip
 record](https://github.com/theurian/theurian/pull/838#issuecomment-5884815645)).
 
+**Destructive git flags are never passed in a lane worktree or a perturbation
+copy** — `--force`/`-f`, `--amend`, `rebase`, `reset --hard`, `checkout --`,
+`restore`, `clean`, `stash`; the one exception is `git commit --amend -s` on
+your own last commit while it is unpushed, to add a missing sign-off, which
+`docs/contributing/dco.md` prescribes — any other amend is reported, not made.
+To dispose of a linked-worktree copy, restore each file you perturbed from the
+bytes you saved before perturbing it (as above), `rm` by name each file you
+added, then run a plain `git worktree remove`; if git still refuses, report
+what it names, never force it. A `tools/mutate.py` copy or a clone is not a
+linked worktree: leave it in your scratch directory and name it in your report.
+Nor is a flag the brief forbids reached through a compound line (`cd … && …`,
+`;`, a loop): the fence binds the act, not the prefix a permission rule
+matches. Burned in at the second instance in #1034 C3b: `git worktree remove
+--force` inside `cd … && … ;`, and an `--amend` (#1155's [round
+record](https://github.com/theurian/theurian/pull/1155#issuecomment-7760994321)).
+
 Watch for assertions that hold regardless of the implementation —
 `assert count >= 0` on a quantity that cannot be negative, `assert a or b` where
 `b` is always true, asserting a field exists rather than asserting its value, a

@@ -16,7 +16,7 @@ from typing import Any, NoReturn
 import pytest
 
 from theurian.domain.context import RequestContext
-from theurian.domain.enums import KnowledgeStatus, RelationType, TraceNodeType
+from theurian.domain.enums import KnowledgeStatus, RelationType, Sensitivity, TraceNodeType
 from theurian.domain.identifiers import EdgeId, ItemId
 from theurian.domain.specification import TraceabilityEdge, TraceNode
 from theurian.infrastructure.sqlite.connection import write_transaction
@@ -413,6 +413,41 @@ def test_edges_and_relations_spend_one_shared_five_hundred(
 
     assert (len(response["edges"]), len(response["relations"])) == (each, trace.MAX_EDGES - each)
     assert response["truncated"] is True
+
+
+@pytest.mark.parametrize(
+    "hidden",
+    [
+        Row("hidden", 2, status=KnowledgeStatus.DRAFT),
+        Row("hidden", 2, sensitivity=Sensitivity.CONFIDENTIAL),
+    ],
+    ids=["draft", "confidential"],
+)
+def test_a_withheld_relation_listed_before_the_limit_takes_no_slot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hidden: Row
+) -> None:
+    """ADR-0040 decision 9 row 4: a withheld row spending a ``MAX_EDGES`` unit displaces a
+    visible one, so what is published varies with a row the caller may not read.
+
+    ``list_relations_by_literal_id`` orders by source, relation type, then target id, so
+    from ``hub`` the row to ``hidden`` is listed first, before the limit of two is reached.
+    """
+    monkeypatch.setattr(trace, "MAX_EDGES", 2)
+    database = corpus(
+        tmp_path,
+        [Row("hub", 1), hidden, Row("n1", 3), Row("n2", 4)],
+        [Edge("hub", "n1"), Edge("hub", "n2"), Edge("hub", "hidden")],
+    )
+
+    with SqliteCanonicalStore(database) as store:
+        listed = store.list_relations_by_literal_id(CONTEXT, ItemId("hub"))
+        response = _trace(store, "hub", 1)
+
+    assert [r.target_item_id.value for r in listed] == ["hidden", "n1", "n2"], "listed first"
+    assert (_rows(response), response["truncated"]) == (
+        [("hub", "related_to", "n1"), ("hub", "related_to", "n2")],
+        False,
+    )
 
 
 EDGE_TYPES = {

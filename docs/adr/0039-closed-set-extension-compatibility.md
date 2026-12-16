@@ -236,6 +236,9 @@ or `definitions` and `custom-key` for any other non-keyword key, and neither
 occurs today. The migration schema's own population is 61 occurrences: 57
 enumerated, 2 non-closing defaults (`unverified`, `internal`) and 2 property
 names (`operations` as a property and as a `required` entry).
+  *Amended in Amendment 6 (#1034):* with `TraceNodeType` governed,
+  `definition-name` occurs once and `property-name` four times. Amendment 6
+  gives the run and the table.
 
 Outside the migration schema, only `enumerated` and `key-closure` close a
 published value or key set to a governed set, no `overlap` contains a whole
@@ -431,6 +434,8 @@ property-name project-config.schema.json 1 {'security': 1}
 migration 61 {'enumerated': 57, 'non-closing': 2, 'property-name': 2}
 published 26 {'enumerated': 17, 'key-closure': 3, 'non-closing': 1, 'overlap': 3, 'pattern': 1, 'property-name': 1}
 ```
+  *Amended in Amendment 6 (#1034):* the script's `GOVERNED` lists seven
+  classes; with `enums.TraceNodeType` added, it prints Amendment 6's run.
 
 The MCP input schemas `knowledge-propose-change-input` and
 `review-generate-knowledge-candidate-input` type `kind` as a string (and the
@@ -1134,3 +1139,97 @@ packages/theurian-core/src/theurian/cli/propose_commands.py:152:        Knowledg
 >   holds as far as that scan reaches. Under `mcp/`, `KnowledgeKind` still
 >   appears only as the two `_closed_value` inputs, so no MCP response
 >   publishes one.
+
+## Amendment 6 — `TraceNodeType` joins the schema scan: four occurrences, none closing (2026-12-16, #1034)
+
+> **This is an append-only amendment.** Amendment 1 says *Context*'s scan lists
+> seven classes in `GOVERNED`, not `TraceNodeType`, and that #1034 adds it.
+> #1034's C3b pull request,
+> [#1154](https://github.com/theurian/theurian/pull/1154), adds it to `GOVERNED`
+> and to `ADDITIVE` in `packages/theurian-core/tests/adr_0039_support.py`. That
+> makes Amendment 1's sentence true, and measures decision 9's ground for
+> `TraceNodeType`, which Amendment 1 recorded as not yet measured. *Context*'s
+> run, its class table and its sentence that `definition-name` does not occur
+> are not edited, since ADR-0040's claims pin holds every line this record had
+> at `5ad307999ee1` in place (Amendment 2); a marker after the run and one after
+> that sentence point here.
+> The run is read at `7349367222b3`, a commit on the branch of #1154.
+
+### What the wire carries, with TraceNodeType governed
+
+> *Context*'s script, with `enums.TraceNodeType,` added as the last entry of
+> its `GOVERNED`, run from the repository root at that commit, prints:
+
+```text
+definition-name project-config.schema.json 1 {'requirement': 1}
+enumerated project-config.schema.json 6 {'approved': 1, 'deprecated': 1, 'draft': 1, 'proposed': 1, 'rejected': 1, 'superseded': 1}
+enumerated retrieval-result.schema.json 11 {'approved': 1, 'authoritative': 1, 'confidential': 1, 'draft': 1, 'inferred': 1, 'internal': 1, 'proposed': 1, 'public': 1, 'restricted': 1, 'reviewed': 1, 'unverified': 1}
+key-closure knowledge-status-response.schema.json 3 {'approved': 1, 'draft': 1, 'proposed': 1}
+non-closing project-config.schema.json 1 {'approved': 1}
+overlap review-findings-response.schema.json 1 {'security': 1}
+overlap review-generate-knowledge-candidate-input.schema.json 2 {'known-exception': 1, 'rejected-approach': 1}
+pattern project-config.schema.json 1 {'architecture': 1}
+property-name project-config.schema.json 4 {'issue': 1, 'security': 1, 'specification': 1, 'test': 1}
+migration 61 {'enumerated': 57, 'non-closing': 2, 'property-name': 2}
+published 30 {'definition-name': 1, 'enumerated': 17, 'key-closure': 3, 'non-closing': 1, 'overlap': 3, 'pattern': 1, 'property-name': 4}
+```
+
+> `test_the_adrs_pasted_scan_output_is_the_live_scan`
+> (`test_adr_0039_schemas.py`) builds the same lines from
+> `adr_0039_support.occurrences` over every schema under `schemas/` and
+> compares them with this block. Each class, with this run's count:
+
+| Class | The occurrence is | Outside the migration schema | Where |
+| :-- | :-- | --: | :-- |
+| enumerated | a value of a closing construct contained in one governed set | 17 | `retrieval-result.schema.json`'s `status` (3), `trustLevel` (4) and `sensitivity` (4); `project-config.schema.json`'s `retrieval.includeStatuses` (6) |
+| key-closure | a property name of an object that closes its property names to names contained in one governed set | 3 | `knowledge-status-response.schema.json`'s `itemsByStatus`: `approved`, `draft`, `proposed` |
+| overlap | a value of a closing construct contained in no governed set | 3 | `review-generate-knowledge-candidate-input`'s `category`: `rejected-approach` and `known-exception` (`domain/enums.py:69-70` against `:133-134`); `review-findings-response`'s `reviewer`: `security` (`domain/enums.py:64` against `domain/review_finding.py:65`) |
+| pattern | a member spelled in a `pattern` value or a `patternProperties` key | 1 | `project-config.schema.json`'s `traceabilityPolicy` key pattern `^(domain-behavior\|architecture\|bug-fix\|refactoring\|formatting)$`, with `additionalProperties: false`: it closes the policy's keys to a change-category vocabulary that shares `architecture` with `KnowledgeKind`, and its `domain-behavior` is not `domain` |
+| property-name | a property-name occurrence: a property name, or a `required` entry, in an object that does not close its names to a governed set | 4 | `project-config.schema.json`'s `security` section; and `specification`, `test` and `issue`, `TraceNodeType` members, among the eight property names of the per-change-type object at `#/properties/traceabilityPolicy/patternProperties/^(domain-behavior\|architecture\|bug-fix\|refactoring\|formatting)$`. That object has `additionalProperties: false`, but its names are in no one governed set, so it is not a key-closure |
+| definition-name | a key under `$defs` or `definitions` | 1 | `project-config.schema.json`'s `$defs/requirement`, at `#`: the level a change type requires (`required`, `optional`, `none`), spelled as `TraceNodeType`'s `requirement` |
+| non-closing | a `default` or `examples` value | 1 | `includeStatuses`' `default`, `["approved"]` |
+| unclassified | none of the above | 0 | — |
+
+> The `overlap` row's line cites are *Context*'s, measured at `f0e4d754d8b1`; they
+> hold at `7349367222b3`, a commit on the branch of #1154.
+>
+> **What moved against *Context*'s run.** Four occurrences, all in
+> `project-config.schema.json`, each a member only `TraceNodeType` holds:
+> `requirement`, the name of the `$defs` entry at `#`, as `definition-name`;
+> and `specification`, `test` and `issue`, property names of the object at
+> `#/properties/traceabilityPolicy/patternProperties/^(domain-behavior|architecture|bug-fix|refactoring|formatting)$`,
+> as `property-name`. The published population is 30, from 26; the migration
+> schema's is 61, unchanged. *Context* says neither `definition-name` nor
+> `custom-key` occurs; `definition-name` now occurs once, and `custom-key`
+> still does not.
+>
+> **Decision 9's ground holds for `TraceNodeType`, as far as the scan
+> reaches.** None of the four closes a value or a key set to it: the
+> `traceabilityPolicy` object closes its names, but they are in no one
+> governed set, and a `$defs` key names a definition. Every `enumerated` and
+> `key-closure` occurrence is still a `status`, `trustLevel` or `sensitivity`
+> member, and those three sets share no member with `TraceNodeType`.
+> `test_no_published_occurrence_closes_a_value_to_kind_relation_type_or_the_operation_set`
+> asserts that subset, and that no `overlap` construct contains a whole
+> governed set, `TraceNodeType` now among them; its third assertion is keyed
+> on `kind`, `relationType` and the operation set and does not read
+> `TraceNodeType`. `test_each_published_occurrence_sits_where_the_class_table_says`
+> holds every published occurrence by class, file, pointer and member against
+> its module's own `WHERE`, which names both new sites.
+> `test_the_class_table_counts_each_class_the_published_scan_finds` compares
+> the table's header, and its third column for the eight classes, with the
+> live counts; it does not read the *Where* column.
+>
+> **`ADDITIVE`, and the entry-point population it does not widen.** With
+> `TraceNodeType` in `ADDITIVE`,
+> `test_the_additive_classes_define_their_members_and_nothing_else`
+> (`test_adr_0039_populations.py`) requires one undecorated
+> `class TraceNodeType(StrEnum):` whose body past its docstring is member
+> assignments alone. *Context*'s entry-point population stays keyed on the
+> three classes, as the claims module's *Reach* states and Amendment 1 records,
+> so four `TraceNodeType` sites stay outside that pin: the class statement
+> (`domain/enums.py:160`), `_edge_from_row`'s two `TraceNodeType(row[...])`
+> constructions (`infrastructure/sqlite/store.py:1965`, `:1967`), and
+> `knowledge_trace`'s `_closed_value` call for `startType`
+> (`mcp/tools.py:2592-2594`). ADR-0040 decision 9's row 9 holds the
+> decode-before-gate face of the store's two, as Amendment 1 says.
