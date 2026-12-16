@@ -292,9 +292,8 @@ def test_a_planted_link_into_a_directory_the_process_cannot_enter_gets_the_link_
 
 
 def test_a_dangling_env_link_gets_the_link_refusal(tmp_path: Path) -> None:
-    """A probe that follows the link reads a dangling one as absent and sends it
-    to the write; one that only probes without following leaves the reader to
-    fail with ``FileNotFoundError``. Either hides the planted-link refusal."""
+    """A probe that does not follow the link, before a reader that does, leaves
+    the reader to fail with ``FileNotFoundError`` and hides the refusal."""
     data_dir = tmp_path / "data"
     data_dir.mkdir()
     (data_dir / "env").symlink_to(tmp_path / "nowhere")

@@ -378,6 +378,7 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   the same answer on 3.13 and 3.14, in 0.6.0 and now. Both locations real and
   distinct, each holding `<id>`, keeps the two-locations refusal. Refusal to
   refusal, so not BREAKING.
+
 - **`theurian ingest` reported success on Python 3.14, and ended in a traceback
   on 3.13, when it could not examine a source or a source root; it now fails
   only that source or root, on both** ([#1042](https://github.com/theurian/theurian/issues/1042)).
@@ -406,18 +407,27 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   the remedy "Run `ls -ld <path>` to see why, then run `theurian okf import`
   again." (exit 2).
 
-- **On Python 3.13, `theurian auth rotate` reported the env file as not updated,
-  not as a symbolic link, when `<data_dir>/env` was a link whose target it could
-  not examine** ([#1042](https://github.com/theurian/theurian/issues/1042)).
-  With the link pointing into a directory at mode `0o000`, 0.6.0 on 3.13
-  answered "<data_dir>/env could not be updated (PermissionError): it may still
-  name an older block, hold part of one, be empty ... or be readable by other
-  accounts", the remedy for a half-written file. It now gives the refusal a
-  link to a readable file always got, "<data_dir>/env was left untouched: it is
-  a symbolic link, and Theurian will not write the block through one ...", and
-  the target is untouched. Python 3.14 gave that refusal in 0.6.0 and still
-  does; a link to a readable file, a dangling link and a link to itself are
-  refused the same way on both, and a named pipe has its own refusal.
+- **`theurian auth rotate` answered for a link at `<data_dir>/env` by what the
+  link pointed at, not by the link** ([#1042](https://github.com/theurian/theurian/issues/1042)).
+  0.6.0 read the link's target before its `O_NOFOLLOW` write refused, so the
+  answer depended on the target. By what `<data_dir>/env` linked to:
+
+  | The link's target | 0.6.0, Python 3.13 and 3.14 | Now |
+  | :-- | :-- | :-- |
+  | a named pipe | "it is a named pipe (FIFO)" | the link refusal |
+  | a directory | "could not be updated (IsADirectoryError)" | the link refusal |
+  | a file with two Theurian start markers | "The file holds more than one Theurian start marker" | the link refusal |
+  | a file that is not UTF-8 | a `UnicodeDecodeError` traceback | the link refusal |
+  | a file under a directory at mode `0o000` | 3.13: "could not be updated (PermissionError)"; 3.14: the link refusal | the link refusal |
+
+  The link refusal is "<data_dir>/env was left untouched: it is a symbolic
+  link, and Theurian will not write the block through one ...". It is now
+  given for every link, and the target is not read. A link to a readable plain
+  file gave it in 0.6.0 and still does. The target was not written in any row
+  above, before or after. Not BREAKING: each old answer was another file's
+  condition reported as this one's, or a traceback. A regular
+  `<data_dir>/env` that is not UTF-8 still ends in a `UnicodeDecodeError`
+  traceback ([#1178](https://github.com/theurian/theurian/issues/1178)).
 
 - **On Python 3.14, `theurian migrate validate` said it could not locate the
   published JSON Schemas when it could not examine `migration.schema.json`**
