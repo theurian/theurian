@@ -11,6 +11,7 @@ is withheld.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -101,38 +102,49 @@ def _resolve(root: dict[str, Any], node: dict[str, Any]) -> dict[str, Any]:
     return resolved
 
 
-#: Keywords that can carry properties the walk does not descend into: meeting one
-#: raises rather than letting a field behind it go unclassified.
-UNWALKED: Final = frozenset(
-    {
-        "anyOf", "oneOf", "allOf", "not", "if", "then", "else", "patternProperties",
-        "prefixItems", "dependentSchemas", "unevaluatedProperties", "contains",
-        "additionalProperties",
-    }
+#: The walk's allowlist, by position: every node it visits raises on any other
+#: key, except `additionalProperties: false`. A keyword whose value holds a schema
+#: is listed only where the walk descends it (`$defs` is reached through `$ref`).
+NO_SUBSCHEMA: Final = frozenset(
+    {"type", "description", "required", "const", "pattern", "maxLength", "maxItems",
+     "minimum", "maximum"}
 )  # fmt: skip
+AT_ROOT: Final = NO_SUBSCHEMA | {"$schema", "$id", "title", "$defs", "properties"}
+AT_OBJECT: Final = NO_SUBSCHEMA | {"properties"}
+AT_ARRAY: Final = NO_SUBSCHEMA | {"items"}
+AT_REF: Final = NO_SUBSCHEMA | {"$ref"}
+
+
+def _refuse_unwalked(node: dict[str, Any], allowed: frozenset[str], at: str) -> None:
+    for keyword in sorted(node.keys() - allowed):
+        if keyword != "additionalProperties" or node[keyword] is not False:
+            raise ValueError(f"unclassifiable `{keyword}` at `{at}`")
 
 
 def schema_pointers(root: dict[str, Any]) -> Iterator[str]:
     """Every property of ``root``, as `a.b[].c`, following each `$ref`.
 
-    Raises on a shape it cannot classify (`UNWALKED`); `additionalProperties: false` is fine.
+    Raises on any key outside its position's allowlist, at every node it visits.
     """
 
-    def walk(node: dict[str, Any], prefix: str) -> Iterator[str]:
-        node = _resolve(root, node)
-        for keyword in sorted(UNWALKED & node.keys()):
-            if node[keyword] is not False:
-                raise ValueError(f"unclassifiable `{keyword}` at `{prefix or '<root>'}`")
+    def deref(raw: dict[str, Any], at: str) -> dict[str, Any]:
+        if "$ref" in raw:
+            _refuse_unwalked(raw, AT_REF, at)
+        return _resolve(root, raw)
+
+    def walk(node: dict[str, Any], prefix: str, allowed: frozenset[str]) -> Iterator[str]:
+        _refuse_unwalked(node, allowed, prefix or "<root>")
         for name, raw in node.get("properties", {}).items():
             path = f"{prefix}{name}"
             yield path
-            sub = _resolve(root, raw)
+            sub = deref(raw, path)
             if "items" in sub:
-                yield from walk(sub["items"], f"{path}[].")
+                _refuse_unwalked(sub, AT_ARRAY, path)
+                yield from walk(deref(sub["items"], f"{path}[]"), f"{path}[].", AT_OBJECT)
             else:
-                yield from walk(sub, f"{path}.")
+                yield from walk(sub, f"{path}.", AT_OBJECT)
 
-    yield from walk(root, "")
+    yield from walk(root, "", AT_ROOT)
 
 
 def _live_schema() -> dict[str, Any]:
@@ -167,19 +179,41 @@ def test_the_walk_follows_a_ref_and_names_a_property_added_behind_one() -> None:
     assert before == FIELD_CLASSES.keys(), "the unmodified schema adds nothing: green control"
 
 
-@pytest.mark.parametrize(
-    ("keyword", "value"),
-    [
-        ("anyOf", [{"type": "number"}, {"type": "object", "properties": {"leak": {}}}]),
-        ("additionalProperties", {"type": "object", "properties": {"leak": {}}}),
-    ],
-)
-def test_the_walk_refuses_a_shape_it_cannot_classify(keyword: str, value: Any) -> None:
-    """A field behind `anyOf` or a schema-valued `additionalProperties` goes unclassified."""
-    schema = _live_schema()
-    schema["properties"]["edges"]["items"]["properties"]["confidence"] = {keyword: value}
+LEAK: Final = {"type": "object", "properties": {"leak": {"type": "string"}}}
+LEAF: Final = ("properties", "edges", "items", "properties", "confidence")
+ARRAY: Final = ("properties", "edges")
+REF: Final = (*LEAF[:-1], "evidence", "items")
 
-    with pytest.raises(ValueError, match=rf"`{keyword}` at `edges\[\]\.confidence\.`"):
+
+@pytest.mark.parametrize(
+    ("node", "keyword", "value", "at"),
+    [
+        *((LEAF, keyword, value, "edges[].confidence.") for keyword, value in [
+            ("oneOf", [LEAK]), ("anyOf", [{"type": "number"}, LEAK]),
+            ("additionalProperties", LEAK), ("dependencies", {"x": LEAK}),
+            ("unevaluatedItems", LEAK), ("additionalItems", LEAK),
+        ]),
+        (LEAF, "items", {"type": "array", "items": LEAK}, "edges[].confidence[]."),
+        *((ARRAY, keyword, value, "edges") for keyword, value in [
+            ("prefixItems", [LEAK]), ("contains", LEAK), ("anyOf", [LEAK]),
+            ("properties", {"leak": {}}), ("unevaluatedItems", LEAK), ("additionalItems", LEAK),
+        ]),
+        *((REF, keyword, value, "edges[].evidence[]") for keyword, value in [
+            ("anyOf", [LEAK]), ("properties", {"leak": {}}),
+        ]),
+    ],
+)  # fmt: skip
+def test_the_walk_refuses_a_shape_it_cannot_classify(
+    node: tuple[str, ...], keyword: str, value: Any, at: str
+) -> None:
+    """A field behind a keyword the walk does not descend would be published unclassified."""
+    schema = _live_schema()
+    target = schema
+    for part in node:
+        target = target[part]
+    target[keyword] = value
+
+    with pytest.raises(ValueError, match=re.escape(f"`{keyword}` at `{at}`")):
         list(schema_pointers(schema))
 
 
