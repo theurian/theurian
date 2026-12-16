@@ -125,19 +125,6 @@ _1D: Final = "deferred: #1042 cluster 1d"
 #: Site reasons for the sites a cluster kept, then one deferral per site whose
 #: file a later cluster owns.
 ALLOWED: Final[dict[Key, str]] = {
-    ("application/ingestion_service.py", "IngestionService._discover", "is_dir", 1): (
-        "`root` is `.theurian/knowledge` or `.theurian/specifications`. With `.theurian` at "
-        "0o600, `theurian ingest` is refused by the loader at exit 4 before this line. With "
-        "`.theurian/knowledge` an in-project link into a mode-000 directory, EACCES does "
-        "reach it: 3.13 raised `PermissionError` out of `ingest --json`, and 3.14 answers "
-        "`False` and publishes `succeeded: true` with that subdirectory unwalked. With "
-        "`.theurian/specifications` past the path limit (ENAMETOOLONG), 3.13 raised out of "
-        "`ingest()` and 3.14 skips it, and no file under it can be opened either. A "
-        "self-loop link at `.theurian/knowledge` (ELOOP) answered `False` on both, with no "
-        "document and no failure. EIO was not planted. Ingest's only writes are "
-        "`.theurian/cache` and its manifest (`ingest_command`); `IngestionService` writes "
-        "nothing. All measured on 3.13 and 3.14 at 316a86cb."
-    ),
     ("application/project_service.py", "initialize_project", "exists", 1): (
         "It is only an occupant check before the `mkdir`. A `False` on EACCES, "
         "ENAMETOOLONG or EIO, or on ELOOP at an ancestor, reaches that `mkdir`, which "
@@ -219,19 +206,6 @@ ALLOWED: Final[dict[Key, str]] = {
         "`False` that withholds that suggestion is the right wording. It answers `True` for "
         "a link `exists()` cannot follow, a dangling link or a self-loop, which is the case "
         "this call is there for (all measured on 3.13 and 3.14 at 316a86cb)."
-    ),
-    ("cli/setup_commands.py", "_repository_root", "exists", 1): (
-        "Its readers are probes and the redaction of their output: `probe_project_registered`, "
-        "`probe_project_layout` (through `theurian_dir`), `probe_gitignore`, "
-        "`probe_migrations`, `probe_initial_index`, `_published_secret_scan` and "
-        "`_redaction_anchors`; no `apply_*` step reads it. With an ancestor of the working "
-        "directory unsearchable, or the working directory itself at 0o600, `Path.cwd()` "
-        "raises `PermissionError` before the probe. EACCES does reach the probe through a "
-        "`.git` link into a mode-000 directory, and ENAMETOOLONG through a `.git` link to a "
-        "300-byte name or a repository root of 1,021 bytes: 3.13 raises out of "
-        "`_repository_root`, and 3.14 answers `False` and returns the nearest ancestor whose "
-        "`.git` the OS can stat. A self-loop link at `.git` returned that ancestor on both. "
-        "All measured on 3.13 and 3.14 at 316a86cb."
     ),
     ("application/okf_export.py", "_make_one_directory", "is_symlink", 1): _1C,
     ("application/okf_export.py", "_refuse_an_unusable_ancestor", "exists", 1): _1C,
