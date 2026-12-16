@@ -839,8 +839,8 @@ all three together;
 message out). `auth_rotate` restarts only where
 `detect_manager` finds a service manager and that manager reports the service as
 something other than not-installed; otherwise the command answers
-`daemonRestarted: false` and, when a daemon answers on the port, names the
-restart in `nextSteps`. A halted run has
+`daemonRestarted: false` and, when a daemon answers on `--port` (7419 by
+default), names the restart in `nextSteps`. A halted run has
 usually stopped before daemon-service registered anything, so that is the arm an
 operator acting on a halted report reaches.
 

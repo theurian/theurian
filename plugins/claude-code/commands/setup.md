@@ -91,8 +91,8 @@ that cannot start.
      daemon only when a service manager is installed and the service is
      registered with it; a halted run usually stopped before the step that
      registers it, which is this case. Read `daemonRestarted` in the output, and
-     when it is `false` relay `nextSteps` — it names the restart the user has to
-     perform.
+     when it is `false` relay `nextSteps`, which names the restart the user has
+     to perform when a daemon is answering.
    - **Abandoning the install** — delete the file. Nothing needs reconfiguring
      afterwards, but every process that already read the value keeps it: a
      running daemon until it is stopped or restarted, and any shell or client

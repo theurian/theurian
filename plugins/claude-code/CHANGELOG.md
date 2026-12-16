@@ -362,7 +362,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the advice above. `theurian auth rotate` restarts the daemon only when
   `detect_manager` finds a service manager *and* that manager reports the
   service as something other than not-installed; otherwise it reports
-  `daemonRestarted: false` and puts the restart into `nextSteps`. A halted run
+  `daemonRestarted: false` and, when a daemon answers on the command's
+  `--port`, names the restart in `nextSteps`. A halted run
   typically stopped before the daemon-service step registered anything, which is
   precisely the case this paragraph is about — so the document now tells the
   agent to read `daemonRestarted` and relay `nextSteps`, rather than to tell the
@@ -371,7 +372,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `$(cat <token path>)` when a shell sources `~/.theurian/env`,
   `${THEURIAN_MCP_TOKEN}` when a client session starts — so existing shells and
   running sessions keep the old value until they are re-sourced or restarted.
-  `_restart_daemon` returns that instruction on every path for this reason,
+  `_next_steps` returns that instruction on every path for this reason,
   including the one where it did restart the daemon. The delete-the-file branch
   carried the daemon half of that warning and nothing else; it now names every
   process that already read the value.
