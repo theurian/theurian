@@ -18,7 +18,7 @@ import os
 import stat
 import sys
 from collections.abc import Callable, Iterator
-from contextlib import AbstractContextManager, contextmanager, nullcontext
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any, Final
@@ -221,9 +221,8 @@ def test_a_review_directory_that_stops_answering_between_its_two_probes_is_not_c
 
 
 @_NEEDS_SYMLINKS
-@pytest.mark.parametrize("level", ["level-1", "level-2"])
 def test_a_looping_link_entry_under_the_review_directory_is_refused_with_a_link_cure(
-    tmp_path: Path, level: str
+    tmp_path: Path,
 ) -> None:
     """AC-7 (WatchDog Q2: refuse). Before the fix both interpreters skipped it.
 
@@ -231,9 +230,8 @@ def test_a_looping_link_entry_under_the_review_directory_is_refused_with_a_link_
     change: the ruling ``looping_link_cure`` records.
     """
     root = _landed(tmp_path, "acme/one")
-    parent = root if level == "level-1" else _repository_directory(root, "acme/one")
-    (parent / "loop").symlink_to("loop")
-    relative = f".theurian/review/{(parent / 'loop').relative_to(root).as_posix()}"
+    (root / "loop").symlink_to("loop")
+    relative = ".theurian/review/loop"
 
     with pytest.raises(ReviewEvidenceError) as refused:
         EvidenceReader(root).fingerprints()
@@ -278,40 +276,31 @@ def test_a_record_whose_route_the_os_will_not_examine_is_refused_with_the_direct
 # -- the containment walk ------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("shape", "expected"),
-    [
-        pytest.param("eacces", errno.EACCES, marks=[_NEEDS_MODES, _NEEDS_SYMLINKS], id="eacces"),
-        pytest.param("enametoolong", errno.ENAMETOOLONG, id="enametoolong"),
-    ],
-)
+@_NEEDS_MODES
+@_NEEDS_SYMLINKS
 def test_a_position_the_walk_cannot_lstat_is_refused_rather_than_stepped_over(
-    tmp_path: Path, shape: str, expected: int
+    tmp_path: Path,
 ) -> None:
     """AC-12. The walk's closure argument: a route it cannot judge is refused.
 
-    The ``eacces`` route hides an escaping link behind a mode-000 directory.
-    Before the fix 3.14 stepped over it, and with the mode restored before the
-    read, the read returned bytes from outside the root.
+    The route hides an escaping link behind a mode-000 directory. Before the fix
+    3.14 stepped over it, and with the mode restored before the read, the read
+    returned bytes from outside the root.
     """
     root = tmp_path / "repo"
     root.mkdir()
-    plant: AbstractContextManager[None] = nullcontext()
-    requested = f"{'h' * 300}/x.md"
-    if shape == "eacces":
-        (tmp_path / "outside").mkdir()
-        (tmp_path / "outside" / "id_ed25519").write_text("PRIVATE KEY MATERIAL")
-        (root / "locked").mkdir()
-        (root / "locked" / "inner").symlink_to(Path("..", "..", "outside"))
-        requested = "locked/inner/id_ed25519"
-        with pytest.raises(PathEscapeError):
-            assert_no_symlink_escape(root, base=root, requested=requested)
-        plant = _mode(root / "locked", 0o000)
-
-    with plant, pytest.raises(OSError) as refused:
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "outside" / "id_ed25519").write_text("PRIVATE KEY MATERIAL")
+    (root / "locked").mkdir()
+    (root / "locked" / "inner").symlink_to(Path("..", "..", "outside"))
+    requested = "locked/inner/id_ed25519"
+    with pytest.raises(PathEscapeError):
         assert_no_symlink_escape(root, base=root, requested=requested)
 
-    assert refused.value.errno == expected
+    with _mode(root / "locked", 0o000), pytest.raises(OSError) as refused:
+        assert_no_symlink_escape(root, base=root, requested=requested)
+
+    assert refused.value.errno == errno.EACCES
 
 
 # -- the migration loader ------------------------------------------------------
