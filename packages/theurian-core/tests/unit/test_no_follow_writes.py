@@ -296,19 +296,18 @@ def test_a_prefix_loop_is_answered_before_the_read_open(
 
     The write side's answer is the ``mkdir`` that runs first, and the module
     docstring used to give it for both directions. ``FileSecretStore.get`` never
-    mkdirs anything. What holds the read side is the ``stat`` ahead of the open:
-    its existence probe, :func:`~theurian.security.existence.exists`, raises
-    ``ELOOP`` rather than answering, and ``is_symlink`` then tells this loop from
-    one at the token's own name, which is refused as a link. (With the probe
-    deleted, ``is_world_accessible``'s ``stat`` raises the same ``ELOOP``.)
+    mkdirs anything. The read side is held by the stats ahead of the open: its
+    existence probe, :func:`~theurian.security.existence.exists`, raises ``ELOOP``
+    rather than answering, and ``is_symlink``, an ``lstat``, raises it again for a
+    loop above the token and answers ``True`` for one at the token's own name,
+    which is refused as a link. (With the probe deleted, ``is_world_accessible``'s
+    ``stat`` raises the same ``ELOOP``.)
 
-    That barrier is a **side effect of probes written for different questions**
-    ("is there a secret yet?", "is it world-accessible?"), which is exactly why it
-    is pinned: an edit that moved the open ahead of them, or answered this
-    ``ELOOP`` as a link at the leaf, would take the read side's ELOOP attribution
-    with it and change no other line. Both loop shapes are driven, because a
-    self-loop and a mutual loop reach ``stat`` differently and only one of them
-    was measured when the finding was written.
+    That barrier is a **side effect of probes written to ask other things** --
+    whether a secret exists yet, and whether it is world-accessible -- which is
+    exactly why it is pinned: an edit that moved the open, with its link-refusal
+    arm, ahead of them, or answered this ``ELOOP`` as a link at the leaf, would
+    report a loop above the token as a link at its name and change no other line.
 
     The raw open is asserted beside it, so the test cannot pass by the loop having
     been harmless: it must be a probe that answered, not the absence of anything

@@ -2,9 +2,10 @@
 
 On CPython 3.14 ``Path.exists``/``is_file`` answer ``False`` for every
 ``OSError``, and each answer pinned here is acted on: ``get``'s ``None`` mints
-over a stored token, ``NOT_INSTALLED`` plans an install, ``""`` publishes
-"already matches", and ``back_up``'s ``None`` lets ``install`` remove an entry it
-never saved.
+over a stored token, ``NOT_INSTALLED`` plans an install, ``""`` means "already
+matches" and publishes the step as satisfied, and ``back_up``'s ``None`` says
+there is no config yet; ``install`` runs its removal unless ``back_up`` raises
+(``mcp_config.py``).
 
 The adapters get a runner that fails the test on any command, so no
 ``launchctl``, ``systemctl`` or ``claude`` is ever asked for.
@@ -124,7 +125,7 @@ def _unstatable_token(tmp_path: Path, shape: str) -> Iterator[tuple[Path, int]]:
     ],
 )
 def test_a_token_the_os_will_not_stat_is_not_read_as_no_token(tmp_path: Path, shape: str) -> None:
-    """``None`` is "no token yet", the answer both minting routes mint on."""
+    """``None`` is "no secret yet", the answer both minting routes mint on."""
     with _unstatable_token(tmp_path, shape) as (data, expected), pytest.raises(OSError) as raised:
         asyncio.run(FileSecretStore(data).get(TOKEN_KEY))
 
@@ -179,7 +180,7 @@ def test_an_unsearchable_token_directory_is_never_re_minted(
 
 @_NEEDS_SYMLINKS
 def test_a_looping_link_at_the_token_name_is_refused_as_a_link(tmp_path: Path) -> None:
-    """``set`` refuses this link as a link; a bare ``ELOOP`` would name neither it nor its cure."""
+    """``set`` refuses this link as a link; a bare ``ELOOP`` from ``get`` carries no cure."""
     auth = tmp_path / "auth"
     auth.mkdir(mode=0o700)
     (auth / TOKEN_KEY).symlink_to(TOKEN_KEY)
@@ -207,7 +208,7 @@ def _definition(manager: Manager) -> Path:
 
 @contextmanager
 def _unstatable_definition(tmp_path: Path, kind: str, shape: str) -> Iterator[tuple[Manager, int]]:
-    """An adapter whose installed definition cannot be stat'ed, and the errno."""
+    """An adapter whose definition path cannot be stat'ed, and the errno a stat raises."""
     home = tmp_path / (_OVER_LONG if shape == "over-long-home" else "home")
     make = LaunchAgentManager if kind == "launchagent" else SystemdUserManager
     manager: Manager = make(executable="/x/theurian", home=home, runner=_NoCommandRunner())
