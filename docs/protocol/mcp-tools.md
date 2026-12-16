@@ -486,9 +486,14 @@ its id literally names and judged as `knowledge.get` judges a relation's
 endpoints when `includeUnapproved` is `false`; one that is absent, withheld or
 has no current revision is published and counted nowhere. A `knowledge` start
 that fails that judgement is refused with the message `knowledge.get` gives for
-an item it cannot return, so a withheld start and an absent one read the same
-(SEC-13). No title, body or excerpt of any item is published: content is read
-through `knowledge.get`.
+an absent id, after the SDK's `Error executing tool knowledge.trace: `, so a
+withheld start and an absent one read the same (SEC-13). A start of up to 1,000
+characters that is not a valid item id is refused the same way, as absent, where
+`knowledge.get` answers "`itemId` is not a usable identifier"
+(`test_knowledge_trace.py`'s
+`test_a_malformed_start_answers_as_absent_where_get_names_the_identifier`). No
+title, body or excerpt of any item is published: content is read through
+`knowledge.get`.
 
 **Seven fields describe the recorded edges, not the walk.** Each of the four
 booleans reads `false` also when no walk is recorded.
