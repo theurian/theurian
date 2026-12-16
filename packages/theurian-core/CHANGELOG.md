@@ -149,11 +149,8 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   so a refused rotation leaves the token and the env file byte-identical. At
   0.6.0 on Python 3.13 it replaced the token and then raised, leaving the daemon
   on the old one. The restart itself still runs after the write, and its
-  `nextSteps` answers are unchanged. Not changed here: on Python 3.14 the
-  service manager's `status()` still swallows the error and answers "not
-  installed" ([#1156](https://github.com/theurian/theurian/issues/1156)), so the
-  four paths that call it do not refuse there on that error until #1156 lands. An `OSError` from
-  `start()`, `stop()` or `restart()` after a successful check was not measured.
+  `nextSteps` answers are unchanged. An `OSError` from `start()`, `stop()` or
+  `restart()` after a successful check was not measured.
 
 - **In #1101's race, a `migrate apply` that walked an older `HEAD` no longer
   replaces the newer walk a concurrent apply recorded, when its read of the
