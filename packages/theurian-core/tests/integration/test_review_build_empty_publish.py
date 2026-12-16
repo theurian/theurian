@@ -60,11 +60,13 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import stat
 import subprocess
+import sys
 from collections.abc import Callable, Iterator
-from contextlib import closing
+from contextlib import AbstractContextManager, closing, contextmanager
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Final
 
 import pytest
@@ -89,6 +91,7 @@ runner = CliRunner()
 PROJECT: Final = ProjectId("demo")
 PROVIDER: Final = "github"
 REPOSITORY: Final = "acme/order-service"
+OTHER_REPOSITORY: Final = "acme/billing-service"
 RUN: Final = IngestionRun("01K1AAAAAA01234567890ABCDE", datetime(2026, 9, 11, 9, 0, tzinfo=UTC))
 
 #: How many records the landing in each case writes. Three rather than one, so a
@@ -142,12 +145,12 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     yield root
 
 
-def _record(number: int) -> EvidenceRecord:
+def _record(number: int, repository: str = REPOSITORY) -> EvidenceRecord:
     """One pull-request record, distinguishable from its siblings by its number."""
     event = ReviewEvent(
         project_id=PROJECT,
         provider=PROVIDER,
-        repository=REPOSITORY,
+        repository=repository,
         number=number,
         title=f"Bound the retry budget ({number})",
         body="署名付きトークンを持つ呼び出しだけを再試行する。",
@@ -155,7 +158,7 @@ def _record(number: int) -> EvidenceRecord:
             provider=PROVIDER, external_id="USER_A", display_name="Reviewer One"
         ),
         created_at=datetime(2026, 8, 1, 12, 0, tzinfo=UTC),
-        url=f"https://github.com/{REPOSITORY}/pull/{number}",
+        url=f"https://github.com/{repository}/pull/{number}",
         head_commit="b" * 40,
         base_commit="c" * 40,
         head_ref_name="fix/retry-budget",
@@ -163,16 +166,16 @@ def _record(number: int) -> EvidenceRecord:
     )
     return EvidenceRecord(
         provider=PROVIDER,
-        repository=REPOSITORY,
-        anchor=SourceAnchor(provider=PROVIDER, source_uri=event.url, repository=REPOSITORY),
+        repository=repository,
+        anchor=SourceAnchor(provider=PROVIDER, source_uri=event.url, repository=repository),
         payload=event,
     )
 
 
-def _land(root: Path) -> None:
+def _land(root: Path, repository: str = REPOSITORY) -> None:
     """Land :data:`LANDED_RECORDS` records through the store the product itself uses."""
     ReviewEvidenceStore(ProjectPaths.of(root).review).write(
-        [_record(number) for number in range(1, LANDED_RECORDS + 1)], run=RUN
+        [_record(number, repository) for number in range(1, LANDED_RECORDS + 1)], run=RUN
     )
 
 
@@ -440,3 +443,101 @@ def test_a_build_over_an_emptied_corpus_a_writer_landed_into_refuses_and_leaves_
         f"serving store, at the one moment nothing downstream can tell that from a "
         f"project with no evidence"
     )
+
+
+# -- a review directory the OS will not examine (#1042 1d-3) -----------------
+
+_NEEDS_MODES = pytest.mark.skipif(
+    sys.platform == "win32" or os.geteuid() == 0,
+    reason="root and Windows are not refused by a mode",
+)
+_NEEDS_SYMLINKS = pytest.mark.skipif(
+    sys.platform == "win32", reason="symlinks need privileges on Windows"
+)
+
+
+@contextmanager
+def _mode(path: Path, mode: int) -> Iterator[None]:
+    original = stat.S_IMODE(path.stat().st_mode)
+    path.chmod(mode)
+    try:
+        yield
+    finally:
+        path.chmod(original)
+
+
+def _repository_directory(root: Path, repository: str) -> Path:
+    return (
+        ProjectPaths.of(root).review / PurePosixPath(_record(1, repository).relative_path).parts[0]
+    )
+
+
+@contextmanager
+def _behind_an_unsearchable_directory(root: Path) -> Iterator[None]:
+    review = ProjectPaths.of(root).review
+    locked = root / "locked"
+    locked.mkdir()
+    review.rename(locked / "review")
+    review.symlink_to(Path("..", "locked", "review"))
+    with _mode(locked, 0o000):
+        yield
+
+
+@contextmanager
+def _a_looping_link(root: Path) -> Iterator[None]:
+    review = ProjectPaths.of(root).review
+    review.rename(root / "aside")
+    review.symlink_to("review")
+    yield
+
+
+_PLANTS: Final[dict[str, Callable[[Path], AbstractContextManager[None]]]] = {
+    "root-444": lambda root: _mode(ProjectPaths.of(root).review, 0o444),
+    "repository-444": lambda root: _mode(_repository_directory(root, OTHER_REPOSITORY), 0o444),
+    "root-behind-unsearchable": _behind_an_unsearchable_directory,
+    "root-loop": _a_looping_link,
+}
+
+
+@pytest.mark.parametrize(
+    "face",
+    [
+        pytest.param("root-444", marks=_NEEDS_MODES),
+        pytest.param("repository-444", marks=_NEEDS_MODES),
+        pytest.param("root-behind-unsearchable", marks=[_NEEDS_MODES, _NEEDS_SYMLINKS]),
+        pytest.param("root-loop", marks=_NEEDS_SYMLINKS),
+    ],
+)
+def test_a_build_that_cannot_examine_the_review_directory_refuses_and_keeps_the_store_serving(
+    project: Path, face: str
+) -> None:
+    """AC-1 to AC-4. Measured at 39425e32, every face published a smaller store at exit 0 on 3.14.
+
+    It published 0 records for ``root-444``, ``root-behind-unsearchable`` and
+    ``root-loop``, and 3 of 6 for ``repository-444``. On 3.13 ``root-loop``
+    published 0 records too, ``root-behind-unsearchable`` refused under the
+    provenance arm's "The store was rebuilt", and the two 0o444 faces refused
+    without naming a path.
+    """
+    repositories = (REPOSITORY, OTHER_REPOSITORY) if face == "repository-444" else (REPOSITORY,)
+    for repository in repositories:
+        _land(project, repository)
+    seeded = runner.invoke(app, ["review", "build", "--json"], catch_exceptions=False)
+    assert seeded.exit_code == 0, seeded.stderr
+    serving = _stored_rows(project)
+    assert serving == LANDED_RECORDS * len(repositories)
+
+    with _PLANTS[face](project):
+        result = runner.invoke(app, ["review", "build", "--json"], catch_exceptions=False)
+
+    assert result.exit_code == 1, result.stdout + (result.stderr or "")
+    assert result.stdout == ""
+    payload = json.loads(result.stderr)
+    assert ".theurian/review" in payload["error"], payload["error"]
+    assert "The store was rebuilt" not in payload["error"]
+    assert str(project) not in payload["error"] + payload["remedy"]
+    assert _stored_rows(project) == serving
+    if face == "root-loop":
+        assert "ls -ld .theurian/review" in payload["remedy"]
+        assert "Move it" in payload["remedy"]
+        assert "readable" not in payload["remedy"] and "mode" not in payload["remedy"]

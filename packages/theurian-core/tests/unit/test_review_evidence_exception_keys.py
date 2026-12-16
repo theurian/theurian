@@ -37,10 +37,11 @@ which makes a newly-narrowed arm a red test rather than the next round's finding
 **What this walk does not see, said here rather than met later.** It keys on
 ``ast.ExceptHandler`` and on a call spelled ``suppress``, so an alias
 (``from contextlib import suppress as quietly``) is invisible to it, as is any
-other way of swallowing an exception -- ``Path.is_dir()``'s internal one is the
-member that already exists in this package, and ``fingerprints``' row is
-where it is written down. It also stops at this file set: a helper these modules
-call from elsewhere in the package carries its own arms and is not walked here.
+other way of swallowing an exception -- ``Path.is_symlink()``'s internal one, in
+``ReviewEvidenceStore._publish``, is a member in this package, and its row in
+``test_bare_path_predicate_guard.py`` says why it is kept. It also stops at this
+file set: a helper these modules call from elsewhere in the package carries its
+own arms and is not walked here.
 
 Marked ``unit``; nothing here opens a file the repository does not ship.
 """
@@ -110,11 +111,13 @@ _ACCOUNTED: Final[dict[str, str]] = {
     ),
     "reader.py:EvidenceReader.fingerprints:OSError": (
         "the walk's directory-level calls that are not total: `Path.iterdir`, whose "
-        "contract is `OSError`, beside `Path.exists` and `Path.is_dir`, which swallow "
-        "their own internally -- the recorded residual, a directory that is really an "
-        "`ELOOP` reads as absent. The per-leaf `Path.stat` is *not* graded here; it has "
-        "its own arm below, because a leaf that cannot be stat'd must not turn a whole "
-        "listing into a refusal"
+        "contract is `OSError`, and `theurian.security.existence`'s `exists` and "
+        "`is_dir`, which raise every errno but ENOENT and ENOTDIR (#1042). A directory "
+        "whose `stat` fails EACCES or ELOOP, on each of the walk's levels, is refused by "
+        "`_listing_refusal` rather than read as absent (measured at 59ee42fd, 3.13 and "
+        "3.14). The per-leaf `Path.stat` is "
+        "*not* graded here; it has its own arm below, because a leaf that cannot be "
+        "stat'd must not turn a whole listing into a refusal"
     ),
     "reader.py:_fingerprint:OSError": (
         "one leaf's `Path.stat`, answered as `_UNSTATTABLE` rather than raised. A "
