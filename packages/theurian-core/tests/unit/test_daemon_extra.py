@@ -267,6 +267,19 @@ def test_the_remedy_names_a_command_for_each_installer_the_surfaces_offer() -> N
         assert f"theurian[{DAEMON_EXTRA}]" in installer
 
 
+def test_the_0_6_x_line_caps_requires_python_below_3_14_exactly() -> None:
+    """The 0.6.1 cap itself, which no other assertion holds (#1042).
+
+    ``_REQUIRES_PYTHON`` accepts any ``<X.Y`` and no cap at all, so dropping the
+    cap or widening it to ``<3.15`` passed the file: 0.6.x would again install
+    on a 3.14 it cannot run on. Exact equality, because the cap is the release.
+    """
+    metadata = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
+    spec = cast(str, cast(dict[str, object], metadata["project"])["requires-python"])
+
+    assert spec.replace(" ", "") == ">=3.13,<3.14"
+
+
 def test_the_install_commands_pin_the_python_core_requires() -> None:
     """The bare ``3.13`` in ``domain/extras.py``, held to the metadata that decides it.
 
