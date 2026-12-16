@@ -96,11 +96,12 @@ from theurian.domain.enums import (
     KnowledgeStatus,
     RelationType,
     Sensitivity,
+    TraceNodeType,
     TrustLevel,
     may_disclose,
     may_surface,
 )
-from theurian.domain.identifiers import ItemId, MigrationId, ProjectId, RevisionId
+from theurian.domain.identifiers import EdgeId, ItemId, MigrationId, ProjectId, RevisionId
 from theurian.domain.knowledge import (
     KnowledgeItem,
     KnowledgeRelation,
@@ -111,6 +112,7 @@ from theurian.domain.knowledge import (
 )
 from theurian.domain.project import Project
 from theurian.domain.ranking import Ranked
+from theurian.domain.specification import TraceabilityEdge, TraceNode
 from theurian.domain.state import ActiveState, StateHash
 from theurian.domain.values import MARKDOWN, ContentHash, ValidityPeriod
 from theurian.infrastructure.sqlite.connection import create_database, write_transaction
@@ -856,3 +858,54 @@ def test_the_real_propose_change_handler_names_the_current_revision_for_an_in_vi
         "the in-view draft refusal names its real current revision, so the lookup "
         "surfaces the draft (include_unapproved=True) rather than answering None"
     )
+
+
+@pytest.mark.parametrize(
+    ("start", "refused"),
+    [(VISIBLE_ID, False), (WITHHELD_ID, True), (DRAFT_ID, True)],
+    ids=["visible-start", "deprecated-start", "draft-start"],
+)
+def test_the_real_knowledge_trace_handler_reads_no_body_at_a_start_or_a_hop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, start: ItemId, refused: bool
+) -> None:
+    """The shipped ``knowledge.trace`` reads no body at its start, at a recorded-edge
+    endpoint or at a relation hop, withheld or not: its response carries none (T-26
+    Face 5, SEC-13). The visible start reaches a deprecated and a draft endpoint by
+    edge and relation, so a body read inside the endpoint gate counts here; the
+    visible case's zero keeps the withheld cases' zero from being a handler that
+    never reads.
+    """
+    registry = _registered_project(tmp_path, withheld_status=KnowledgeStatus.DEPRECATED)
+    database = ProjectPaths.of(tmp_path).database_for(STATE)
+    with write_transaction(database, ProjectPaths.of(tmp_path).write_lock) as connection:
+        writer = SqliteWriter(connection)
+        for number, target in enumerate((WITHHELD_ID, DRAFT_ID), start=1):
+            writer.add_traceability_edge(
+                TraceabilityEdge(
+                    EdgeId(f"01K1E{number:021d}"),
+                    PROJECT,
+                    TraceNode(TraceNodeType.KNOWLEDGE, VISIBLE_ID.value),
+                    RelationType.RELATED_TO,
+                    TraceNode(TraceNodeType.KNOWLEDGE, target.value),
+                    (),
+                    1.0,
+                    CREATED,
+                    "a" * 40,
+                )
+            )
+        writer.add_relation(_relation(VISIBLE_ID, WITHHELD_ID))
+    counter = _HandlerBodyReads(monkeypatch)
+
+    async def invoke() -> Any:
+        return await build_server(registry, _GRANT).call_tool(
+            "knowledge.trace",
+            {"projectId": PROJECT.value, "startId": start.value, "startType": "knowledge"},
+        )
+
+    if refused:
+        with pytest.raises(SdkToolError, match="is not present"):
+            asyncio.run(invoke())
+    else:
+        asyncio.run(invoke())
+
+    assert counter.body_reads == 0
