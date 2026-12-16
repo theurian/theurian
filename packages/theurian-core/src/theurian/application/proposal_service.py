@@ -1288,9 +1288,12 @@ class ProposalService:
         -- through one lookup, one symlink refusal, one containment check and one
         size cap. ADR-0028's hard condition: a second location must not become a
         second reader, because SEC-7 is held by one implementation or by none.
-        An id present in *both* is refused naming both paths, never resolved by
-        precedence: the two directories can hold different bytes, and choosing
-        silently is the ambiguity class this project has already paid for.
+        An id present in *both* is refused, never resolved by precedence: the two
+        directories can hold different bytes, and choosing silently is the
+        ambiguity class this project has already paid for. The refusal names both
+        paths, or, when either path has a link below the project root, the first
+        link it meets: through a link the two paths can be one directory, and
+        deleting one deleted the only copy (#1144).
 
         **The operation count is checked before a single body is read** (#306,
         SEC-8): a migration past :data:`MAX_UPSERT_OPERATIONS` is refused on
