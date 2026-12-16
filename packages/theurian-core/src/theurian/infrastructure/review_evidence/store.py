@@ -287,8 +287,9 @@ class ReviewEvidenceStore:
     ) -> ReviewEvidenceError:
         """Grade whatever the landing of one record raised that was not graded.
 
-        **The class name and never the exception's own text.** ``review ingest``
-        is an operator surface that reports identities and counts and no evidence
+        **The class name and never the exception's own text**, an ``OSError``
+        aside (the last paragraph). ``review ingest`` is an operator surface
+        that reports identities and counts and no evidence
         content, and ``repr`` of the measured member carries the *whole* string
         that failed to encode -- for a comment body that is the record's entire
         JSON document. ``type(exc).__name__`` locates the fault without
@@ -311,7 +312,21 @@ class ReviewEvidenceStore:
         echoed one reaches the terminal raw and reorders every line printed
         around it. ``repr`` renders it as ``\\u202e``. A record key and a
         repository are both provider-chosen, so both are quoted.
+
+        **An ``OSError`` is the filesystem refusing a path, not a record this
+        build cannot render**, so it names the record and carries
+        ``UNWRITABLE_CURE`` rather than :func:`unwritable_record_cure`'s "look at
+        the review" (#1042 1d-3). The measured member is the containment walk's
+        ``lstat`` under a review directory at mode 0o444. ``strerror`` and never
+        ``str(exc)``, which carries the absolute path.
         """
+        if isinstance(exc, OSError):
+            return ReviewEvidenceError(
+                f"`{record.relative_path}` could not be reached under the review "
+                f"directory: {exc.strerror or 'the read was refused'}. "
+                f"{_partial_landing(landed)}",
+                remedy=UNWRITABLE_CURE,
+            )
         return ReviewEvidenceError(
             f"{record.kind.value} {bounded_quote(record.record_key)} of "
             f"{bounded_quote(record.repository)} could not be turned into the bytes of a "
@@ -433,6 +448,8 @@ class ReviewEvidenceStore:
             ReviewEvidenceError: For every fault at this seam, naming the path
                 that was actually opened.
             PathEscapeError: If the derived path leaves the review directory.
+            OSError: If the containment walk cannot ``lstat`` a position on the
+                way; :meth:`_landing_refusal` grades it.
         """
         resolve_within_root(self._root, PurePosixPath(relative))
         assert_no_symlink_escape(self._root, base=self._root, requested=PurePosixPath(relative))

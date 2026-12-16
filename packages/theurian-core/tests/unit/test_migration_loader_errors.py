@@ -67,6 +67,7 @@ from theurian.infrastructure.filesystem.migration_loader import (
     load_migrations,
     validate_migration_document,
 )
+from theurian.security import existence
 from theurian.security.yaml_loading import load_yaml_mapping
 
 pytestmark = pytest.mark.unit
@@ -1171,10 +1172,15 @@ def test_a_role_probe_that_cannot_run_degrades_rather_than_guessing(
     survived the suite, which means nothing was checking that a probe it cannot
     run stays on the safe answer.
 
-    A directory `chmod 0o000` makes the `is_symlink()` lstat raise `EACCES`.
-    The answer must be the role that proposes no deletion -- guessing the
-    strong one from a failed probe would be the original defect with less
-    evidence behind it.
+    A directory `chmod 0o000` makes the probe's lstat
+    (`theurian.security.existence.is_symlink`) raise `EACCES`. Before #1042
+    1d-3 the site called `Path.is_symlink()`, which answers `False` there on
+    CPython 3.14, so the arm was unreachable on that interpreter. Measured at
+    59ee42fd with the arm answering `"symlink"`: this test goes RED on 3.13 and
+    3.14, and stays GREEN on 3.14 once the site's `Path.is_symlink()` is
+    restored. The answer must be the role that proposes no deletion --
+    guessing the strong one from a failed probe would be the original defect
+    with less evidence behind it.
     """
     denied = tmp_path / "denied"
     denied.mkdir()
@@ -1183,7 +1189,7 @@ def test_a_role_probe_that_cannot_run_degrades_rather_than_guessing(
     denied.chmod(0o000)
     try:
         with pytest.raises(OSError) as os_excinfo:
-            victim.is_symlink()
+            existence.is_symlink(victim)
         assert os_excinfo.value.errno == errno.EACCES, "fixture must actually deny the lstat"
 
         assert _escape_role_of(victim) == "resolved"
@@ -1641,7 +1647,7 @@ def test_load_migrations_refuses_a_non_symlink_entry_racing_its_own_follow_stat(
     specifically. The existing ``chmod 0o444`` directory-level test
     (``test_load_migrations_raises_migrations_directory_unreadable_error_when_
     entries_are_unstattable`` above) does **not** drive this line: measured
-    directly, a ``migrations_dir`` denying traversal makes ``entry.is_symlink()``
+    directly, a ``migrations_dir`` denying traversal makes ``is_symlink(entry)``
     itself -- an ``lstat``, called *unguarded* one line before this function's
     own ``try`` block -- raise ``EACCES`` first, so the bare ``raise`` this
     test targets is never reached on that path at all. The only way to reach

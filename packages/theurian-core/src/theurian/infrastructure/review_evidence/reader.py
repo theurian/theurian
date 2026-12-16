@@ -10,6 +10,7 @@ delegates here, so a caller still has both halves on one class.
 
 from __future__ import annotations
 
+import errno
 import json
 import stat
 from collections.abc import Mapping
@@ -36,6 +37,7 @@ from theurian.infrastructure.review_evidence.cures import (
     UNREADABLE_CURE,
     UNWRITABLE_CURE,
     folded_component_cure,
+    looping_link_cure,
     repository_named_in,
 )
 from theurian.infrastructure.review_evidence.errors import ReviewEvidenceError
@@ -51,6 +53,7 @@ from theurian.infrastructure.review_evidence.records import (
 )
 from theurian.infrastructure.review_evidence.run import IngestionRun
 from theurian.infrastructure.review_evidence.spellings import first_differing_component
+from theurian.security.existence import exists, is_dir
 from theurian.security.paths import read_source_file
 
 #: The directory names :meth:`EvidenceReader.fingerprints` walks, derived from
@@ -279,9 +282,10 @@ class EvidenceReader:
 
         **It opens no file and decodes nothing**, which is what makes it callable
         under that lock at all: the calls below that touch the filesystem are
-        ``Path.exists``, ``Path.is_dir``, ``Path.iterdir`` and one ``Path.stat``
-        per leaf -- every one of them an answer from the directory entry or the
-        inode, and none of them a read of a byte of content.
+        :mod:`~theurian.security.existence`'s ``exists`` and ``is_dir`` (each a
+        ``Path.stat``), ``Path.iterdir`` and one ``Path.stat`` per leaf -- every
+        one of them an answer from the directory entry or the inode, and none of
+        them a read of a byte of content.
         ``tests/unit/test_review_evidence_exception_keys.py`` records this
         method's ``OSError`` arm and :func:`_fingerprint`'s against that list.
 
@@ -381,33 +385,34 @@ class EvidenceReader:
         directory at all.
 
         Raises:
-            ReviewEvidenceError: If the review directory cannot be listed, **or
-                if something that is not a directory is standing where it
-                belongs**. The second arm is the one an absent directory used to
-                be answered by: a path that does not exist is an empty corpus,
-                which is the honest answer before a first run, but a path that
-                *does* exist and is a regular file is a corpus this build cannot
-                enumerate and reporting it as empty published a store with no
-                records in it and exit 0. The caller under the write lock
-                publishes nothing in either case, which is the direction to fail
-                in: a build that could not learn what is on disk and wrote anyway
-                would be the one that reverts a deletion.
+            ReviewEvidenceError: If the review directory, or an entry on the
+                walk's first two levels, cannot be listed or ``stat``-ed --
+                named relative to the project, ``ELOOP`` with a link cure rather
+                than a mode (:meth:`_listing_refusal`) -- **or if something that
+                is not a directory is standing where it belongs**. The second
+                arm is the one an absent directory used to be answered by: a path
+                that does not exist is an empty corpus, which is the honest
+                answer before a first run, but a path that *does* exist and is a
+                regular file is a corpus this build cannot enumerate and
+                reporting it as empty published a store with no records in it and
+                exit 0. The caller under the write lock publishes nothing in
+                either case, which is the direction to fail in: a build that
+                could not learn what is on disk and wrote anyway would be the
+                one that reverts a deletion.
         """
-        if not self._root.exists():
-            # An absent review directory is an empty corpus -- the honest answer
-            # before a first ingestion run, and the one `review build` must give
-            # rather than refusing a project that has simply not ingested
-            # anything. `exists` swallows its own `OSError`, so a root behind an
-            # unreadable parent reads as absent here too; that is the same
-            # residual `is_dir` carried before it.
-            return {}
-        if not self._root.is_dir():
-            raise ReviewEvidenceError(
-                "The review directory is not a directory: something else is standing "
-                "at `.theurian/review`, so no evidence record can be listed.",
-                remedy=MISPLACED_ROOT_CURE,
-            )
         try:
+            if not exists(self._root):
+                # An absent review directory is an empty corpus -- the honest
+                # answer before a first ingestion run, and the one `review build`
+                # must give rather than refusing a project that has simply not
+                # ingested anything.
+                return {}
+            if not is_dir(self._root):
+                raise ReviewEvidenceError(
+                    "The review directory is not a directory: something else is standing "
+                    "at `.theurian/review`, so no evidence record can be listed.",
+                    remedy=MISPLACED_ROOT_CURE,
+                )
             # `kind_directory` rather than `kind`: the name `kind` is an
             # `EvidenceKind` everywhere else in this package, and a `Path` bound
             # to it here made `kind.name` read as the enum's member name when it
@@ -415,18 +420,36 @@ class EvidenceReader:
             return {
                 f"{repository.name}/{kind_directory.name}/{leaf.name}": _fingerprint(leaf)
                 for repository in self._root.iterdir()
-                if repository.is_dir()
+                if is_dir(repository)
                 for kind_directory in repository.iterdir()
-                if kind_directory.is_dir() and kind_directory.name.casefold() in _KIND_DIRECTORIES
+                if is_dir(kind_directory) and kind_directory.name.casefold() in _KIND_DIRECTORIES
                 for leaf in kind_directory.iterdir()
                 if leaf.name.casefold().endswith(EVIDENCE_SUFFIX)
             }
         except OSError as exc:
-            raise ReviewEvidenceError(
-                "The review directory could not be listed: "
-                f"{exc.strerror or 'the read was refused'}.",
-                remedy=UNWRITABLE_CURE,
-            ) from exc
+            raise self._listing_refusal(exc) from exc
+
+    def _listing_refusal(self, exc: OSError) -> ReviewEvidenceError:
+        """Grade an ``OSError`` from :meth:`fingerprints`' walk, naming the path it is about.
+
+        The path is ``exc.filename`` spelled under ``.theurian/review`` -- the
+        review directory itself when the filename is not below it -- and never
+        absolute, which would carry the operator's home directory into a paste.
+        Quoted, because below the root it is whatever names are on disk (T-24).
+        """
+        relative = _below(self._root, exc.filename)
+        path = ".theurian/review" if relative is None else f".theurian/review/{relative}"
+        if exc.errno == errno.ELOOP:
+            return ReviewEvidenceError(
+                f"The review directory could not be listed: {bounded_quote(path)} could not "
+                f"be followed: {exc.strerror or 'the read was refused'}.",
+                remedy=MISPLACED_ROOT_CURE if relative is None else looping_link_cure(relative),
+            )
+        return ReviewEvidenceError(
+            f"The review directory could not be listed: {bounded_quote(path)} could not be "
+            f"examined: {exc.strerror or 'the read was refused'}.",
+            remedy=UNWRITABLE_CURE,
+        )
 
     def _read_one(self, relative: str) -> StoredRecord:
         """Read one record back, translating every way its bytes can be wrong.
@@ -575,6 +598,14 @@ class EvidenceReader:
             f"way this build does not recognise: {type(exc).__name__}.",
             remedy=UNREADABLE_CURE,
         )
+
+
+def _below(root: Path, filename: object) -> str | None:
+    """``filename`` in POSIX form relative to ``root``, or ``None`` if it is not below it."""
+    if not isinstance(filename, str) or not Path(filename).is_relative_to(root):
+        return None
+    parts = Path(filename).relative_to(root).parts
+    return PurePosixPath(*parts).as_posix() if parts else None
 
 
 def _fingerprint(leaf: Path) -> EvidenceFingerprint:

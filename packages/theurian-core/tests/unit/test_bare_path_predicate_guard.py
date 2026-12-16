@@ -189,6 +189,14 @@ ALLOWED: Final[dict[Key, str]] = {
         "`--dry-run` nothing is unlinked, and the only effect is that the entry's bytes are "
         "under-counted."
     ),
+    ("infrastructure/review_evidence/store.py", "ReviewEvidenceStore._publish", "is_symlink", 1): (
+        "A `False` here (3.14's answer when the `lstat` fails, 3.13's for ELOOP) falls to the "
+        "`os.lstat` of the same path on the next line, whose only caught errno is ENOENT. "
+        "Measured at 59ee42fd, failing the record's `lstat` with EACCES, EIO or ELOOP once "
+        "`_publish` is entered: `_write_one`'s arm refuses with `could not be published` "
+        "naming the record, `os.replace` is not called and no `.writing` is left, on 3.13 "
+        "and 3.14. A link at the leaf answers `True`."
+    ),
     ("infrastructure/services/launchagent.py", "LaunchAgentManager.install", "exists", 1): (
         "It only short-cuts a byte-identical plist to `start()`. `install` runs only on a "
         "MISSING plan, which needs `status()`'s errno-graded probe of this path to have "
@@ -295,29 +303,6 @@ ALLOWED: Final[dict[Key, str]] = {
     ("application/setup_steps.py", "probe_token_storage", "is_file", 1): _1D,
     ("application/setup_steps.py", "probe_token_storage", "is_symlink", 1): _1D,
     ("application/withdrawal_purge.py", "publish_purge_for_withdrawal", "is_file", 1): _1D,
-    (
-        "infrastructure/filesystem/migration_loader.py",
-        "_entry_is_migration_file",
-        "is_symlink",
-        1,
-    ): _1D,
-    ("infrastructure/filesystem/migration_loader.py", "_escape_role_of", "is_symlink", 1): _1D,
-    (
-        "infrastructure/filesystem/migration_loader.py",
-        "_refuse_unusable_migrations_directory_symlink",
-        "is_symlink",
-        1,
-    ): _1D,
-    ("infrastructure/review_evidence/reader.py", "EvidenceReader.fingerprints", "exists", 1): _1D,
-    ("infrastructure/review_evidence/reader.py", "EvidenceReader.fingerprints", "is_dir", 1): _1D,
-    ("infrastructure/review_evidence/reader.py", "EvidenceReader.fingerprints", "is_dir", 2): _1D,
-    ("infrastructure/review_evidence/reader.py", "EvidenceReader.fingerprints", "is_dir", 3): _1D,
-    (
-        "infrastructure/review_evidence/store.py",
-        "ReviewEvidenceStore._publish",
-        "is_symlink",
-        1,
-    ): _1D,
     ("infrastructure/sqlite/connection.py", "WriteLockUnusableError.__init__", "exists", 1): _1D,
     (
         "infrastructure/sqlite/connection.py",
@@ -347,7 +332,6 @@ ALLOWED: Final[dict[Key, str]] = {
         "exists",
         1,
     ): _1D,
-    ("security/paths.py", "assert_no_symlink_escape", "is_symlink", 1): _1D,
 }
 
 

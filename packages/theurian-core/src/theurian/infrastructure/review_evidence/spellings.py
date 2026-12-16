@@ -45,10 +45,9 @@ class OnDiskSpellings:
     adds are the byte-exact derived spellings, so a name it created can never be
     the variant this looks for.
 
-    ``OSError`` is swallowed per parent, because a directory that cannot be
-    listed is the caller's next refusal with a better message: ``mkdir`` and the
-    open both meet it a line later, and grading it here would publish a cure
-    about a *spelling* over a permission fault.
+    ``OSError`` is swallowed per parent, so a directory that cannot be listed
+    is not fold-checked: grading it here would publish a cure about a
+    *spelling* over a permission fault.
     """
 
     def __init__(self, root: Path) -> None:

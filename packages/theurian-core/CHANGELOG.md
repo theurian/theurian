@@ -152,7 +152,8 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   `setup` or `doctor` runs from, the local access token
   (`auth/mcp-token` in the data directory), the installed LaunchAgent plist or
   systemd unit, and `~/.claude.json` when Core checks it for a `theurian` entry
-  or backs it up; other paths Core
+  or backs it up, and, for `review build` and `review ingest`,
+  `.theurian/review` and the entries on its first two levels; other paths Core
   checks for existence are unchanged, except that a symlinked body in a
   proposal is now refused as a link (above, and *Fixed*, below), and so is a
   looping link at the token's own name (below). A loop is not an absence,
@@ -252,6 +253,18 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     enclosing repository.
     [#1167](https://github.com/theurian/theurian/issues/1167) tracks the
     traceback.
+  - A looping `.theurian/review`: `review build` exits 1 with a cure to move
+    what stands at that path, and the review search store keeps its records.
+    0.6.0 exited 0 and replaced the store with an empty one (`records: 0`).
+  - A looping link directly under `.theurian/review`, or directly under one of
+    its repository directories: `review build` exits 1, naming the link, with a
+    cure to "Move it somewhere outside `.theurian/review/`" and "Do not delete
+    it". 0.6.0 left the link out and built from the other records (exit 0).
+
+  `review ingest` reads the same listing before it fetches anything, and on a
+  looping `.theurian/review` or a looping link directly under it or directly
+  under one of its repository directories now exits 1 with the same message and
+  cure; 0.6.0 went on to the fetch.
 
 - **A symbolic link at `auth/mcp-token` whose target cannot be examined is
   refused as a link, on Python 3.13 and 3.14**
@@ -548,6 +561,64 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   paths>` is empty). The cells are one `uninstall_command` call each, for
   `--dry-run` and without it.
   [#1167](https://github.com/theurian/theurian/issues/1167) tracks the fix.
+
+- **`theurian review build` no longer publishes an emptied or smaller review
+  search store over a `.theurian/review` it cannot examine**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). On Python 3.14,
+  `Path.exists()` and `Path.is_dir()` answer `False` when the operating system
+  refuses to answer, so the build read what it could not examine as absent and
+  replaced the store at exit 0. On 3.13 and 3.14 it now exits 1 with "The review
+  directory could not be listed: '<path>' could not be examined: Permission
+  denied.", naming the path relative to the project, and the store keeps its
+  records. What 0.6.0 answered, per input:
+
+  | Input | Python 3.13 | Python 3.14 |
+  | :-- | :-- | :-- |
+  | `.theurian/review` at mode `0444` | exit 1, "The review directory could not be listed: Permission denied." | exit 0, `records: 0`: the store emptied |
+  | one of two repository directories under it at mode `0444` | the same as the row above | exit 0, `records: 3` of 6: that repository's records dropped |
+  | `.theurian/review` a link whose target is inside a directory at mode `000` | exit 1, "The store was rebuilt, but this installation could not record that it built it", with a remedy about the data directory; the store had not been rebuilt | exit 0, `records: 0` |
+
+  The path now named is, by row, the repository directory, its `pull-request`
+  directory, and `.theurian/review`. On 3.13 that path is the whole change for
+  the first two rows; the third row's false message and its data-directory
+  remedy are replaced. A looping `.theurian/review` is under *Changed*, above.
+  `review ingest` reads the same listing before it fetches anything, and on these
+  inputs now exits 1 with the same messages; 0.6.0 went on to the fetch on 3.14,
+  and on 3.13 printed a traceback for the third row. Only installations running
+  Core on Python 3.14 got the 3.14 answers; 0.6.0 does not list 3.14 in its
+  classifiers.
+
+- **On Python 3.14, the containment walk stepped over a position it could not
+  `lstat`** ([#1042](https://github.com/theurian/theurian/issues/1042); SEC-7,
+  threat model T-5). `assert_no_symlink_escape` took a position under a
+  directory that denies search, or a component longer than the filesystem
+  allows, for a real directory and went on, where 3.13 raised the `OSError`.
+  With a link out of the root hidden behind a directory at mode `000` while
+  `resolve_within_root` and the walk ran, both checks passed, and reading the
+  checked path once the mode was restored returned the bytes of a file outside
+  the root. The walk now raises on 3.13 and 3.14. This is not under *Security*
+  because it takes away no reach: a link swapped in after the checks is still
+  followed by that read on both versions, before and after this change — the
+  race [#577](https://github.com/theurian/theurian/issues/577) records. With nothing
+  changed between the checks and the read, `read_source_file` already failed
+  with the same errno.
+
+  `ReviewEvidenceStore.write` now grades that error as the directory's: with
+  `.theurian/review` empty and at mode `0444`, it refuses "`<record>` could not
+  be reached under the review directory: Permission denied." with the cure to
+  run `chmod u+rwx` on `.theurian/review/` and every directory on the way to the
+  path it names. 0.6.0 refused the same write on 3.13 as
+  a record that "could not be turned into the bytes of a file: PermissionError",
+  with a cure to look at the pull request and report the provider adapter, and
+  on 3.14 named the record's `.writing` temporary instead. This is the write
+  `review ingest` makes after its read of `.theurian/review` finds no records;
+  it was driven in process, and `review ingest` itself was not run.
+
+  The migration loader's three link checks moved to the same probe. For the
+  inputs measured — `.theurian` at mode `0644` or a looping link,
+  `.theurian/migrations` at `0444`, and a `contentFile` under a directory at
+  `000` — `load_migrations` refuses as before, with the same text, on both
+  versions.
 
 - **`theurian propose accept` refuses a linked proposal location as a link when
   a directory behind the link is at mode `000` or `0444`, on Python 3.13 and
