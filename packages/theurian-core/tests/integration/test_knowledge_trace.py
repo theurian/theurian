@@ -425,6 +425,64 @@ async def test_a_start_at_w_is_refused_as_an_absent_id_is_and_as_get_refuses_it(
     assert answers["knowledge.trace", "A"].startswith(message), answers
 
 
+def _wire_refusal(call: Any, tool: str, arguments: dict[str, Any]) -> str:
+    answer = call(tool, {"projectId": PROJECT, **arguments})["result"]
+    assert answer["isError"] is True, answer
+    return str(answer["content"][0]["text"])
+
+
+@pytest.mark.parametrize(
+    ("value", "trace_says", "get_says"),
+    [
+        ("", ("schema", "startId", "minLength"), None),
+        ("not an id!", "absent", "unusable"),
+        ("a\x1b[31mb", "absent", "unusable"),
+        ("x" * 201, "absent", ("schema", "itemId", "maxLength")),
+        ("x" * 1000, "absent", ("schema", "itemId", "maxLength")),
+    ],
+    ids=["empty", "space", "control", "201-chars", "1000-chars"],
+)
+def test_a_malformed_start_is_refused_on_the_wire_as_each_tool_judges_it(
+    a: ProjectRegistry,
+    tmp_path: Path,
+    value: str,
+    trace_says: str | tuple[str, str, str],
+    get_says: str | tuple[str, str, str] | None,
+) -> None:
+    """D7, D9 row 5: through the SEC-12 middleware that `call_tool` skips, the answers differ.
+
+    A start within the id's 1-200 characters but not an id is the absent-id refusal
+    (`_Walk.item()` turns `InvalidIdentifierError` into `None`, trace.py) where get names
+    the identifier unusable; past get's 200-character `maxLength` get is refused by the
+    schema (`MISMATCH_REFUSAL`, validation.py) while trace, whose bound is 1000, answers
+    absent; an empty start is refused by trace's schema (`minLength`).
+    """
+    expected = {
+        "absent": f"{value!r} is not present in project {PROJECT!r}.",
+        "unusable": "`itemId` is not a usable identifier",
+    }
+
+    with mcp_session(build_server(a), tmp_path / "data") as call:
+        trace = _wire_refusal(call, "knowledge.trace", {"startId": value})
+        get = _wire_refusal(call, "knowledge.get", {"itemId": value}) if get_says else None
+
+    for tool, text, says in (
+        ("knowledge.trace", trace, trace_says),
+        ("knowledge.get", get, get_says),
+    ):
+        if text is None or says is None:
+            continue
+        if isinstance(says, tuple):
+            assert text.startswith(
+                f"'{tool}': the request does not match this tool's published input schema. "
+                f"At {says[1]}:"
+            ), text
+            assert says[2] in text, text
+        else:
+            assert text.startswith(f"Error executing tool {tool}: "), text
+            assert expected[says] in text, text
+
+
 @pytest.mark.asyncio
 async def test_an_alias_at_the_start_answers_as_absent_though_get_resolves_it(
     a: ProjectRegistry,

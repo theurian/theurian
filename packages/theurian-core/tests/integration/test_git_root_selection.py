@@ -10,6 +10,7 @@ work tree is actually inside. The rows after them pin the bytes of git's stdout 
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import subprocess
@@ -28,6 +29,7 @@ from git_isolation_fixtures import (
 )
 
 from theurian.cli.context import current_commit, default_branch, find_git_root, repository_url
+from theurian.cli.setup_commands import _repository_root
 from theurian.domain.review import FixCommitVerdict
 from theurian.infrastructure.git.committed_check import CommittedMigrationCheck, HeadComparison
 from theurian.infrastructure.git.fix_commit_check import FixCommitCheck
@@ -253,3 +255,66 @@ def test_a_repository_without_an_origin_reports_no_url(tmp_path: Path) -> None:
     repo = new_repo(tmp_path / "X")
 
     assert repository_url(repo) is None
+
+
+@pytest.fixture
+def inside_outer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The working directory ``outer/proj``, where ``outer`` is a repository."""
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    proj = new_repo(tmp_path / "outer") / "proj"
+    proj.mkdir()
+    monkeypatch.chdir(proj)
+    return proj.resolve()
+
+
+def test_the_setup_repository_walk_passes_an_absent_dot_git(
+    inside_outer: Path,
+) -> None:
+    """The control beside the refusals below: an absent ``.git`` lets the walk continue."""
+    assert _repository_root() == inside_outer.parent
+
+
+@pytest.mark.parametrize(
+    ("shape", "refusal"),
+    [
+        pytest.param(
+            "link-into-mode-000",
+            errno.EACCES,
+            marks=pytest.mark.skipif(
+                sys.platform == "win32" or os.geteuid() == 0,
+                reason="POSIX permission bits and symlinks, and not as root",
+            ),
+        ),
+        pytest.param(
+            "self-loop-link",
+            errno.ELOOP,
+            marks=pytest.mark.skipif(
+                sys.platform == "win32", reason="symlinks need privileges on Windows"
+            ),
+        ),
+    ],
+)
+def test_the_setup_repository_walk_raises_at_a_dot_git_the_os_will_not_stat(
+    inside_outer: Path, shape: str, refusal: int
+) -> None:
+    """#1042: walking past it names the enclosing repository as the project's root.
+
+    At 39425e32 ``_repository_root`` returned ``outer`` for a self-loop ``.git`` on 3.13 and
+    3.14, and for a ``.git`` link into a mode-000 directory on 3.14; 3.13 raised
+    ``PermissionError`` for the latter.
+    """
+    planted = inside_outer / ".git"
+    locked = inside_outer.parent / "locked"
+    (locked / "gitdir").mkdir(parents=True)
+    if shape == "self-loop-link":
+        planted.symlink_to(planted.name)
+    else:
+        planted.symlink_to("../locked/gitdir")
+        locked.chmod(0o000)
+    try:
+        with pytest.raises(OSError) as refused:
+            _repository_root()
+    finally:
+        locked.chmod(0o755)
+
+    assert (refused.value.errno, refused.value.filename) == (refusal, str(planted))

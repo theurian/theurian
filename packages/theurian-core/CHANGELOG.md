@@ -59,7 +59,62 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   list-member's key, which is the whole member when it has no `=` (read, not
   timed). The URI row was measured on 0.6.0 only.
 
+### Added
+
+- **`knowledge.trace`, a bounded walk over the recorded traceability edges and
+  knowledge relations around one node**
+  ([#1034](https://github.com/theurian/theurian/issues/1034); ADR-0040
+  decisions 6–9). The contract is
+  `schemas/mcp/knowledge-trace-input.schema.json` and
+  `schemas/mcp/knowledge-trace-response.schema.json`. Tests named below are in
+  `tests/integration/test_knowledge_trace.py` unless a file is named.
+  - **It claims no coverage.** A response reports what was recorded, not what
+    is true of the code: `recordedEdgesCoverage` is `"not-claimed"`, a required
+    `const` of the response schema.
+  - **Every hop is gated, and no item content is published.** An item endpoint
+    the caller may not read takes no slot and is in no count: whether it is a
+    draft, a confidential or a revisionless item, a response equals the one
+    from a corpus that never held it
+    (`test_a_withheld_w_anywhere_answers_as_an_absent_id_does`). No title, body
+    or excerpt is published
+    (`test_the_response_holds_its_schema_the_walk_record_and_no_item_content`).
+  - **Limits.** `depth` is 1 to 4, default 2, and a deeper request is refused
+    rather than truncated (the input schema's `depth`;
+    `test_a_depth_beyond_four_is_refused_by_the_published_schema`,
+    `test_the_default_depth_is_two`). At most 100 nodes, and at most 500 edges
+    and relations together, counted after the gate; reaching either sets
+    `truncated` (`test_the_limits_count_only_what_passed_the_gate`;
+    `test_trace_relation_hops.py`'s
+    `test_edges_and_relations_spend_one_shared_five_hundred`).
+  - **The start.** A `knowledge` start at a withheld id (the test's is a draft)
+    or at one never stored gets the refusal `knowledge.get` gives for that id,
+    once the SDK's `Error executing tool <name>: ` prefix is removed
+    (`test_a_start_at_w_is_refused_as_an_absent_id_is_and_as_get_refuses_it`).
+    An alias id answers as absent, where `knowledge.get` resolves it
+    (`test_an_alias_at_the_start_answers_as_absent_though_get_resolves_it`). A
+    `knowledge` start that is not a valid item id is refused by the input
+    schema when empty and as absent from 1 to 1,000 characters, where
+    `knowledge.get` answers differently; `docs/protocol/mcp-tools.md` states
+    the three bands
+    (`test_a_malformed_start_is_refused_on_the_wire_as_each_tool_judges_it`).
+  - **The published tool set is eleven**
+    (`tests/e2e/test_daemon_single_instance.py::test_the_tool_set_is_exactly_the_published_eleven`).
+
 ### Changed
+
+- **BREAKING — `system.capabilities`' `traceability` changes meaning, and is
+  `true`** ([#1034](https://github.com/theurian/theurian/issues/1034)). Old
+  meaning, `false` in every release through 0.6.0: whether any tool answers
+  FR-T3's questions, which code implements a spec and which tests verify one.
+  New meaning: whether `knowledge.trace` serves a bounded walk of the recorded
+  edges and relations, claiming none of FR-T3's questions. A 0.6.0 client
+  reading `true` would believe FR-T3 is served. `protocolVersion` stays
+  `theurian/v1` by an exemption scoped to this flag
+  (`docs/protocol/mcp-tools.md`, "Changing this contract"). The new description
+  is in `schemas/mcp/system-capabilities-response.schema.json`;
+  `test_knowledge_trace.py`'s
+  `test_traceability_is_published_true_with_a_sentence_claiming_only_the_trace`
+  holds it and the value.
 
 - **BREAKING — `migrate apply --json` can publish `traceability: null` on a
   successful apply** ([#1101](https://github.com/theurian/theurian/issues/1101)).
@@ -90,7 +145,11 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   published index build (`.theurian/state/theurian-index-<id>.sqlite`), the
   project registry, for `propose accept` the two proposal locations
   (`.theurian/proposals`, `.theurian/proposals-local`), the `okf export`
-  target, the local access token
+  target, for `ingest` a source and the two source roots
+  (`.theurian/knowledge`, `.theurian/specifications`), the bundle `okf import`
+  is given, `migration.schema.json` where Core looks for its JSON Schemas, the
+  index path `IndexBuilder.build` is given, a `.git` in the directory
+  `setup` or `doctor` runs from, the local access token
   (`auth/mcp-token` in the data directory), the installed LaunchAgent plist or
   systemd unit, and `~/.claude.json` when Core checks it for a `theurian` entry
   or backs it up; other paths Core
@@ -164,6 +223,35 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     the directory it builds the bundle in, with a cure to check write permission
     and free space. A loop already there when the export starts is refused
     naming the link, as in 0.6.0.
+  - A source under `.theurian/knowledge` that is a link to itself: `ingest`
+    lists it in `failures` ("Path traverses more than 40 symbolic links"),
+    publishes `"succeeded": false` and exits 4, where 0.6.0 left it out of both
+    `documents` and `failures` and exited 0 with `"succeeded": true`.
+  - `.theurian/knowledge` or `.theurian/specifications` a link to itself:
+    `ingest` lists that root in `failures` with a reason starting
+    "unreadable:" that names the loop, still ingests the other root's
+    documents, and exits 4, where 0.6.0 skipped the root as absent and exited 0.
+  - A bundle that is a link to itself: `okf import` answers "<path> could not
+    be examined (OSError)." with the remedy "Run `ls -ld <path>` to see why,
+    then run `theurian okf import` again.", where 0.6.0 answered "<path> is
+    not a directory." with "Pass the path to an unpacked OKF bundle
+    directory.". Both exit 2.
+  - `migration.schema.json` a link to itself: `migrate validate` answers
+    "'<path>' could not be read: Too many levels of symbolic links", where
+    0.6.0 answered "Cannot locate the published JSON Schemas. This build is
+    incomplete; reinstall theurian.". Both exit 1.
+  - An index path that is a link to itself: `IndexBuilder.build` raises the
+    loop's `OSError` before it calls its index factory, and the link is still
+    there. 0.6.0 called the factory, failed, and the failed build's cleanup
+    deleted the link, which that build had not created. A dangling link there
+    is still written through, and then deleted, by a failed build
+    ([#1160](https://github.com/theurian/theurian/issues/1160)).
+  - A `.git` that is a link to itself, in the directory `setup --dry-run` or
+    `doctor` runs from inside another repository: both now end in the loop's
+    `OSError` traceback with no JSON document, where 0.6.0 reported on the
+    enclosing repository.
+    [#1167](https://github.com/theurian/theurian/issues/1167) tracks the
+    traceback.
 
 - **A symbolic link at `auth/mcp-token` whose target cannot be examined is
   refused as a link, on Python 3.13 and 3.14**
@@ -481,6 +569,82 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   the same answer on 3.13 and 3.14, in 0.6.0 and now. Both locations real and
   distinct, each holding `<id>`, keeps the two-locations refusal. Refusal to
   refusal, so not BREAKING.
+
+- **`theurian ingest` reported success on Python 3.14, and ended in a traceback
+  on 3.13, when it could not examine a source or a source root; it now fails
+  only that source or root, on both** ([#1042](https://github.com/theurian/theurian/issues/1042)).
+  What 0.6.0 answered, by input:
+
+  | Input | Python 3.13 | Python 3.14 |
+  | :-- | :-- | :-- |
+  | a source in a directory Core can list but not search (mode `0o444`) | a `PermissionError` traceback, exit 1 | `"succeeded": true`, exit 0, the source in neither `documents` nor `failures` |
+  | `.theurian/knowledge` a link into a directory at mode `0o000` | the same traceback | `"succeeded": true`, exit 0, nothing under that root read |
+
+  Both now list the source, or the root, in `failures` with a reason starting
+  "unreadable: [Errno 13] Permission denied", still ingest the other
+  documents, publish `"succeeded": false` and exit 4. `.theurian/knowledge`
+  itself at mode `0o000`, rather than a link into such a directory, is still
+  skipped with `"succeeded": true` on both
+  ([#1164](https://github.com/theurian/theurian/issues/1164)).
+
+- **`theurian okf import` said "is not a directory" on Python 3.14, and ended in
+  a traceback on 3.13, for a bundle it could not examine**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). With the bundle
+  under a directory at mode `0o000`, or a bundle name longer than the
+  filesystem allows, 3.14 answered "<path> is not a directory." with the remedy
+  "Pass the path to an unpacked OKF bundle directory." (exit 2), and 3.13 ended
+  in a `PermissionError` or `OSError` traceback (exit 1). Both now answer
+  "<path> could not be examined (PermissionError)." or "… (OSError).", with
+  the remedy "Run `ls -ld <path>` to see why, then run `theurian okf import`
+  again." (exit 2).
+
+- **`theurian auth rotate` answered for a link at `<data_dir>/env` by what the
+  link pointed at, not by the link** ([#1042](https://github.com/theurian/theurian/issues/1042)).
+  0.6.0 read the link's target before its `O_NOFOLLOW` write refused, so the
+  answer depended on the target. By what `<data_dir>/env` linked to:
+
+  | The link's target | 0.6.0, Python 3.13 and 3.14 | Now |
+  | :-- | :-- | :-- |
+  | a named pipe | "it is a named pipe (FIFO)" | the link refusal |
+  | a directory | "could not be updated (IsADirectoryError)" | the link refusal |
+  | a file with two Theurian start markers | "The file holds more than one Theurian start marker" | the link refusal |
+  | a file that is not UTF-8 | a `UnicodeDecodeError` traceback | the link refusal |
+  | a file under a directory at mode `0o000` | 3.13: "could not be updated (PermissionError)"; 3.14: the link refusal | the link refusal |
+
+  The link refusal is "<data_dir>/env was left untouched: it is a symbolic
+  link, and Theurian will not write the block through one ...". It is now
+  given for every link, and the target is not read. A link to a readable plain
+  file gave it in 0.6.0 and still does. The target was not written in any row
+  above, before or after. Not BREAKING: each old answer was another file's
+  condition reported as this one's, or a traceback. A regular
+  `<data_dir>/env` that is not UTF-8 still ends in a `UnicodeDecodeError`
+  traceback ([#1178](https://github.com/theurian/theurian/issues/1178)).
+
+- **On Python 3.14, `theurian migrate validate` said it could not locate the
+  published JSON Schemas when it could not examine `migration.schema.json`**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). With the file's
+  directory at mode `0o000`, or a directory name on its path longer than the
+  filesystem allows, it answered "Cannot locate the published JSON Schemas.
+  This build is incomplete; reinstall theurian.". It now names the file and the
+  error, as on 3.13: "'<path>' could not be read: Permission denied" (or "File
+  name too long"). Exit 1 either way.
+
+- **On Python 3.14, `IndexBuilder.build` called its index factory for an index
+  path it could not examine**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). With the path
+  under a directory at mode `0o000`, or a directory name on it longer than the
+  filesystem allows, it read the path as absent, called the factory, and then
+  failed with that path's errno. It now raises that errno before it calls the
+  factory, as on 3.13.
+
+- **On Python 3.14, `theurian setup --dry-run` and `theurian doctor` reported on
+  the enclosing repository when they could not examine the `.git` in the
+  directory they run from** ([#1042](https://github.com/theurian/theurian/issues/1042)).
+  With that `.git` a link into a directory at mode `0o000`, inside another
+  repository, both answered for the outer repository. They now end in the
+  `PermissionError` traceback they already end in on 3.13, with no JSON
+  document; [#1167](https://github.com/theurian/theurian/issues/1167) tracks
+  that traceback.
 
 ## [0.6.0] - 2026-12-02
 

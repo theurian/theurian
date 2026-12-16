@@ -411,6 +411,10 @@ Still owed, with the issue or slice that will satisfy it:
    and the further properties *Positive* lists; Phase C's Security row puts the
    two-corpora equality test for trace responses in the same change.
    *Amended in Amendment 1 (ADR-0040):* decided there; #1034 builds it.
+   *Amended 2026-12-16 (#1034):* the per-hop gate is built, by #1131, #1136
+   and #1140, and recorded as discharged, with the tests that hold it, in
+   [ADR-0040](0040-traceability-representation-and-edge-sources.md)
+   *Compliance* item 2.
 4. **[#834](https://github.com/theurian/theurian/issues/834)'s resolution of
    `KnowledgeRevision.structured`.** Owed under either alternative, since
    neither side persists a parsed payload (*Context*), and due before anything
@@ -576,6 +580,12 @@ Still owed, with the issue or slice that will satisfy it:
 > `list_traceability_edges`, apart from the port and the store that define it,
 > are `mcp/trace.py` and three named test files, and that those referencing
 > `add_traceability_edge` are test files alone.
+> *Amended 2026-12-16 (#1034):* true when written, and not now. #1155 added a
+> test file to each set, and #1154 added
+> `tools/measure/trace_two_corpora_timing.py`, which is not a test file, to
+> both. The pin's `expected` dict is the record of the two sets, not this
+> sentence; under `packages/theurian-core/src` they still hold `mcp/trace.py`
+> alone for `list_traceability_edges` and no file for `add_traceability_edge`.
 >
 > This amendment does not move *Compliance*, *Still owed* item 3, whose
 > per-hop gate is the one above. Recording it as landed, with the tests that

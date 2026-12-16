@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import sys
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
+from theurian.cli.auth_commands import _refresh_env_file
 from theurian.cli.main import app
 from theurian.security.env_file import (
     ENV_BLOCK_END,
@@ -256,3 +258,77 @@ def test_the_output_says_what_the_user_must_do_next(sandbox: Path) -> None:
 
     assert payload["nextSteps"]
     assert any("shell" in step.lower() for step in payload["nextSteps"])
+
+
+class _Hung(BaseException):
+    """Not an ``Exception``, so no ``except`` arm under test can swallow it."""
+
+
+@pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root")
+def test_a_planted_link_into_a_directory_the_process_cannot_enter_gets_the_link_refusal(
+    tmp_path: Path,
+) -> None:
+    """#1042: the probe and the reader once followed the link, so the OS's refusal
+    to enter the victim's directory (``PermissionError``) replaced the
+    planted-link sentence an operator needs. The victim must stay untouched."""
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    walled = tmp_path / "walled"
+    walled.mkdir()
+    victim = walled / "victim"
+    victim.write_bytes(b"victim bytes\n")
+    (data_dir / "env").symlink_to(victim)
+    walled.chmod(0o000)
+    try:
+        remedy = "\n".join(_refresh_env_file(data_dir))
+    finally:
+        walled.chmod(0o700)
+
+    assert "it is a symbolic link" in remedy
+    assert f"something with write access to {data_dir} put it there" in remedy.replace("\n", " ")
+    assert "PermissionError" not in remedy
+    assert (data_dir / "env").is_symlink()
+    assert victim.read_bytes() == b"victim bytes\n"
+
+
+def test_a_dangling_env_link_gets_the_link_refusal(tmp_path: Path) -> None:
+    """A probe that does not follow the link, before a reader that does, leaves
+    the reader to fail with ``FileNotFoundError`` and hides the refusal."""
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    (data_dir / "env").symlink_to(tmp_path / "nowhere")
+
+    remedy = "\n".join(_refresh_env_file(data_dir))
+
+    assert "it is a symbolic link" in remedy
+    assert "FileNotFoundError" not in remedy
+    assert (data_dir / "env").is_symlink()
+    assert not (tmp_path / "nowhere").exists()
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or not hasattr(os, "mkfifo"), reason="needs POSIX mkfifo and SIGALRM"
+)
+def test_a_named_pipe_at_the_env_path_gets_the_pipe_refusal_without_blocking(
+    tmp_path: Path,
+) -> None:
+    """#586: a reader that waits for a writer holds ``auth rotate`` forever, after
+    the token was already replaced. The alarm raises a ``BaseException`` so a
+    hang fails the test rather than being absorbed by an ``except`` arm."""
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    os.mkfifo(data_dir / "env")
+
+    def fire(signum: int, frame: object) -> None:
+        raise _Hung("_refresh_env_file did not return within 5s")
+
+    previous = signal.signal(signal.SIGALRM, fire)
+    signal.setitimer(signal.ITIMER_REAL, 5)
+    try:
+        remedy = "\n".join(_refresh_env_file(data_dir))
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+    assert "a named pipe (FIFO)" in remedy
+    assert "was left untouched" in remedy
