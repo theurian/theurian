@@ -1508,8 +1508,9 @@ gate decides (row 9).
 >    two sites share: `_edge_passes` (`:263-267`) reads the knowledge
 >    endpoints of every listed edge before the edge is admitted, and
 >    `relation_visible` (`:227`, `_relation_is_visible` in `mcp/tools.py`,
->    built over the same memo by `_trace_gates`) reads both endpoints of every
->    listed relation. The existence term is therefore paid once per distinct
+>    built over the same memo by `_trace_gates`) reads the endpoints of each
+>    listed relation that matches `edgeType`, source then target, stopping at
+>    the first one withheld. The existence term is therefore paid once per distinct
 >    knowledge endpoint per request, up to K times for K distinct withheld
 >    endpoints. An endpoint named only by a withheld relation row is read in A
 >    and never in B, which has no such row: A pays that row and one gate-read
