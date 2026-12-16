@@ -1358,9 +1358,11 @@ uses in those words. **Scoped to `query` on this one tool**: `limit` and
 changed disposition.
 
 Each of the three is named as BREAKING in the Core changelog by the release that
-ships SEC-12, under that release's `### Changed`. That entry is what protects an
-integrator, and it is **not written yet** — it lands with the release commit, not
-with this section.
+shipped SEC-12, `[0.3.0] - 2026-09-16`, under its `### Changed`: the first three
+of that section's four BREAKING entries, in this section's order
+([CHANGELOG](https://github.com/theurian/theurian/blob/main/packages/theurian-core/CHANGELOG.md),
+[#1179](https://github.com/theurian/theurian/issues/1179)). Those entries are
+what protects an integrator.
 
 **`system.capabilities.traceability`'s change of meaning is the ninth, exempted
 on `milestone`'s form** ([#1034](https://github.com/theurian/theurian/issues/1034)).
