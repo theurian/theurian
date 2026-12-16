@@ -1370,9 +1370,9 @@ questions — which code implements a spec, which tests verify one";
 `true` and narrowed it to whether `knowledge.trace` serves a bounded traversal,
 claiming none of those questions. A client written against 0.6.0 that reads
 `true` would believe FR-T3 is served. Three facts ground the exemption. The flag
-was `false` in every released Core tag, so no release published `true` under
-the old meaning: the loop below prints
-`"traceability": False` for each of the 31, `core-v0.1.0.dev0` through
+was `false` in every Core release through 0.6.0, so no release published `true`
+under the old meaning: run on 2026-12-16, the loop below printed
+`"traceability": False` for each of the 31 tags, `core-v0.1.0.dev0` through
 `core-v0.6.0`. No plugin reads it: `git grep -n -w traceability -- plugins/`
 finds a `keywords` entry in the plugin manifest and README prose naming
 `knowledge.trace`. And Core is pre-1.0, the second shared leg above. **Scoped to
