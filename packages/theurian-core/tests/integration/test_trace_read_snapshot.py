@@ -162,7 +162,7 @@ def test_the_trace_makes_the_reads_this_file_races_against(tmp_path: Path) -> No
 
 @pytest.mark.parametrize("apply_name", APPLIES)
 @pytest.mark.parametrize("after", range(1, len(READS) + 1), ids=lambda n: f"after-read-{n}")
-def test_an_apply_committing_mid_trace_leaves_the_whole_old_state_in_the_response(
+def test_an_apply_committing_mid_trace_leaves_one_whole_state_in_the_response(
     tmp_path: Path, apply_name: str, after: int
 ) -> None:
     """A response pairing one state's edges with another's walk record is a false record.
