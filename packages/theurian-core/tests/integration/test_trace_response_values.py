@@ -113,7 +113,7 @@ def test_the_walk_records_take_every_pair_of_flag_values() -> None:
         (i, j, pair)
         for i, j in itertools.combinations(range(len(columns)), 2)
         for pair in itertools.product((True, False), repeat=2)
-        if pair not in zip(columns[i], columns[j], strict=True)
+        if pair not in set(zip(columns[i], columns[j], strict=True))
     ]
 
     assert missing == []
