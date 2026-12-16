@@ -43,6 +43,7 @@ from theurian.application.project_service import (
     ProjectPaths,
     read_active_index_pointer,
 )
+from theurian.security.existence import exists
 from theurian.security.no_follow import write_text_without_following_a_link
 from theurian.security.project_config import SecretScanPolicy
 from theurian.security.regular_file import read_text_from_a_regular_file
@@ -394,12 +395,14 @@ def _loaded_mapping(record: Path) -> dict[str, Any] | None:
     record holding arbitrary bytes -- a partially overwritten file, a restored
     binary -- escapes a handler that lists only the latter.
 
-    **The ``is_file`` probe is inside the ``try``**, swept here with the two
-    pointer readers beside it (#389): ``pathlib`` re-raises ``EACCES`` rather
-    than answering "not there", so a ``.theurian/state`` at mode ``000`` made
-    this probe raise past the ``except`` written for that errno. The two callers
-    of this function reach ``theurian doctor`` and the withdrawal-triggered
-    purge, and neither grades an ``OSError`` from here.
+    **The existence probe is inside the ``try``**, swept here with the two
+    pointer readers beside it (#389): CPython 3.13's ``pathlib`` re-raised
+    ``EACCES`` rather than answering "not there", so a ``.theurian/state`` at
+    mode ``000`` made this probe raise past the ``except`` written for that
+    errno. 3.14's answers ``False`` (#1042); :func:`~theurian.security.existence.exists`
+    raises on both, into that ``except``, so the answer is ``None`` either way.
+    The two callers of this function reach ``theurian doctor`` and the
+    withdrawal-triggered purge, and neither grades an ``OSError`` from here.
 
     **The third file under ``.theurian/state/`` with this shape, and it was left
     behind when the other two were converted** (#586 round two, M-5). The
@@ -419,7 +422,7 @@ def _loaded_mapping(record: Path) -> dict[str, Any] | None:
     the same directory serving the same role.
     """
     try:
-        if not record.exists():
+        if not exists(record):
             return None
         loaded = json.loads(read_text_from_a_regular_file(record))
     except (json.JSONDecodeError, OSError, UnicodeDecodeError):

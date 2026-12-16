@@ -432,9 +432,15 @@ def _exists_or_is_a_symbolic_link(path: Path) -> bool:
 
     Both calls are already inside an ``except OSError`` handler that is choosing
     the export's own recovery wording; a name the filesystem cannot even answer
-    about -- ``ENAMETOOLONG``, which neither ``exists()`` nor ``is_symlink()``
-    swallows -- used to raise the same error a second time, from inside the
-    handler meant to recover from the first (round five, adversarial MEDIUM).
+    about -- ``ENAMETOOLONG``, which CPython 3.13's ``exists()`` and
+    ``is_symlink()`` raised -- used to raise the same error a second time, from
+    inside the handler meant to recover from the first (round five, adversarial
+    MEDIUM). On 3.14 both answer ``False`` instead, which reaches the same
+    wording (#1042).
+
+    ``pathlib`` rather than :mod:`theurian.security.existence`: a raising probe
+    would answer ``False`` for a self-loop link at the target, before
+    ``is_symlink`` is asked, where this answers ``True``.
     """
     try:
         return path.exists() or path.is_symlink()

@@ -36,6 +36,7 @@ from theurian.domain.knowledge import SourceAnchor
 from theurian.domain.ports import NormalizedDocument, SourceParser
 from theurian.domain.values import ContentHash, MediaType
 from theurian.normalization.projection import project
+from theurian.security.existence import is_file
 from theurian.security.paths import MAX_SOURCE_FILE_BYTES, read_source_file
 
 #: Directories under `.theurian/` that hold ingestible sources. Derived
@@ -173,13 +174,25 @@ class IngestionService:
             if not root.is_dir():
                 continue
             for path in sorted(root.rglob("*")):
-                if not path.is_file() or path.name.startswith("."):
-                    continue
-                # A symlink is refused later by read_source_file if it escapes;
-                # skipping obviously-oversized files here avoids reading them.
-                if path.stat().st_size > MAX_SOURCE_FILE_BYTES:
+                if path.name.startswith(".") or not _is_candidate(path):
                     continue
                 yield path
+
+
+def _is_candidate(path: Path) -> bool:
+    """A regular file within the size cap, or a path the OS will not stat.
+
+    The latter is yielded so that ``_ingest_one``'s read fails that document
+    alone. CPython 3.13's ``Path.is_file()`` raised ``EACCES`` out of ``ingest``
+    as a traceback; 3.14's answered ``False``, which left the path out of both
+    ``documents`` and ``failures`` in a run that succeeded at exit 0 (#1042).
+    A symbolic link is followed here and refused by ``read_source_file`` if it
+    escapes.
+    """
+    try:
+        return is_file(path) and path.stat().st_size <= MAX_SOURCE_FILE_BYTES
+    except OSError:
+        return True
 
 
 def _warnings(parser: SourceParser, data: bytes) -> tuple[ParseWarning, ...]:

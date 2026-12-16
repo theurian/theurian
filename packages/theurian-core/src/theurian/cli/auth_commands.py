@@ -31,6 +31,7 @@ from theurian.infrastructure.secrets.file_store import (
 )
 from theurian.infrastructure.services import detect_manager
 from theurian.security.env_file import MalformedEnvBlockError, merge_env_file
+from theurian.security.existence import exists
 from theurian.security.no_follow import (
     is_a_symbolic_link_refusal,
     write_text_without_following_a_link,
@@ -192,9 +193,7 @@ def _refresh_env_file(data_dir: Path) -> list[str]:
         # `exists()` rather than `is_file()`: the latter answers `False` for a
         # named pipe, which would read as "no file yet" and send a planted
         # artefact into the write below rather than to the refusal.
-        existing = (
-            read_text_from_a_regular_file(env_path, newline="") if env_path.exists() else None
-        )
+        existing = read_text_from_a_regular_file(env_path, newline="") if exists(env_path) else None
         merged = merge_env_file(existing, data_dir)
         write_text_without_following_a_link(env_path, merged, mode=_ENV_FILE_MODE)
         # Re-asserted, for the same two reasons the setup step re-asserts it:
