@@ -2277,6 +2277,69 @@ def test_a_link_at_the_other_location_to_an_unreadable_directory_is_refused_as_a
     _assert_the_symlink_refusal(error, "'.theurian/proposals-local'")
 
 
+@pytest.mark.parametrize(
+    ("real", "link"), [("proposals-local", "proposals"), ("proposals", "proposals-local")]
+)
+def test_one_location_linked_to_the_other_is_refused_as_a_link_not_as_two_places(
+    service: ProposalService, paths: ProjectPaths, real: str, link: str
+) -> None:
+    """Both paths reach one directory, so the ambiguity remedy deletes the only copy (#1144).
+
+    ``proposals-local`` is git-ignored: following the ambiguity remedy through
+    this link destroyed the sole copy. The walk of each present candidate that
+    precedes the ambiguity refusal names the linked location instead.
+    """
+    drafted = service.draft(_request(), local=real == "proposals-local")
+    state = paths.root / ".theurian"
+    if (state / link).exists() or (state / link).is_symlink():
+        (state / link).rename(state / f"{link}.aside")
+    (state / link).symlink_to(real)
+
+    error = _refused_with_nothing_moved(service, paths, drafted.proposal_id)
+
+    _assert_the_symlink_refusal(error, f"'.theurian/{link}'")
+    assert (state / real / drafted.proposal_id.value).is_dir()
+
+
+def test_a_leaf_link_to_the_proposal_in_the_other_location_is_refused_as_a_link(
+    service: ProposalService, paths: ProjectPaths
+) -> None:
+    """``proposals/<id>`` links to ``proposals-local/<id>``: one inode, present in both (#1144)."""
+    drafted = service.draft(_request(), local=True)
+    proposal_id = drafted.proposal_id.value
+    tracked = paths.root / ".theurian" / "proposals"
+    tracked.mkdir(exist_ok=True)
+    (tracked / proposal_id).symlink_to(f"../proposals-local/{proposal_id}")
+
+    error = _refused_with_nothing_moved(service, paths, drafted.proposal_id)
+
+    _assert_the_symlink_refusal(error, f"'.theurian/proposals/{proposal_id}'")
+    assert (paths.root / ".theurian" / "proposals-local" / proposal_id).is_dir()
+
+
+def test_a_regular_file_behind_a_linked_location_is_refused_as_a_link_not_as_a_non_directory(
+    service: ProposalService, paths: ProjectPaths
+) -> None:
+    """The link walk in ``_require_directory`` precedes its ``is_dir`` refusal (#1144).
+
+    With ``<id>`` a regular file in the link's target, the ``is_dir`` refusal
+    would otherwise answer ".../<id> is not a directory" and hide the link.
+    """
+    drafted = service.draft(_request())
+    proposal_id = drafted.proposal_id.value
+    state = paths.root / ".theurian"
+    shutil.rmtree(state / "proposals" / proposal_id)
+    real = paths.root / "real-proposals"
+    real.mkdir()
+    (real / proposal_id).write_text("not a directory")
+    (state / "proposals").rename(state / "proposals.aside")
+    (state / "proposals").symlink_to(f"../{real.name}")
+
+    error = _refused_with_nothing_moved(service, paths, drafted.proposal_id)
+
+    _assert_the_symlink_refusal(error, "'.theurian/proposals'")
+
+
 @pytest.mark.parametrize("parent", ["proposals", "proposals-local"])
 def test_a_proposals_directory_linked_to_an_overlong_name_is_refused_with_its_own_remedy(
     service: ProposalService, paths: ProjectPaths, parent: str
