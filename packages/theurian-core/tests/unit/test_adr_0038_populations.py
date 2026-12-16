@@ -110,12 +110,17 @@ def test_the_traceability_edge_methods_are_referenced_by_the_collector_trace_and
                 SRC + "mcp/trace.py",
                 tests + "test_canonical_store.py",
                 filters,
+                tests + "test_trace_read_snapshot.py",
                 tests + "test_trace_relation_hops.py",
             },
         ),
         "replace_traceability_edges": (
             {STORE},
-            {SRC + "cli/migration_pipeline.py", tests + "test_edge_collection_cli.py"},
+            {
+                SRC + "cli/migration_pipeline.py",
+                tests + "test_edge_collection_cli.py",
+                tests + "test_trace_read_snapshot.py",
+            },
         ),
         "count_edges_naming_no_item": (
             {STORE},
