@@ -1447,14 +1447,14 @@ gate decides (row 9).
 > stacked on it, which holds these measurements and records.** Each item names
 > the sentence it amends, which stays where it is with a pointer here, and
 > commands run from the repository root.
-> `0a0356f1` and `e3b168e6` are commits on the branch of #1155, which #1154's
-> branch contains; `73493672` and `d672e77c` are commits on the branch of
+> `0a0356f13e7b` and `e3b168e6b97c` are commits on the branch of #1155, which #1154's
+> branch contains; `7349367222b3` and `d672e77cc411` are commits on the branch of
 > #1154, and source lines are read at the first of the two.
 >
 > 1. **Row 3, a duration** (row 3's "A two-corpora timing measurement across
 >    hop counts, reported as a measurement").
 >
->    *On the branch of #1154:* Measured at `73493672` with
+>    *On the branch of #1154:* Measured at `7349367222b3` with
 >    `tools/measure/trace_two_corpora_timing.py`. A holds a draft W at hop k; B
 >    never held it. Both hold identical recorded edges. Preconditions are
 >    asserted per k: byte-identical responses, W stored in A only, and W's
@@ -1467,7 +1467,7 @@ gate decides (row 9).
 >
 >    Wire channel (in-process `mcp_session`, N=300, one W per request): six
 >    runs at the same counts. One is the run above, and five are at
->    `d672e77c`, a commit on the branch of #1154. Between the two commits,
+>    `d672e77cc411`, a commit on the branch of #1154. Between the two commits,
 >    `packages/theurian-core/src/`, the script and the test helpers it imports
 >    are unchanged. Δmedian A−B ran from −76.0 to +264.3 µs, and |Δ|/MAD from
 >    0.00 to 0.26. The sign was positive in 17 of 24 comparisons across 6 runs,
@@ -1540,7 +1540,7 @@ gate decides (row 9).
 >    `synthetic depth=…` lines print the response's `edges=0 relations=99`.
 >    It prints both since `f323829a2a14`, a commit on the branch of #1154.
 >
->    *On the branch of #1155:* Dogfood corpus at `e3b168e6` (26 items, 68
+>    *On the branch of #1155:* Dogfood corpus at `e3b168e6b97c` (26 items, 68
 >    revisions, 0 relations, 0 edges): 3 rows per request at depth 2 and 4.
 >    This is degenerate for relation cost, as the DoR expected.
 >
@@ -1548,7 +1548,7 @@ gate decides (row 9).
 >    the T-17a class (the store still holds the withheld rows), and no new
 >    finding. The synthetic corpus's totals and split are re-checked by item 1's
 >    command.
->    The dogfood corpus is a clone at `e3b168e6`, a commit on the branch of
+>    The dogfood corpus is a clone at `e3b168e6b97c`, a commit on the branch of
 >    #1155, in which `theurian project register` and `theurian migrate apply`
 >    have run with `HOME` and `THEURIAN_DATA_DIR` pointed at scratch
 >    directories:
@@ -1567,7 +1567,7 @@ gate decides (row 9).
 >    "a trace racing either sees the old state or the new one, never both").
 >    `run_trace` reads from the start's gate read through `store.walk_record()`
 >    inside one `store.read_snapshot()` (`mcp/trace.py:100-111`;
->    `0a0356f1`, a commit on the branch of #1155). An apply that commits
+>    `0a0356f13e7b`, a commit on the branch of #1155). An apply that commits
 >    mid-walk is therefore invisible.
 >    `test_an_apply_committing_mid_trace_leaves_one_whole_state_in_the_response`
 >    (`packages/theurian-core/tests/integration/test_trace_read_snapshot.py`)

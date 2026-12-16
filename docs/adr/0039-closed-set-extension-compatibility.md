@@ -1151,9 +1151,9 @@ packages/theurian-core/src/theurian/cli/propose_commands.py:152:        Knowledg
 > `TraceNodeType`, which Amendment 1 recorded as not yet measured. *Context*'s
 > run, its class table and its sentence that `definition-name` does not occur
 > are not edited, since ADR-0040's claims pin holds every line this record had
-> at `5ad30799` in place (Amendment 2); a marker after the run and one after
+> at `5ad307999ee1` in place (Amendment 2); a marker after the run and one after
 > that sentence point here.
-> The run is read at `73493672`, a commit on the branch of #1154.
+> The run is read at `7349367222b3`, a commit on the branch of #1154.
 
 ### What the wire carries, with TraceNodeType governed
 
@@ -1190,8 +1190,8 @@ published 30 {'definition-name': 1, 'enumerated': 17, 'key-closure': 3, 'non-clo
 | non-closing | a `default` or `examples` value | 1 | `includeStatuses`' `default`, `["approved"]` |
 | unclassified | none of the above | 0 | — |
 
-> The `overlap` row's line cites are *Context*'s, measured at `f0e4d754`; they
-> hold at `73493672`, a commit on the branch of #1154.
+> The `overlap` row's line cites are *Context*'s, measured at `f0e4d754d8b1`; they
+> hold at `7349367222b3`, a commit on the branch of #1154.
 >
 > **What moved against *Context*'s run.** Four occurrences, all in
 > `project-config.schema.json`, each a member only `TraceNodeType` holds:
