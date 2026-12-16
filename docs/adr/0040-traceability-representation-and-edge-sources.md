@@ -1462,13 +1462,23 @@ gate decides (row 9).
 >    further runs gave +7.6..+25.0 µs, |Δ|/MAD 0.08–1.2. The sign was positive
 >    in 16 of 16 comparisons across 4 runs.
 >
->    Wire channel (in-process `mcp_session`, N=300): Δ inside noise, |Δ|/MAD ≤
->    0.23, sign mixed.
+>    Wire channel (in-process `mcp_session`, N=300, one W per request): six
+>    runs at the same counts. One is the run above, and five are at
+>    `d672e77c`, a commit on the branch of #1154. Between the two commits,
+>    `packages/theurian-core/src/`, the script and the test helpers it imports
+>    are unchanged. Δmedian A−B ran from −76.0 to +264.3 µs, and |Δ|/MAD from
+>    0.00 to 0.26. The sign was positive in 17 of 24 comparisons across 6 runs,
+>    and per run in 1, 4, 3, 3, 3 and 3 of 4.
 >
 >    The direct-channel difference is the existence term at the endpoint gate,
 >    the root cause of #702 (open, HIGH, fix unit unassigned). This ADR records
 >    the face and does not claim it is zero. Recovery at the wire channel is not
->    demonstrated.
+>    demonstrated at N=300 with one W per request. Each distinct knowledge
+>    endpoint the walk meets is gate-read once per request (`_Walk.endpoint`,
+>    `mcp/trace.py:186-189`), and `_edge_passes` (`:263-267`) reads the
+>    knowledge endpoints of every listed edge before the edge is admitted, so a
+>    walk whose listed edges name K distinct withheld endpoints pays the
+>    existence term up to K times. Every run above has K=1; K>1 was not timed.
 >
 >    Re-check, the script's docstring command at the counts above:
 >
