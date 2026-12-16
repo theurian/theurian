@@ -49,6 +49,7 @@ from theurian.infrastructure.services.runner import (
     CommandRunner,
     SubprocessRunner,
 )
+from theurian.security.existence import is_file
 from theurian.security.tokens import TOKEN_ENV_VAR
 
 #: The server name Theurian registers under. Also what `uninstall` removes.
@@ -133,15 +134,19 @@ class ClaudeCodeMcpConfig:
     # -- Probing ----------------------------------------------------------
 
     def _servers(self) -> dict[str, Any]:
-        """Every configured MCP server, or empty if there is no config yet.
+        """Every configured MCP server Theurian can read, or empty.
 
-        A malformed config reads as empty rather than raising: the remedy for
-        Claude Code's own broken state file is not a Theurian traceback, and the
-        step that consumes this reports it as a conflict.
+        A malformed or unreadable config reads as empty rather than raising: the
+        remedy for Claude Code's own broken state file is not a Theurian
+        traceback, and the step that consumes this reports it as a conflict.
         """
-        if not self.path.is_file():
-            return {}
         try:
+            # Inside the `try` so a config the OS will not stat reads as `{}` on
+            # 3.13 as on 3.14: `SetupService.run` calls `serena_detected` outside
+            # any handler (#1042). Probed at all so the read does not wait on a
+            # named pipe found here.
+            if not self.path.is_file():
+                return {}
             loaded = json.loads(self.path.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, UnicodeDecodeError, OSError):
             return {}
@@ -320,7 +325,7 @@ class ClaudeCodeMcpConfig:
         propagating `OSError`, because a truncated file under a `.backup` name
         is not a backup for `install` to fall back on.
         """
-        if not self.path.is_file():
+        if not is_file(self.path):
             return None
         payload = self.path.read_bytes()
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")

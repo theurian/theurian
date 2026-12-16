@@ -23,6 +23,7 @@ from theurian.infrastructure.services.runner import (
     CommandRunner,
     SubprocessRunner,
 )
+from theurian.security.existence import exists
 
 #: Reverse-DNS, as launchd expects. Also the plist's basename.
 LABEL: Final = "dev.theurian.daemon"
@@ -145,7 +146,7 @@ class LaunchAgentManager:
         never rewrites a conflicting step, so the formatting would keep being
         reported and every later run would end DEGRADED with no way to converge.
         """
-        if not self.plist_path.exists():
+        if not exists(self.plist_path):
             return ""
 
         wanted = plistlib.loads(self.render(port=port, data_directory=data_directory))
@@ -178,7 +179,7 @@ class LaunchAgentManager:
         somebody else added is counted, because a key in a file Theurian did not
         write is data rather than schema -- see :class:`DifferingFields`.
         """
-        if not self.plist_path.exists():
+        if not exists(self.plist_path):
             return DifferingFields()
 
         wanted = plistlib.loads(self.render(port=port, data_directory=data_directory))
@@ -197,7 +198,7 @@ class LaunchAgentManager:
 
     async def status(self) -> ServiceStatus:
         """Observe the service. Cheap enough for ``SessionStart`` (NFR-2)."""
-        if not self.plist_path.exists():
+        if not exists(self.plist_path):
             return ServiceStatus(
                 state=ServiceState.NOT_INSTALLED,
                 service_identifier=LABEL,
