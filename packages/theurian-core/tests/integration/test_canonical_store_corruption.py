@@ -227,9 +227,10 @@ REFUSALS_WITHOUT_A_REMEDY: Final = frozenset(
 #: reach `knowledge_revisions`; that is a separate gap, not this fix's to close (#1153).
 #:
 #: **`knowledge.trace` joined on 2026-12-16 (#1034 C3b), at three positions in
-#: `traceability_edges`.** A sentinel in `project_id`, `target_type` or `target_id`
-#: makes the row unreachable by `list_traceability_edges`'s keyed lookup, so the
-#: trace publishes one edge and one node fewer and says nothing. Same class as
+#: `traceability_edges`.** Traced from the knowledge end, as `TOOL_CALLS` traces it,
+#: a sentinel in `project_id`, `target_type` or `target_id` makes the row
+#: unreachable by `list_traceability_edges`'s target-keyed lookup, so the trace
+#: publishes one edge and one node fewer and says nothing. Same class as
 #: `knowledge_items.item_id` above: no detector reads `traceability_edges`, the
 #: failure is on derived state in the safe direction, and no published claim turns
 #: false (`recordedEdgesWalked` is not a count of edges stored, and
