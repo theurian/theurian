@@ -287,8 +287,9 @@ class ReviewEvidenceStore:
     ) -> ReviewEvidenceError:
         """Grade whatever the landing of one record raised that was not graded.
 
-        **The class name and never the exception's own text.** ``review ingest``
-        is an operator surface that reports identities and counts and no evidence
+        **The class name and never the exception's own text**, an ``OSError``
+        aside (the last paragraph). ``review ingest`` is an operator surface
+        that reports identities and counts and no evidence
         content, and ``repr`` of the measured member carries the *whole* string
         that failed to encode -- for a comment body that is the record's entire
         JSON document. ``type(exc).__name__`` locates the fault without

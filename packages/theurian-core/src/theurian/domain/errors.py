@@ -521,11 +521,11 @@ class MigrationsDirectoryUnreadableError(MigrationError):
        `ENOENT` -- the identical errno a directory that never existed at all
        raises -- so a dangling `migrations_dir` used to fold into
        `LoadedMigrations.empty()` right alongside it. `load_migrations` now
-       checks `migrations_dir.is_symlink()` (an `lstat`, checked before the
-       following probe) first, so a dangling link is told apart from a
-       genuinely absent directory before that probe ever runs, and refuses
-       with `missing_or_wrong_text` naming the link rather than the generic
-       residual text.
+       checks `is_symlink(migrations_dir)` (`theurian.security.existence`'s
+       `lstat`, checked before the following probe) first, so a dangling link
+       is told apart from a genuinely absent directory before that probe ever
+       runs, and refuses with `missing_or_wrong_text` naming the link rather
+       than the generic residual text.
 
     All six are now raised from ``load_migrations``'s ``is_symlink()`` check,
     its explicit ``os.stat`` probe, and its enumeration `try`, all keying the
