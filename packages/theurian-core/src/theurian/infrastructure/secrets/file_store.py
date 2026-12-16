@@ -8,7 +8,6 @@ loopback token in a file only its owner can read.
 
 from __future__ import annotations
 
-import errno
 import os
 from pathlib import Path
 from typing import Final, final
@@ -237,7 +236,7 @@ class FileSecretStore:
         :meth:`set` gives: a probe decides about a path before the call that acts
         on it, and this directory's write bit is exactly what the attacker has.
 
-        The existing checks keep their order and their meaning.
+        The existing checks keep their order.
         :func:`~theurian.security.existence.exists` answers "no secret yet" with
         ``None`` only for ``ENOENT`` and ``ENOTDIR`` -- and note it answers
         ``False`` for a *dangling* link, so that shape is a missing token rather
@@ -250,9 +249,10 @@ class FileSecretStore:
         ``is_world_accessible``'s ``stat`` would raise it next: either call keeps
         a loop above this file from reaching the open -- the read side's whole
         ELOOP attribution, recorded on :mod:`theurian.security.no_follow` and
-        pinned by ``test_no_follow_writes.py``. A link to itself at the
-        secret's own name raises ``ELOOP`` there too, and is refused as the link
-        it is.
+        pinned by ``test_no_follow_writes.py``. A link at the secret's own name
+        whose target that probe cannot examine -- a link to itself, a target
+        under a ``0o000`` directory, an over-long target -- raises there too,
+        and is refused as the link it is, whatever the errno.
 
         **The two refusals are ordered, and the order decides which one a planted
         link produces** (round two, security M-5). ``is_world_accessible`` runs
@@ -282,10 +282,12 @@ class FileSecretStore:
 
         Raises:
             InsecureSecretPermissionsError: If the file -- or, through a link, the
-                file it names -- is group- or world-accessible. Checked first, so
-                it pre-empts the two refusals below.
+                file it names -- is group- or world-accessible. Checked before the
+                open, so wherever the target can be stat'ed it pre-empts the two
+                refusals below.
             SecretPathIsASymbolicLinkError: If the secret's own name is a symbolic
-                link and its target is not world-accessible.
+                link whose target cannot be examined, or exists and is not
+                world-accessible.
             SecretPathIsNotAFileError: If it is a named pipe, a socket or a
                 device.
             OSError: For every other way the existence probe, the open or the
@@ -296,9 +298,11 @@ class FileSecretStore:
             if not exists(path):
                 return None
         except OSError as exc:
-            # `is_symlink` is an `lstat`: `True` for a loop at the token's own
-            # name, `ELOOP` again for a loop above it.
-            if exc.errno == errno.ELOOP and is_symlink(path):
+            # `is_symlink` is an `lstat`, so it asks about the name itself: a
+            # link there is refused whatever errno its target raised. A loop or
+            # an unsearchable directory above the name fails the `lstat` too,
+            # and that propagates.
+            if is_symlink(path):
                 raise SecretPathIsASymbolicLinkError(path) from exc
             raise
 

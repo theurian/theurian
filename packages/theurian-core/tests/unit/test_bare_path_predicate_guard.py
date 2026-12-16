@@ -190,15 +190,6 @@ ALLOWED: Final[dict[Key, str]] = {
         "`--dry-run` nothing is unlinked, and the only effect is that the entry's bytes are "
         "under-counted."
     ),
-    ("infrastructure/claude/mcp_config.py", "ClaudeCodeMcpConfig._servers", "is_file", 1): (
-        "The contract is every server Theurian can read, `{}` otherwise. The probe runs "
-        "inside the read's `try`, so a HOME at 0o000, an over-long HOME and a looping link "
-        "at the config's name read as `{}`: on 3.14 the probe answers `False` for all "
-        "three; on 3.13 the first two raise into the `except OSError` arm and the third "
-        "answers `False`. It stays so a named pipe at that name is never opened. A raise "
-        "would escape `SetupService.run`, which calls `serena_detected()` outside any "
-        "handler."
-    ),
     ("infrastructure/services/launchagent.py", "LaunchAgentManager.install", "exists", 1): (
         "It only short-cuts a byte-identical plist to `start()`. `install` runs only on a "
         "MISSING plan, which needs `status()`'s errno-graded probe of this path to have "

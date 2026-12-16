@@ -134,19 +134,18 @@ class ClaudeCodeMcpConfig:
     # -- Probing ----------------------------------------------------------
 
     def _servers(self) -> dict[str, Any]:
-        """Every configured MCP server Theurian can read, or empty.
+        """Every configured MCP server, or empty when there is none to read.
 
-        A malformed or unreadable config reads as empty rather than raising: the
-        remedy for Claude Code's own broken state file is not a Theurian
-        traceback, and the step that consumes this reports it as a conflict.
+        A config the OS will not stat raises its errno, so the mcp-connection
+        step reports "Could not check mcp-connection." rather than "no entry"
+        (#1042). A config that stats as a regular file but will not read or
+        decode reads as empty, and that step reports it ``missing``.
         """
+        # Outside the `try`, so its errno reaches the caller; probed at all so
+        # the read never waits on a named pipe at this name.
+        if not is_file(self.path):
+            return {}
         try:
-            # Inside the `try` so a config the OS will not stat reads as `{}` on
-            # 3.13 as on 3.14: `SetupService.run` calls `serena_detected` outside
-            # any handler (#1042). Probed at all so the read does not wait on a
-            # named pipe found here.
-            if not self.path.is_file():
-                return {}
             loaded = json.loads(self.path.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, UnicodeDecodeError, OSError):
             return {}
@@ -158,8 +157,15 @@ class ClaudeCodeMcpConfig:
         return entry if isinstance(entry, dict) else None
 
     def serena_detected(self) -> bool:
-        """Whether Serena is configured. Reported, never modified (§18)."""
-        return SERENA in self._servers()
+        """Whether Serena is configured. Reported, never modified (§18).
+
+        ``False`` for a config the OS will not stat: `SetupService.run` reports
+        this outside any handler, and the serena-detection step has no action.
+        """
+        try:
+            return SERENA in self._servers()
+        except OSError:
+            return False
 
     def difference(self, spec: ConnectionSpec) -> str:
         """Empty when the installed entry already matches, else what differs.
