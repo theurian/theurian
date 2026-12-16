@@ -139,17 +139,17 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   restart check each call the service manager's `status()`, and
   `daemon start --foreground` reads the token. When a service-definition
   directory (`Library/LaunchAgents` on macOS) or `auth/` could not be examined,
-  each ended in a Rich traceback with no JSON under `--json`, exit 1. Each now
-  prints one `{error, remedy}` document on stderr and exits 1, with stdout empty.
-  The remedy follows the errno: EACCES or EPERM names the directory to search
-  (`ls -ld <dir>`), `--foreground` names `auth/` to search and write and the
-  token file to read and write, any other errno is named with no cure, and an
+  on Python 3.13 each ended in a Rich traceback with no JSON under `--json`,
+  exit 1. Each now prints one `{error, remedy}` document on stderr and exits 1,
+  with stdout empty. The remedy follows the errno: EACCES or EPERM names the
+  directory above the path the error names (`ls -ld <dir>`), `--foreground`
+  names the path the error names, any other errno is named with no cure, and an
   error that names no path points to `theurian doctor`.
   `theurian auth rotate` now checks the service **before** it writes the token,
   so a refused rotation leaves the token and the env file byte-identical. At
   0.6.0 on Python 3.13 it replaced the token and then raised, leaving the daemon
-  on the old one. The restart itself still runs after the write, and its
-  `nextSteps` answers are unchanged. An `OSError` from `start()`, `stop()` or
+  on the old one. The restart itself still runs after the write. An `OSError`
+  from `start()`, `stop()` or
   `restart()` after a successful check was not measured.
 
 - **In #1101's race, a `migrate apply` that walked an older `HEAD` no longer

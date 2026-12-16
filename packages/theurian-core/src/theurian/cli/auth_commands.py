@@ -73,6 +73,8 @@ def auth_rotate(
     # Probed before the token is written (#1157): a probe that raised after the
     # write ended the command with a new token on disk, the daemon still holding
     # the old one, and a traceback in place of the report.
+    # A raising probe refuses the whole rotation; "rotate, skip the restart, name it
+    # in nextSteps" was rejected: the cure is correct and a rerun rotates.
     service = detect_manager(executable=_executable())
     if service is not None:
         status = _service_status(
