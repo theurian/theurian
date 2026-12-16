@@ -421,7 +421,7 @@ def _mcp_connection_only(context: SetupContext) -> SetupService:
 def test_the_mcp_connection_step_cannot_check_a_config_the_os_will_not_stat(
     tmp_path: Path, shape: str
 ) -> None:
-    """Reading it as no entry made the step ``missing``, and the apply then ran ``claude mcp add`` unasked.
+    """Read as no entry, the step was ``missing`` and the apply ran ``claude mcp add`` unasked.
 
     The config here holds a ``theurian`` entry that differs from the one the
     step would write, so ``conflicting`` is the answer a readable config gives
@@ -459,8 +459,8 @@ class _RecordingRunner(_ClaudeOnPathRunner):
         self,
         args: Sequence[str],
         *,
-        timeout: float = 20.0,  # noqa: ARG002
-        env: Mapping[str, str] | None = None,  # noqa: ARG002
+        timeout: float = 20.0,
+        env: Mapping[str, str] | None = None,
     ) -> CommandResult:
         self.commands.append(list(args))
         return CommandResult(exit_code=0, stdout="", stderr="")
@@ -470,7 +470,7 @@ class _RecordingRunner(_ClaudeOnPathRunner):
 def test_a_real_run_over_an_unexaminable_claude_config_awaits_consent_and_asks_claude_nothing(
     tmp_path: Path, shape: str
 ) -> None:
-    """At 2f4b6b69 a 0o000 config file read as no entry: the run was ``degraded`` and ran ``claude mcp add``.
+    """At 2f4b6b69 a 0o000 config read as no entry: ``degraded``, and ``claude mcp add`` ran.
 
     The consent gate only holds if an unreadable config is ``conflicting``, not ``missing``.
     """
