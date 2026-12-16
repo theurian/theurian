@@ -184,10 +184,10 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     the remedy said to `chmod u+rx` "the path above"; without one, `accept`
     exited 4, saying the proposal "appears to have been accepted". It now exits
     1 and names the proposal directory to `chmod u+x`.
-  - `.theurian/proposals` or `.theurian/proposals-local` at mode `000`: "No
-    proposal" when the proposal was not in the other location, and accepted
-    (exit 0) when it was, without the ADR-0028 check that the id is not in
-    both. It now exits 1 and names the location to `chmod u+x`.
+  - `.theurian/proposals` or `.theurian/proposals-local` at mode `000` or
+    `0444`: "No proposal" when the proposal was not in the other location, and
+    accepted (exit 0) when it was, without the ADR-0028 check that the id is
+    not in both. It now exits 1 and names the location to `chmod u+x`.
   - A body file's directory in the proposal at mode `000`: the file "is not in
     the proposal directory", with a remedy to restore it "or draft the proposal
     again". It now names that directory to `chmod u+x`.
@@ -265,7 +265,9 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   With the proposal in one location and the other location a link to a
   directory at mode `000` or `0444`, `accept` now refuses that link the same
   way. On 3.13, 0.6.0 already refused it, with "Permission denied" and a remedy
-  to `chmod u+x` that location, which cured it; on 3.14, which 0.6.0 does not
+  to `chmod u+x` that location, which cured it. That one-step `chmod` no longer
+  cures it: the refusal now names the link, with the remedy "Remove the link
+  and commit the real file or directory." On 3.14, which 0.6.0 does not
   list in its classifiers, it accepted the proposal (exit 0). A link there to a
   readable directory is still accepted.
 
