@@ -25,9 +25,10 @@ back), never with `git checkout --`, which discards uncommitted edits
 (CLAUDE.md's dev-machine section; PR #596's fix arc hit it live).
 **`tools/mutate.py`'s verdict path IS a full-suite run**, control included —
 never start it inside an assignment (PR #596 paid this twice): the orchestrator
-serializes full-suite and batch runs across lanes. Run `--prepare-tree` plus a
-scoped `pytest` selection in your own clone. In a `--single-branch` or `--depth`
-clone the control is red unless you first run
+serializes full-suite and batch runs across lanes. Run `--prepare-tree
+--work-dir "$(mktemp -d <scratchpad>/mutate.XXXXXX)"` plus a scoped `pytest`
+selection in your own clone, and leave the tree in place. In a
+`--single-branch` or `--depth` clone the control is red unless you first run
 `git remote set-branches --add origin main && git fetch origin main`; never run
 that in a linked worktree: it shares `.git/config`, already sees `origin/main`.
 
@@ -60,8 +61,9 @@ trees, not via a loop or `&&`. Name every directory you created in your report.
 The orchestrator removes copies at a transition: `rm -r` for a plain directory,
 a plain `git worktree remove` for a registered copy, and `git worktree prune`
 only if a registered copy was already deleted by hand. Burned in from the
-owner's decision, relayed 2026-12-16 (the owner counted 73 permission prompts
-across two lanes in one night, 41 of them review subagents' `rm -r` cleanups),
+owner's decision, relayed 2026-12-16 (WatchDog's census, 2026-12-16
+01:30–09:00Z: 73 prompts across two lanes, 41 of them review subagents' `rm -r`
+cleanups),
 and #1173's near-miss, this role's `mkdir -p x; rmdir x` in the worktree root,
 self-reported ([round
 record](https://github.com/theurian/theurian/pull/1173#issuecomment-7767591693),
@@ -162,8 +164,10 @@ each new test can fail, any coverage gap you left open, and the re-tense table.
 **A test commit's check is the whole gate it can fail**, not the edited file
 alone: `uv run --frozen ruff format --check .`, `uv run --frozen ruff check .`,
 `uv run --frozen mypy`, and the claims and population pins that key on what the
-edit references, found with `git grep -l <symbol or record path> -- '**/test_*.py'`
-and run by name. Burned in after #1173 missed it twice: its commit `baa31bb7`,
+edit references, found with `git grep -l <symbol> -- '**/test_*.py'` and run by
+name after `git add`, since ADR-0038's population pin lists files with
+`git ls-files` and cannot see a new one until it is staged. Burned in
+after #1173 missed it twice: its commit `baa31bb7`,
 checked against its own file only, added an `add_traceability_edge` reference
 that ADR-0038's population pin went RED on after the push (fixed in
 `ab3c2c8c`), and `7176789e`, checked with ruff alone, failed mypy in CI (fixed
