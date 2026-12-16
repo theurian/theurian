@@ -2317,6 +2317,33 @@ def test_a_leaf_link_to_the_proposal_in_the_other_location_is_refused_as_a_link(
     assert (paths.root / ".theurian" / "proposals-local" / proposal_id).is_dir()
 
 
+@pytest.mark.parametrize("link", [".theurian", "proposals", "proposals-local/<id>"])
+def test_an_id_in_both_locations_behind_a_link_is_refused_as_that_link(
+    service: ProposalService, paths: ProjectPaths, link: str
+) -> None:
+    """``<id>`` is present in both locations, and one path to it has a link (#1144).
+
+    ``.theurian`` a link with both locations behind it; ``proposals`` a link to
+    a third directory in the project; ``proposals-local/<id>`` a live link to a
+    copy in the project. Measured: each goes RED with the two-places refusal
+    when ``_require_directory``'s walk of each present candidate is deleted.
+    """
+    if link == "proposals-local/<id>":
+        drafted = service.draft(_request())
+        proposal_id = drafted.proposal_id.value
+        shutil.copytree(drafted.directory, paths.root / "elsewhere" / proposal_id)
+        (paths.proposals_local / proposal_id).symlink_to(f"../../elsewhere/{proposal_id}")
+        named = f"'.theurian/proposals-local/{proposal_id}'"
+    else:
+        drafted, real, named = _link_a_location(service, paths, link)
+        proposal_id = drafted.proposal_id.value
+        shutil.copytree(real / proposal_id, paths.proposals_local / proposal_id)
+
+    error = _refused_with_nothing_moved(service, paths, drafted.proposal_id)
+
+    _assert_the_symlink_refusal(error, named)
+
+
 def test_a_regular_file_behind_a_linked_location_is_refused_as_a_link_not_as_a_non_directory(
     service: ProposalService, paths: ProjectPaths
 ) -> None:
