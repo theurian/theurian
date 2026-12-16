@@ -45,6 +45,7 @@ from theurian.infrastructure.review_evidence import (
     ReviewEvidenceError,
     ReviewEvidenceStore,
 )
+from theurian.infrastructure.review_evidence.cures import UNWRITABLE_CURE
 
 pytestmark = pytest.mark.unit
 
@@ -173,7 +174,7 @@ def test_a_socket_at_the_temporary_names_its_shape_rather_than_a_permission(
     A socket refuses the open outright -- ``ENOTSUP``, "Operation not supported
     on socket" -- so no descriptor exists and ``IrregularArtefactError`` is never
     raised: a fix keyed on that class passes a *reader-attached pipe* and leaves
-    this one publishing "make the directory readable and writable", which is a
+    this one publishing ``UNWRITABLE_CURE``, a permission cure, which is a
     non-cause. That is why the store asks the **path** what is standing there
     rather than reading the errno, and why this row plants the shape the class
     cannot see.
@@ -197,7 +198,7 @@ def test_a_socket_at_the_temporary_names_its_shape_rather_than_a_permission(
     message, remedy = str(raised.value), raised.value.remedy
     assert "a socket" in message, f"the refusal does not name the shape: {message}"
     assert relative + WRITING in message
-    assert "readable and writable" not in remedy, (
+    assert remedy != UNWRITABLE_CURE, (
         f"the cure still sends the reader to a permission, which is not the cause: {remedy}"
     )
     assert stat.S_ISSOCK(os.lstat(_root(store, relative + WRITING)).st_mode), (
