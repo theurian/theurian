@@ -145,8 +145,8 @@ def test_a_leaf_that_fails_for_a_reason_with_no_known_cure_is_given_none(
 def test_eperm_from_the_leaf_probe_is_given_the_search_cure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """macOS TCC can pass the CLI's ``readable`` check and then refuse with ``EPERM``;
-    the CHANGELOG publishes that this gets the same cure as ``EACCES``.
+    """``EPERM`` is a permission refusal like ``EACCES``; the CHANGELOG publishes the
+    same cure for both.
     """
     target = tmp_path / "bundle"
     real_stat = Path.stat
@@ -195,9 +195,9 @@ def test_a_loop_that_appears_above_the_target_after_the_ancestors_are_made_is_re
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Models the #577 swap window: the ancestor step has run, then ``loop -> loop``
-    appears above the target. 0.6.0 refused it only at the staging ``mkdir``, with a
-    write cure, after the corpus was read; the target guard now refuses it first,
-    with no cure, because ``ELOOP`` is not a cause it knows.
+    appears above the target. At 39425e32 the store was opened before the refusal; the
+    target guard now refuses it first, with no cure, because ``ELOOP`` is not a cause
+    it knows.
     """
     monkeypatch.setattr(okf_export, "_create_the_canonical_ancestors", lambda _target: None)
     loop = tmp_path / "loop"
