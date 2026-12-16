@@ -226,8 +226,9 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     cure to "Move it somewhere outside `.theurian/review/`" and "Do not delete
     it". 0.6.0 left the link out and built from the other records (exit 0).
 
-  `review ingest` reaches the last two inputs through the same listing, which it
-  reads before it fetches anything (read, not run: it needs `gh`).
+  `review ingest` reads the same listing before it fetches anything, and on the
+  last two inputs now exits 1 with the same message and cure; 0.6.0 went on to
+  the fetch.
 
 ### Fixed
 
@@ -409,9 +410,11 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   directory, and `.theurian/review`. On 3.13 that path is the whole change for
   the first two rows; the third row's false message and its data-directory
   remedy are replaced. A looping `.theurian/review` is under *Changed*, above.
-  `review ingest` reads the same listing before it fetches anything (read, not
-  run). Only installations running Core on Python 3.14 got the 3.14 answers;
-  0.6.0 does not list 3.14 in its classifiers.
+  `review ingest` reads the same listing before it fetches anything, and on these
+  inputs now exits 1 with the same messages; 0.6.0 went on to the fetch on 3.14,
+  and on 3.13 printed a traceback for the third row. Only installations running
+  Core on Python 3.14 got the 3.14 answers; 0.6.0 does not list 3.14 in its
+  classifiers.
 
 - **On Python 3.14, the containment walk stepped over a position it could not
   `lstat`** ([#1042](https://github.com/theurian/theurian/issues/1042); SEC-7,
