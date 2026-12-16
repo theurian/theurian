@@ -426,6 +426,28 @@ async def test_a_start_at_w_is_refused_as_an_absent_id_is_and_as_get_refuses_it(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("malformed", ["not an id!", "a\x1b[31mb"], ids=["space", "control"])
+async def test_a_malformed_start_answers_as_absent_where_get_names_the_identifier(
+    a: ProjectRegistry, malformed: str
+) -> None:
+    """D7, D9 row 5, SEC-13: the start judgement answers one refusal for every start it cannot read.
+
+    `knowledge.get` validates `itemId` and says so; trace's `_Walk.item()` turns the
+    `InvalidIdentifierError` into `None`, so a malformed start reads as an absent one.
+    """
+    trace = await _text(a, startId=malformed)
+    get = await _text(a, "knowledge.get", itemId=malformed)
+
+    assert trace == (
+        f"refused: Error executing tool knowledge.trace: {malformed!r} is not present in "
+        f"project {PROJECT!r}."
+    )
+    assert get.startswith(
+        "refused: Error executing tool knowledge.get: `itemId` is not a usable identifier"
+    ), get
+
+
+@pytest.mark.asyncio
 async def test_an_alias_at_the_start_answers_as_absent_though_get_resolves_it(
     a: ProjectRegistry,
 ) -> None:
