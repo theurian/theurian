@@ -790,7 +790,7 @@ gate decides (row 9).
 | --: | :-- | :-- | :-- | :-- |
 | 1 | A published field | `recordedEdgesWalked`, any edge or node count | Counted after the gate; edges to W or to an absent id count in neither | Two-corpora equality on every field, a start whose only edges reach W |
 | 2 | Which rows reached a field | A withheld node taking one of the 100 slots moves where the walk truncates | Limits count gated units only (decision 7) | Two-corpora equality at the truncation point: a start with more than 100 visible neighbours plus edges to W |
-| 3 | A duration | One gate read per hop: W found and decoded, an absent id not found | Body-free metadata read, so the cost does not scale with W's body (T-26); one read per endpoint per request. The found-versus-missing difference remains, and this ADR does not claim it is zero | A two-corpora timing measurement across hop counts, reported as a measurement. *Amended 2026-12-16: measured, and the face recorded ("Amended 2026-12-16", item 1)* |
+| 3 | A duration | One gate read per hop: W found and decoded, an absent id not found; an endpoint named only by a withheld relation is read in A alone (*amended 2026-12-16*, item 1) | Body-free metadata read, so the cost does not scale with W's body (T-26); one read per endpoint per request. The found-versus-missing difference remains, and this ADR does not claim it is zero | A two-corpora timing measurement across hop counts, reported as a measurement. *Amended 2026-12-16: measured, and the face recorded ("Amended 2026-12-16", item 1)* |
 | 4 | A statistic over rows the caller may not see | A count over all stored edges or relations of a node | No pre-gate count is published, by `trace` or by `knowledge.status` | A schema walk of the trace response asserting no field is computed before the gate, plus equality |
 | 5 | An error that tells withheld from absent | At the start node; at a hop | The start refusal is `knowledge.get`'s absent-id refusal; a hop never errors on an endpoint, it withholds | A start at W against a start at an absent id: identical bytes; a hop to W against a hop to an absent id: identical response |
 | 6 | A resource consumed | Pre-gate rows read: relation rows naming W are read and dropped in A and do not exist in B | Bounded by 100 × the largest fan-out (decision 7); the per-row cost is the one `knowledge.get`'s `relations` already pays | A measurement of rows read per request on the dogfood corpus. *Amended 2026-12-16: measured, with a synthetic corpus at the node limit ("Amended 2026-12-16", item 2)* |
@@ -1504,10 +1504,19 @@ gate decides (row 9).
 >    class. This ADR records the face and does not claim it is zero. Recovery
 >    at the wire channel is not demonstrated at N=300 with one W per request.
 >    Each distinct knowledge endpoint the walk meets is gate-read once per
->    request (`_Walk.endpoint`, `mcp/trace.py:186-189`), and `_edge_passes`
->    (`:263-267`) reads the knowledge endpoints of every listed edge before the
->    edge is admitted, so a walk whose listed edges name K distinct withheld
->    endpoints pays the existence term up to K times. Every run above has K=1
+>    request, through one memo (`_Walk.endpoint`, `mcp/trace.py:186-189`) that
+>    two sites share: `_edge_passes` (`:263-267`) reads the knowledge
+>    endpoints of every listed edge before the edge is admitted, and
+>    `relation_visible` (`:227`, `_relation_is_visible` in `mcp/tools.py`,
+>    built over the same memo by `_trace_gates`) reads both endpoints of every
+>    listed relation. The existence term is therefore paid once per distinct
+>    knowledge endpoint per request, up to K times for K distinct withheld
+>    endpoints. An endpoint named only by a withheld relation row is read in A
+>    and never in B, which has no such row: A pays that row and one gate-read
+>    call B never makes. That is the T-17a term, not #702's existence term, and
+>    item 2 measures it (201 gate calls in A against 106 in B on the synthetic
+>    corpus). The chain corpus above holds the gate calls equal only because
+>    it names W through an edge in both A and B. Every run above has K=1
 >    and one withheld relation row; more of either was not timed.
 >
 >    Re-check, the script's docstring command at the counts above. Since
