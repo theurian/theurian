@@ -40,7 +40,7 @@ A prepared tree, which applies the mutation and then runs *nothing*, so you can:
         --file packages/theurian-core/src/theurian/domain/ranking.py \\
         --old 'reverse=True' --new 'reverse=False')
     sh "$tree/.mutate-run" packages/theurian-core/tests/unit/test_ranking.py -x
-    rm -rf "$(dirname "$tree")"
+    echo "left in place: $(dirname "$tree")"
 
 ``--prepare-tree`` writes the tree's absolute path to stdout and every other
 line to stderr, so ``$(...)`` captures the path and nothing else.

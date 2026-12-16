@@ -62,8 +62,9 @@ CRITICAL, which is reported as one whatever perspective it came from.
 
 Verify by running, and run every perturbation somewhere no one else is reading.
 A teeth-check — revert the fixed line, confirm the pin goes RED — mutates source;
-do it in a fresh `git clone` at a non-dot path (`git fetch origin main`, clear
-`__pycache__`), never in the shared worktree you were handed. A mutation left in
+do it in a fresh `git clone` at a non-dot path (`git fetch origin main`,
+`PYTHONDONTWRITEBYTECODE=1` in a fresh copy, so no stale `.pyc` exists to
+clear), never in the shared worktree you were handed. A mutation left in
 the shared tree corrupts every other reviewer running there and reads as the
 fix's own committed state. If you ever do touch the shared tree, restore it
 byte-identical and say so in your report. (Burned in after a teeth-check dirtied
