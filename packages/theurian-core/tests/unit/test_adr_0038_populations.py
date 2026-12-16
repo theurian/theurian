@@ -103,6 +103,7 @@ def test_the_traceability_edge_methods_are_referenced_by_the_collector_trace_and
                 tests + "test_revisionless_endpoint.py",
                 tests + "test_trace_relation_hops.py",
                 tests + "test_trace_response_values.py",
+                "tools/measure/trace_two_corpora_timing.py",
             },
         ),
         "list_traceability_edges": (
@@ -113,6 +114,7 @@ def test_the_traceability_edge_methods_are_referenced_by_the_collector_trace_and
                 filters,
                 tests + "test_trace_read_snapshot.py",
                 tests + "test_trace_relation_hops.py",
+                "tools/measure/trace_two_corpora_timing.py",
             },
         ),
         "replace_traceability_edges": (
@@ -140,8 +142,8 @@ def test_the_traceability_edge_methods_are_referenced_by_the_collector_trace_and
     for name, (definitions, referencers) in expected.items():
         assert _definitions(name) == definitions, f"{name} is defined outside the port and store"
         assert {path for path, _ in _references(frozenset({name}))} == referencers, (
-            f"{name} is referenced outside the collector, `mcp/trace.py` and the tests named "
-            "here; decide what the new reference reads, then add it"
+            f"{name} is referenced outside the collector, `mcp/trace.py`, the trace measurement "
+            "script and the tests named here; decide what the new reference reads, then add it"
         )
 
 
