@@ -287,6 +287,9 @@ def _row3(scratch: Path, n_direct: int, n_wire: int) -> None:
             f"nodes={len(resp_a['nodes'])} edges={len(resp_a['edges'])} "
             f"relations={len(resp_a['relations'])}"
         )
+        for label, db in (("A", db_a), ("B", db_b)):
+            rows, split, _ = _rows_read(db, CHAIN[0], k)
+            print(f"split k={k} {label}: rows read={rows}  {split}")
 
         _report(
             "direct",
@@ -380,12 +383,49 @@ def _positive_control(database: Path, project: str, item: str) -> None:
     print(f"positive control: {item} has {stored} relation rows; the meter counted {meter.rows}")
 
 
+_SPLIT: Final = (
+    "list_relations_by_literal_id",
+    "list_traceability_edges",
+    "get_item_exact_metadata",
+    "walk_record",
+)
+
+
 def _rows_read(
     database: Path, start: str, depth: int, project: str = PROJECT
-) -> tuple[int, dict[str, Any]]:
+) -> tuple[int, str, dict[str, Any]]:
+    """Rows read, and each ``_SPLIT`` method's rows: the meter's delta across its calls."""
+    rows = dict.fromkeys(_SPLIT, 0)
+    endpoints: list[str] = []
+    real = {name: getattr(SqliteCanonicalStore, name) for name in _SPLIT}
     with _metered() as meter:
-        response = _trace(database, start, depth, project)
-    return meter.rows, response
+
+        def metering(name: str) -> Any:
+            def call(self: SqliteCanonicalStore, *args: Any, **kwargs: Any) -> Any:
+                before = meter.rows
+                try:
+                    return real[name](self, *args, **kwargs)
+                finally:
+                    rows[name] += meter.rows - before
+                    if name == "get_item_exact_metadata":
+                        endpoints.append(args[1].value)
+
+            return call
+
+        for name in _SPLIT:
+            setattr(SqliteCanonicalStore, name, metering(name))
+        try:
+            response = _trace(database, start, depth, project)
+        finally:
+            for name in _SPLIT:
+                setattr(SqliteCanonicalStore, name, real[name])
+    split = "  ".join(f"{name}={rows[name]}" for name in _SPLIT)
+    return (
+        meter.rows,
+        f"{split}  other={meter.rows - sum(rows.values())}  gate calls={len(endpoints)}  "
+        f"distinct endpoint ids={len(set(endpoints))}",
+        response,
+    )
 
 
 def _row6_synthetic(scratch: Path) -> None:
@@ -395,17 +435,20 @@ def _row6_synthetic(scratch: Path) -> None:
     for label, db in (("A", db_a), ("B", db_b)):
         print(f"synthetic {label} holds {_counts(db)}  largest fan-out {_fan_out(db)}")
     for depth in (DEFAULT_DEPTH, MAX_DEPTH):
-        rows_a, resp_a = _rows_read(db_a, SYNTH_START, depth)
-        rows_b, resp_b = _rows_read(db_b, SYNTH_START, depth)
+        rows_a, split_a, resp_a = _rows_read(db_a, SYNTH_START, depth)
+        rows_b, split_b, resp_b = _rows_read(db_b, SYNTH_START, depth)
         same = json.dumps(resp_a, sort_keys=True) == json.dumps(resp_b, sort_keys=True)
         bound_a, bound_b = MAX_NODES * _fan_out(db_a), MAX_NODES * _fan_out(db_b)
         print(
             f"synthetic depth={depth}: rows read A={rows_a} B={rows_b} diff={rows_a - rows_b}  "
             f"responses identical={same} nodes={len(resp_a['nodes'])} "
-            f"relations={len(resp_a['relations'])} truncated={resp_a['truncated']}  "
+            f"edges={len(resp_a['edges'])} relations={len(resp_a['relations'])} "
+            f"truncated={resp_a['truncated']}  "
             f"ADR bound 100 x fan-out A={bound_a} B={bound_b}  (MAX_NODES={MAX_NODES} "
             f"MAX_EDGES={MAX_EDGES})"
         )
+        print(f"synthetic depth={depth} split A: {split_a}")
+        print(f"synthetic depth={depth} split B: {split_b}")
 
 
 def _row6_dogfood(database: Path, project: str) -> None:
@@ -437,7 +480,7 @@ def _row6_dogfood(database: Path, project: str) -> None:
         print(f"positive control: one get_item_metadata({ids[0]}) counted {meter.rows} rows")
     for start in starts:
         for depth in (DEFAULT_DEPTH, MAX_DEPTH):
-            rows, response = _rows_read(database, start, depth, project)
+            rows, _, response = _rows_read(database, start, depth, project)
             print(
                 f"dogfood start={start} depth={depth}: rows read={rows} "
                 f"nodes={len(response['nodes'])} edges={len(response['edges'])} "

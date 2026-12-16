@@ -114,6 +114,7 @@ def test_the_traceability_edge_methods_are_referenced_by_the_collector_trace_and
                 filters,
                 tests + "test_trace_read_snapshot.py",
                 tests + "test_trace_relation_hops.py",
+                "tools/measure/trace_two_corpora_timing.py",
             },
         ),
         "replace_traceability_edges": (
