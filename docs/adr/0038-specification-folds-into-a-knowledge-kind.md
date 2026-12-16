@@ -580,6 +580,12 @@ Still owed, with the issue or slice that will satisfy it:
 > `list_traceability_edges`, apart from the port and the store that define it,
 > are `mcp/trace.py` and three named test files, and that those referencing
 > `add_traceability_edge` are test files alone.
+> *Amended 2026-12-16 (#1034):* true when written, and not now. #1155 added a
+> test file to each set, and #1154 added
+> `tools/measure/trace_two_corpora_timing.py`, which is not a test file, to
+> both. The pin's `expected` dict is the record of the two sets, not this
+> sentence; under `packages/theurian-core/src` they still hold `mcp/trace.py`
+> alone for `list_traceability_edges` and no file for `add_traceability_edge`.
 >
 > This amendment does not move *Compliance*, *Still owed* item 3, whose
 > per-hop gate is the one above. Recording it as landed, with the tests that
