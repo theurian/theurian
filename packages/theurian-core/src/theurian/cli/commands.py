@@ -92,7 +92,7 @@ from theurian.domain.extras import (
 )
 from theurian.domain.identifiers import MigrationId, ProjectId
 from theurian.domain.migration import MIGRATION_ENGINE_VERSION, MigrationSet
-from theurian.domain.ports import SourceParser
+from theurian.domain.ports import DaemonManager, ServiceStatus, SourceParser
 from theurian.domain.project import DEFAULT_KNOWLEDGE_DIRECTORY, Project
 from theurian.domain.specification import EdgeCollection, FlaggedCommit
 from theurian.domain.state import ActiveState
@@ -3102,6 +3102,61 @@ def _require_daemon_extra(exc: ModuleNotFoundError, *, as_json: bool) -> None:
     )
 
 
+def _fail_an_os_refusal(
+    exc: OSError, *, failure: str, rerun: str, as_json: bool, opens_the_path: bool = False
+) -> None:
+    """Refuse an ``OSError`` with the path it names and its errno's cure (#1157).
+
+    The path travels in the remedy and not the message, as in ``auth rotate``'s
+    write refusal. A ``stat`` needs only search on the directories above the path,
+    and the cure names the nearest; a caller that ``opens_the_path`` -- reads it,
+    or creates it -- may also need that directory's write bit or the path's own
+    mode, so its permission cure names both. Any other errno gets ``ls -ld`` and
+    no cure, and an error naming no path gets ``theurian doctor``: a cure written
+    for a cause this cannot see would send the operator to the wrong one.
+    """
+    if not isinstance(exc.filename, str):
+        remedy = (
+            f"The operating system answered: {exc.strerror or exc}, and no cure for that is "
+            f"known here. Run `theurian doctor`; once the cause is resolved, run `{rerun}` again."
+        )
+    else:
+        path = Path(exc.filename)
+        if exc.errno not in {errno.EACCES, errno.EPERM}:
+            cure = (
+                f"The filesystem answered: {exc.strerror}, and no cure for that is known here. "
+                f"`ls -ld {path.parent}` shows its mode and owner."
+            )
+        elif opens_the_path:
+            cure = (
+                f"Check that you can search and write {path.parent}, and read and write {path}: "
+                f"`ls -ld {path.parent} {path}` shows their modes and owners."
+            )
+        else:
+            cure = (
+                f"Check that you can search {path.parent}: `ls -ld {path.parent}` shows its "
+                f"mode and owner."
+            )
+        remedy = f"Theurian stopped at {path}. {cure} Then run `{rerun}` again."
+    _fail(f"{failure} ({type(exc).__name__}).", remedy=remedy, as_json=as_json, code=1)
+
+
+def _service_status(
+    service: DaemonManager,
+    *,
+    rerun: str,
+    as_json: bool,
+    failure: str = "Theurian could not check whether its service is registered",
+) -> ServiceStatus:
+    import asyncio  # noqa: PLC0415 - see the note above
+
+    try:
+        return asyncio.run(service.status())
+    except OSError as exc:
+        _fail_an_os_refusal(exc, failure=failure, rerun=rerun, as_json=as_json)
+        raise  # unreached: `_fail` raises `typer.Exit`
+
+
 @daemon_app.command("start")
 def daemon_start(
     foreground: Annotated[
@@ -3137,6 +3192,16 @@ def daemon_start(
         return
     except RuntimeError as exc:
         _fail(str(exc), remedy="Run `theurian doctor`.", as_json=as_json, code=1)
+        return
+    except OSError as exc:
+        # The token read under `auth/` at 0o000 is the measured case (#1157).
+        _fail_an_os_refusal(
+            exc,
+            failure="The daemon could not start",
+            rerun="theurian daemon start --foreground",
+            opens_the_path=True,
+            as_json=as_json,
+        )
         return
 
     _emit({"decision": check.decision.value, "detail": check.detail}, as_json=as_json)
@@ -3175,7 +3240,7 @@ def _start_detached(*, port: int, as_json: bool) -> None:
         )
         return
 
-    status = asyncio.run(service.status())
+    status = _service_status(service, rerun="theurian daemon start", as_json=as_json)
     if status.state is ServiceState.NOT_INSTALLED:
         _fail(
             "No Theurian service is registered, so there is nothing to start.",
@@ -3225,7 +3290,7 @@ def daemon_stop(
         )
         return
 
-    status = asyncio.run(service.status())
+    status = _service_status(service, rerun="theurian daemon stop", as_json=as_json)
     if status.state is ServiceState.NOT_INSTALLED:
         _fail(
             "No Theurian service is registered, so there is nothing to stop.",
@@ -3252,8 +3317,6 @@ def daemon_status(
     Side-effect-free and cheap: this is what the SessionStart hook calls, so it
     must stay well inside the latency budget (NFR-2).
     """
-    import asyncio  # noqa: PLC0415 - see above
-
     from theurian.cli.setup_commands import _executable  # noqa: PLC0415
     from theurian.daemon.instance import LOCK_FILENAME, probe_health  # noqa: PLC0415
     from theurian.domain.ports.daemon_manager import ServiceState  # noqa: PLC0415
@@ -3281,7 +3344,7 @@ def daemon_status(
         if service is None:
             state = ServiceState.UNKNOWN
         else:
-            status = asyncio.run(service.status())
+            status = _service_status(service, rerun="theurian daemon status", as_json=as_json)
             state = status.state
             service_id = status.service_identifier
 

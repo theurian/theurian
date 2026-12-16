@@ -61,10 +61,30 @@ def auth_rotate(
     pasted into an issue, a shared machine. Tightening a file's mode is not
     enough once its contents have been readable by someone else.
     """
-    from theurian.cli.commands import _emit, _fail  # noqa: PLC0415 - avoids a circular import
+    from theurian.cli.commands import (  # noqa: PLC0415 - avoids a circular import
+        _emit,
+        _fail,
+        _service_status,
+    )
 
     data_dir = default_data_dir()
     store = FileSecretStore(data_dir)
+
+    # Probed before the token is written (#1157): a probe that raised after the
+    # write ended the command with a new token on disk, the daemon still holding
+    # the old one, and a traceback in place of the report.
+    service = detect_manager(executable=_executable())
+    if service is not None:
+        status = _service_status(
+            service,
+            rerun="theurian auth rotate",
+            as_json=as_json,
+            failure=(
+                "Nothing was rotated: Theurian could not check whether its service is registered"
+            ),
+        )
+        if status.state is ServiceState.NOT_INSTALLED:
+            service = None
 
     token = generate_token()
     try:
@@ -138,7 +158,13 @@ def auth_rotate(
     # comes from `theurian doctor` rather than from here.
     env_remedy = _refresh_env_file(data_dir)
 
-    restarted, remedy = _restart_daemon(port=port)
+    # The daemon reads its token once, at startup. Until it restarts it keeps
+    # checking against the old one, so every client that correctly re-reads the
+    # file gets a 401 -- the exact failure rotation is supposed to prevent.
+    restarted = service is not None
+    if service is not None:
+        asyncio.run(service.restart())
+    remedy = _next_steps(restarted=restarted, port=port)
 
     _emit(
         {
@@ -240,29 +266,15 @@ def _refresh_env_file(data_dir: Path) -> list[str]:
     return []
 
 
-def _restart_daemon(*, port: int) -> tuple[bool, list[str]]:
-    """Restart the daemon so it picks up the new token.
-
-    The daemon reads its token once, at startup. Until it restarts it keeps
-    checking against the old one, so every client that correctly re-reads the
-    file gets a 401 — the exact failure rotation is supposed to prevent.
-    """
+def _next_steps(*, restarted: bool, port: int) -> list[str]:
     reload_shell = (
         f"Open a new shell, or re-source your profile, so ${TOKEN_ENV_VAR} picks up the new value."
     )
 
-    service = detect_manager(executable=_executable())
-    if service is not None:
-        status = asyncio.run(service.status())
-        if status.state is not ServiceState.NOT_INSTALLED:
-            asyncio.run(service.restart())
-            return True, [reload_shell]
-
-    if probe_health(port=port) is not None:
-        return False, [
-            "Restart the daemon: it read the old token at startup and will "
-            "reject the new one until it does.",
-            reload_shell,
-        ]
-
-    return False, [reload_shell]
+    if restarted or probe_health(port=port) is None:
+        return [reload_shell]
+    return [
+        "Restart the daemon: it read the old token at startup and will "
+        "reject the new one until it does.",
+        reload_shell,
+    ]
