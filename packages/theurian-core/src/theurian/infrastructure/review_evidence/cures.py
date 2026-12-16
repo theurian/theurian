@@ -77,12 +77,14 @@ COLLISION_CURE: Final = (
 #: refused. The write is the last step of an ingestion run, so the run is what
 #: gets repeated.
 #:
-#: **"the directory the message names" is what this said, and two of its three
-#: sites name a file.** ``fingerprints`` publishes it over a directory that
-#: could not be listed; ``_temporary_refusal``'s errno fallback names
-#: ``<record>.writing`` and :meth:`~..store.ReviewEvidenceStore._write_one`'s
-#: rename arm names the record -- and for either of those the mode to look at is
-#: the *parent's*. The sentence now covers both rather than describing one.
+#: **"the directory the message names" is what this said, and its sites name
+#: files too.** ``fingerprints`` names the path it could not examine;
+#: ``_temporary_refusal``'s errno fallback names ``<record>.writing``; and
+#: :meth:`~..store.ReviewEvidenceStore._write_one`'s rename arm and
+#: ``_landing_refusal``'s ``OSError`` branch name the record -- and for a file
+#: the mode to look at is the *parent's*. The sentence now covers both rather
+#: than describing one. ``git grep -n "^ *remedy=UNWRITABLE_CURE" --
+#: packages/theurian-core/src`` lists the sites.
 UNWRITABLE_CURE: Final = (
     "Make `.theurian/review/` readable and writable, and the same for the path the "
     "message names -- if that path is a file, it is the directory holding it whose "
@@ -98,8 +100,9 @@ UNWRITABLE_CURE: Final = (
 #: bytes or holds names -- a regular file, an archive somebody unpacked wrong, a
 #: directory link -- and nothing here can tell which or whose. The sibling cures
 #: below reach the same conclusion per *shape*; this one cannot ask, because the
-#: refusal that publishes it fires on ``Path.is_dir`` and never takes a mode.
-#: So the sentence is written for the widest case and says so.
+#: refusals that publish it fire on a ``stat`` that answered "not a directory"
+#: or ``ELOOP`` and never take a mode. So the sentence is written for the widest
+#: case and says so.
 #:
 #: ``ls -ld`` rather than ``ls -l``: the subject is the path itself and not what
 #: a directory at it would contain, and ``ls -l`` on a directory lists its
@@ -146,6 +149,28 @@ def planted_link_cure(relative: str) -> str:
         f"refuses a link at, this one is not derived state, so a write that followed "
         f"it would have truncated whatever it names and Theurian would recreate "
         f"neither."
+    )
+
+
+def looping_link_cure(relative: str) -> str:
+    """The cure for a symbolic link under the review directory that ``stat`` cannot follow.
+
+    A move and never a removal or a mode (WatchDog ruling on #1042 1d-3, Q2): no
+    permission makes ``ELOOP`` resolve, and nothing here can tell whose link it
+    is. Both verbs, for :data:`MISPLACED_ROOT_CURE`'s reason: the read walk that
+    refuses it is reached by ``review build`` and ``review ingest`` alike.
+
+    **Quoted, unlike its siblings' paths**: ``relative`` is a name found on disk
+    rather than one this build derived (T-24), so a U+202E in it must not reach
+    the terminal raw -- :func:`oversized_record_cure`'s reason.
+    """
+    return (
+        f"`ls -l {bounded_quote(f'.theurian/review/{relative}')}` prints where the symbolic "
+        f"link points: it loops, or chains through more links than the system follows, so "
+        f"it reaches no file or directory. Move it somewhere outside `.theurian/review/`, "
+        f"then run `theurian review build` again -- or `theurian review ingest`, if that "
+        f"is the command that refused. Do not delete it: nothing here can tell whose it "
+        f"is or what it was meant to name."
     )
 
 
