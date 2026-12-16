@@ -29,22 +29,32 @@ pytestmark = pytest.mark.unit
 
 @pytest.mark.parametrize("path", [ADR_0005, ADR_0038], ids=["ADR-0005", "ADR-0038"])
 def test_the_amended_record_carries_a_block_naming_adr_0039_and_lost_no_line(path: Path) -> None:
-    """A standing append-only guard against live ``origin/main``, not a check of this PR.
+    """A standing append-only guard against its merge base with ``origin/main``.
 
-    On a branch it goes RED when a line ``origin/main`` holds has gone. On ``main``
-    the working file *is* ``origin/main``, so there it cannot fail.
+    Not a check of this PR.
+
+    On a branch it goes RED when a line its merge base with ``origin/main`` holds has
+    gone. On ``main`` the working file *is* ``origin/main``, so there it cannot fail.
+    The merge base, not ``origin/main``'s tip: a maintenance branch cut at a release
+    tag (``release/0.6.x``) never had the lines ``main`` appended after the tag, and
+    the tip read them as lost, which failed the 0.6.1 gate on a record it never touched.
     """
     relative = path.relative_to(REPO_ROOT).as_posix()
-    base = _git("show", f"origin/main:{relative}").splitlines()
+    fork = _git("merge-base", "HEAD", "origin/main").strip()
+    # Empty, `show` would read `:path` from the index and the guard would hold vacuously.
+    assert fork, "HEAD shares no commit with origin/main; `git fetch origin main` first"
+    base = _git("show", f"{fork}:{relative}").splitlines()
     working = iter(path.read_text(encoding="utf-8").splitlines())
 
-    assert base, f"origin/main has no {relative}; `git fetch origin main` first"
+    assert base, f"{fork} has no {relative}"
     assert [
         block
         for block in _blockquotes(path)
         if block.startswith("Amended") and collapsed(ADR_0039_LINK) in block
     ]
-    assert all(line in working for line in base), "a line of origin/main's record is gone"
+    assert all(line in working for line in base), (
+        "a line of the record at its merge base with origin/main is gone"
+    )
 
 
 def test_adr_0005s_amendment_rests_on_the_rules_it_cites() -> None:

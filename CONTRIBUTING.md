@@ -27,7 +27,7 @@ know before your first pull request.
 ```sh
 git clone https://github.com/theurian/theurian
 cd theurian
-uv sync              # Python 3.13+, all extras
+uv sync              # Python 3.13, all extras
 uv run pytest        # ~275 tests, offline, a couple of seconds
 ```
 
