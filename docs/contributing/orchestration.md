@@ -458,8 +458,10 @@ quirks are recorded (see [The filing filter](#the-filing-filter)).
   bounds — the parse, the served corpus, a function nothing calls.
 - Re-run a mutation `KILLED` verdict single-worker when its only failure is a
   concurrency test; a multi-worker batch false-kills.
-- Clear `__pycache__` before believing a `SURVIVED` verdict. A stale `.pyc`
-  reports the unmutated behaviour.
+- Believe a `SURVIVED` verdict only from a fresh copy per mutation or from
+  `tools/mutate.py`'s verdict path, which clears `.pyc` around each mutation: a
+  test that starts Python with a scrubbed environment writes `.pyc` even under
+  `PYTHONDONTWRITEBYTECODE=1`. A stale `.pyc` reports the unmutated behaviour.
 - Pass `--with-git` to the mutation driver, quote the scope argument, and guard
   against "no tests ran" — pytest's exit 4 otherwise reads as a `KILLED`.
 - Read a batch of `HUNG` verdicts over a control that named no failing test as a

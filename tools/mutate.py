@@ -40,7 +40,7 @@ A prepared tree, which applies the mutation and then runs *nothing*, so you can:
         --file packages/theurian-core/src/theurian/domain/ranking.py \\
         --old 'reverse=True' --new 'reverse=False')
     sh "$tree/.mutate-run" packages/theurian-core/tests/unit/test_ranking.py -x
-    rm -rf "$(dirname "$tree")"
+    echo "left in place: $(dirname "$tree")"
 
 ``--prepare-tree`` writes the tree's absolute path to stdout and every other
 line to stderr, so ``$(...)`` captures the path and nothing else.
@@ -599,8 +599,8 @@ def _lend_git_objects(destination: Path) -> None:
         uv run python tools/mutate.py --prepare-tree --with-git --work-dir <git-dir> \\
             --file <f> --old <a> --new <b> --label wg
 
-    then, having cleared each tree's ``__pycache__`` (a stale ``.pyc`` left from
-    an earlier run is a recorded source of a false verdict), run each with::
+    then run each freshly prepared tree once (a stale ``.pyc`` left from an
+    earlier run is a recorded source of a false verdict) with::
 
         sh <dir>/tree-0/.mutate-run -q -rA --tb=no --continue-on-collection-errors
 
@@ -976,8 +976,8 @@ def _describe_prepared(
         _note("  mutation   none -- this is an unmutated baseline copy")
     _note("run any selection inside it, as many times as you like:")
     _note(f"  sh {shlex.quote(str(tree / _RUNNER_NAME))} <pytest args>")
-    _note("delete it when you are done:")
-    _note(f"  rm -rf {shlex.quote(str(root))}")
+    _note("left in place -- name it in your report; the orchestrator removes it:")
+    _note(f"  {shlex.quote(str(root))}")
     _note(
         "a selection tells you whether *that* test catches it. Only the verdict "
         "path -- this tool without --prepare-tree -- tells you whether anything does."
