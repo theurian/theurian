@@ -793,7 +793,7 @@ gate decides (row 9).
 | 3 | A duration | One gate read per hop: W found and decoded, an absent id not found | Body-free metadata read, so the cost does not scale with W's body (T-26); one read per endpoint per request. The found-versus-missing difference remains, and this ADR does not claim it is zero | A two-corpora timing measurement across hop counts, reported as a measurement. *Amended 2026-12-16: measured, and the face recorded ("Amended 2026-12-16", item 1)* |
 | 4 | A statistic over rows the caller may not see | A count over all stored edges or relations of a node | No pre-gate count is published, by `trace` or by `knowledge.status` | A schema walk of the trace response asserting no field is computed before the gate, plus equality |
 | 5 | An error that tells withheld from absent | At the start node; at a hop | The start refusal is `knowledge.get`'s absent-id refusal; a hop never errors on an endpoint, it withholds | A start at W against a start at an absent id: identical bytes; a hop to W against a hop to an absent id: identical response |
-| 6 | A resource consumed | Pre-gate rows read: relation rows naming W are read and dropped in A and do not exist in B | Bounded by 100 × the largest fan-out (decision 7); the per-row cost is the one `knowledge.get`'s `relations` already pays | A measurement of rows read per request on the dogfood corpus. *Amended 2026-12-16: measured, with a synthetic corpus at the limits ("Amended 2026-12-16", item 2)* |
+| 6 | A resource consumed | Pre-gate rows read: relation rows naming W are read and dropped in A and do not exist in B | Bounded by 100 × the largest fan-out (decision 7); the per-row cost is the one `knowledge.get`'s `relations` already pays | A measurement of rows read per request on the dogfood corpus. *Amended 2026-12-16: measured, with a synthetic corpus at the node limit ("Amended 2026-12-16", item 2)* |
 | 7 | Another tool reaching the same content | `knowledge.get` and `trace` on one item | `trace` publishes no relation field `knowledge.get` withholds and no item content at all (decision 7) | For every item in a corpus holding withheld rows, `trace`'s relations of it are a subset of `knowledge.get`'s |
 | 8 | State, lifecycle and concurrency | A v4 database under a v5 Core; a trace racing a rebuild, or an apply replacing the edges in place (decision 2) | Exact match at open (decision 4); one read session per request, and the active pointer read once, so a trace sees one state whole | A two-way open test; a trace racing either sees the old state or the new one, never both. *Amended 2026-12-16: both held ("Amended 2026-12-16", item 3)* |
 | 9 | A closed-set value decoded before the gate (#853's class) | A `TraceNodeType` or `RelationType` member a Core lacks, decoded before the hop's gate decides | `traceability_edges` rows are identical in A and B (3(b)), so their decode cannot differ; an item row or a `knowledge_relations` row naming W is the face #853 records, held by its per-database check, due before the first new member (ADR-0039) | A withheld row carrying an unknown member against an absent id: identical responses, the acceptance ADR-0039 *Compliance* item 3 states. *Amended 2026-12-16: deferred to #853, with trace's two faces named ("Amended 2026-12-16", item 4)* |
@@ -1497,10 +1497,23 @@ gate decides (row 9).
 >
 >    Rows materialised per request (`_RowMeter`; positive control 230/230).
 >
->    Synthetic corpus at `MAX_NODES`/`MAX_EDGES`: A=438 and B=238 at depth 2
->    and 4. The 200 are 100 withheld relation rows plus their 100 gate reads.
->    The responses are identical (100 nodes, truncated). Both are within the
->    100 × largest-fan-out bound (23500 for A, 13500 for B).
+>    Synthetic corpus at `MAX_NODES`: A=438 and B=238 at depth 2 and 4. The
+>    responses are identical: 100 nodes, 0 edges and 99 relations, with
+>    `truncated` set by the node limit, so 99 of `MAX_EDGES`' 500 are spent. The
+>    200 are 100 withheld relation rows plus their 100 gate reads.
+>
+>    `_RowMeter` counts pre-gate rows and gate reads together, and decision 7
+>    bounds them separately, so each is compared with its own bound. Pre-gate
+>    rows, the relation and edge listings, are 235 in A and 135 in B, within
+>    100 × the largest fan-out (23500 and 13500). Gate reads are 201 in A and
+>    106 in B, each of a distinct endpoint, within one read per endpoint per
+>    request; B's 106 materialise 101 rows, since the 5 endpoints its edges
+>    name do not exist there. The other 2 rows in each are the walk record and
+>    1 row read elsewhere. The script does not print this split, the read
+>    counts or the edge count. They were measured by a scratch script outside
+>    the tree, at `d672e77c`, a commit on the branch of #1154. It wraps
+>    `list_relations_by_literal_id`, `list_traceability_edges`,
+>    `get_item_exact_metadata` and `walk_record` in the same meter.
 >
 >    *On the branch of #1155:* Dogfood corpus at `e3b168e6` (26 items, 68
 >    revisions, 0 relations, 0 edges): 3 rows per request at depth 2 and 4.
@@ -1508,10 +1521,11 @@ gate decides (row 9).
 >
 >    The family is a resource the query consumes, bounded and recorded. It is
 >    the T-17a class (the store still holds the withheld rows), and no new
->    finding. The synthetic corpus is re-checked by item 1's command. The
->    dogfood corpus is a clone at `e3b168e6`, a commit on the branch of #1155,
->    in which `theurian project register` and `theurian migrate apply` have run
->    with `HOME` and `THEURIAN_DATA_DIR` pointed at scratch directories:
+>    finding. The synthetic corpus's totals are re-checked by item 1's command.
+>    The dogfood corpus is a clone at `e3b168e6`, a commit on the branch of
+>    #1155, in which `theurian project register` and `theurian migrate apply`
+>    have run with `HOME` and `THEURIAN_DATA_DIR` pointed at scratch
+>    directories:
 >
 >    ```sh
 >    PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -B tools/measure/trace_two_corpora_timing.py \
