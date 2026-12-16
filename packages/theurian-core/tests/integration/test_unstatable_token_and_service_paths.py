@@ -14,6 +14,7 @@ The adapters get a runner that fails the test on any command, so no
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import errno
 import json
 import os
@@ -368,12 +369,13 @@ def _unstatable_config(tmp_path: Path, shape: str) -> Iterator[tuple[ClaudeCodeM
         yield config, errno.ELOOP
         return
     config.path.write_text(_CONFIG_BODY, encoding="utf-8")
-    with _mode(home, 0o000):
+    with _mode(config.path if shape == "file-000" else home, 0o000):
         yield config, errno.EACCES
 
 
 _CONFIG_SHAPES: Final = (
     pytest.param("home-000", marks=_NEEDS_MODES),
+    pytest.param("file-000", marks=_NEEDS_MODES),
     "over-long-home",
     pytest.param("leaf-self-loop", marks=_NEEDS_SYMLINKS),
 )
@@ -414,7 +416,7 @@ def _mcp_connection_only(context: SetupContext) -> SetupService:
 def test_the_mcp_connection_step_cannot_check_a_config_the_os_will_not_stat(
     tmp_path: Path, shape: str
 ) -> None:
-    """Reading it as no entry made the step ``missing``, and a later apply installs over it.
+    """Reading it as no entry made the step ``missing``, and the apply then ran ``claude mcp add`` unasked.
 
     The config here holds a ``theurian`` entry that differs from the one the
     step would write, so ``conflicting`` is the answer a readable config gives
@@ -441,6 +443,41 @@ def test_an_unexaminable_claude_config_reports_serena_not_detected_not_a_traceba
         report = SetupService(context, steps=()).run(SetupRequest(dry_run=True)).to_json()
 
     assert (report["state"], report["serenaDetected"]) == ("plan-built", False)
+
+
+class _RecordingRunner(_ClaudeOnPathRunner):
+    def __init__(self) -> None:
+        self.commands: list[list[str]] = []
+
+    @override
+    def run(
+        self,
+        args: Sequence[str],
+        *,
+        timeout: float = 20.0,  # noqa: ARG002
+        env: Mapping[str, str] | None = None,  # noqa: ARG002
+    ) -> CommandResult:
+        self.commands.append(list(args))
+        return CommandResult(exit_code=0, stdout="", stderr="")
+
+
+@pytest.mark.parametrize("shape", _CONFIG_SHAPES)
+def test_a_real_run_over_an_unexaminable_claude_config_awaits_consent_and_asks_claude_nothing(
+    tmp_path: Path, shape: str
+) -> None:
+    """At 2f4b6b69 a 0o000 config file read as no entry: the run was ``degraded`` and ran ``claude mcp add``.
+
+    The consent gate only holds if an unreadable config is ``conflicting``, not ``missing``.
+    """
+    runner = _RecordingRunner()
+    with _unstatable_config(tmp_path, shape) as (config, _):
+        context = _setup_context(tmp_path, home=config.path.parent)
+        context = dataclasses.replace(
+            context, mcp_config=ClaudeCodeMcpConfig(home=config.path.parent, runner=runner)
+        )
+        report = _mcp_connection_only(context).run(SetupRequest()).to_json()
+
+    assert (report["state"], runner.commands) == ("awaiting-consent", [])
 
 
 class _Blocked(BaseException):
