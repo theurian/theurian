@@ -1465,13 +1465,17 @@ gate decides (row 9).
 >    further runs gave +7.6..+25.0 µs, |Δ|/MAD 0.08–1.2. The sign was positive
 >    in 16 of 16 comparisons across 4 runs.
 >
->    Wire channel (in-process `mcp_session`, N=300, one W per request): six
->    runs at the same counts. One is the run above, and five are at
->    `d672e77cc411`, a commit on the branch of #1154. Between the two commits,
->    `packages/theurian-core/src/`, the script and the test helpers it imports
->    are unchanged. Δmedian A−B ran from −76.0 to +264.3 µs, and |Δ|/MAD from
->    0.00 to 0.26. The sign was positive in 17 of 24 comparisons across 6 runs,
->    and per run in 1, 4, 3, 3, 3 and 3 of 4.
+>    Wire channel (in-process `mcp_session`, N=300, one W per request): seven
+>    runs at the same counts. One is the run above, five are at
+>    `d672e77cc411`, a commit on the branch of #1154, and one is at
+>    `f323829a2a14`, a commit on the branch of #1154. Across the three
+>    commits, `packages/theurian-core/src/` is unchanged. Between the last
+>    two, the script differs only in its row-read and print code (the
+>    `split k=…` lines), and the test helpers it imports are unchanged.
+>    Δmedian A−B ran from −76.0 to +264.3 µs, and
+>    |Δ|/MAD from 0.00 to 0.30; these are the ranges of these runs, not
+>    bounds. The sign was positive in 21 of 28 comparisons across 7 runs, and
+>    per run in 1, 4, 3, 3, 3, 3 and 4 of 4.
 >
 >    The direct-channel difference has two terms. At every k, A reads one more
 >    `list_relations_by_literal_id` row and one more `get_item_exact_metadata`
