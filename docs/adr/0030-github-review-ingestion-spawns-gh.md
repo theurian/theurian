@@ -134,6 +134,17 @@ the absence was already better than.
 | 9 | **`gh` absent, or present and unauthenticated, is a graded refusal envelope with a remedy — never a traceback.** The child's stderr surfaces **only inside that envelope**, never straight to a log or a caller. | The failure the product already has a shape for: `requirements-analysis.md:328-329` records `Degraded` as "a success-with-warnings terminal state, not a failure: a missing `gh` token must not prevent local knowledge from working." Ingestion is the optional capability; the rest of the product keeps working. The stderr half is the `GH_DEBUG=api` shape — a debug-verbose child can print request detail, and the environment constant of clause 4 excludes `GH_DEBUG`, so the two halves close it together. | A test for each of the two states asserting a refusal envelope carrying a remedy and no traceback, and a test that child stderr reaches no sink outside the envelope. Slice 1. |
 | 10 | **A per-response byte cap, as a named constant, with a typed refusal when a response exceeds it — and the read shape that makes the cap real: the child's output is read incrementally against the cap, not accumulated first and measured after.** | An unbounded `capture_output` of third-party bodies is the same unbounded-work class clause 7 covers for request count, one layer down: a repository's comment bodies are content Theurian does not control. The product already records a bar for a bounded read — `MAX_SOURCE_FILE_BYTES` (8 MiB, `security/paths.py:45`), used by `ingestion_service.py:180` — so the cap is set beside a recorded number rather than invented. | A test that a response past the constant is refused with the typed refusal and not truncated silently, and a test that the read does not buffer the whole response before deciding, spelled so it can fail **and so a wrong implementation reddens rather than hangs**: a child that emits the cap and then blocks, with the assertion under a **bounded wait** — an implementation that accumulates first exceeds the deadline and fails; one that reads incrementally refuses at the cap and returns inside it. Slice 1. |
 
+> **Amended after #1174
+> ([PR #1181](https://github.com/theurian/theurian/pull/1181)).** Clause 10's
+> "used by `ingestion_service.py:180`" now reads "applied to every ingested
+> source by `security/paths.py::read_source_file`". Line 180 was ingestion's
+> discovery-time size skip, which #1174 removed;
+> `application/ingestion_service.py` no longer names `MAX_SOURCE_FILE_BYTES`.
+> `_ingest_one` calls `read_source_file` for every source, and that function
+> checks `st_size` before reading and the byte count after. The clause's
+> reasoning is unchanged: the product records a bar for a bounded read, and
+> the cap is set beside it.
+
 #### The attack class clause 4 exists for, measured
 
 Three runs, quoted from the design consult of **2026-09-05, `gh` 2.86.0**. Runs B
