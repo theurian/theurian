@@ -91,11 +91,12 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     once the SDK's `Error executing tool <name>: ` prefix is removed
     (`test_a_start_at_w_is_refused_as_an_absent_id_is_and_as_get_refuses_it`).
     An alias id answers as absent, where `knowledge.get` resolves it
-    (`test_an_alias_at_the_start_answers_as_absent_though_get_resolves_it`), and
-    so does a malformed id, where `knowledge.get` answers "`itemId` is not a
-    usable identifier"
-    (`test_a_malformed_start_answers_as_absent_where_get_names_the_identifier`,
-    over one id with a space and one with a control character).
+    (`test_an_alias_at_the_start_answers_as_absent_though_get_resolves_it`). A
+    `knowledge` start that is not a valid item id is refused by the input
+    schema when empty and as absent from 1 to 1,000 characters, where
+    `knowledge.get` answers differently; `docs/protocol/mcp-tools.md` states
+    the three bands
+    (`test_a_malformed_start_is_refused_on_the_wire_as_each_tool_judges_it`).
   - **`system.capabilities` publishes `traceability: true`.** Its schema
     description changes with it: the flag said whether any tool answers FR-T3's
     questions, and now says whether `knowledge.trace` serves this walk, and

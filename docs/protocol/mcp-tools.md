@@ -487,13 +487,21 @@ endpoints when `includeUnapproved` is `false`; one that is absent, withheld or
 has no current revision is published and counted nowhere. A `knowledge` start
 that fails that judgement is refused with the message `knowledge.get` gives for
 an absent id, after the SDK's `Error executing tool knowledge.trace: `, so a
-withheld start and an absent one read the same (SEC-13). A start of up to 1,000
-characters that is not a valid item id is refused the same way, as absent, where
-`knowledge.get` answers "`itemId` is not a usable identifier"
-(`test_knowledge_trace.py`'s
-`test_a_malformed_start_answers_as_absent_where_get_names_the_identifier`). No
-title, body or excerpt of any item is published: content is read through
-`knowledge.get`.
+withheld start and an absent one read the same (SEC-13). A `knowledge` start
+that is not a valid item id is answered by its length, and differently from
+`knowledge.get`:
+
+- empty: refused by the input schema (`startId`'s `minLength` 1);
+- 1 to 200 characters: the absent-id refusal, where `knowledge.get` answers
+  "`itemId` is not a usable identifier";
+- 201 to 1,000 characters: the absent-id refusal, where `knowledge.get`'s input
+  schema refuses it (`itemId`'s `maxLength` 200).
+
+`test_knowledge_trace.py`'s
+`test_a_malformed_start_is_refused_on_the_wire_as_each_tool_judges_it` holds
+each band through the SEC-12 middleware, at an empty start, an id with a space,
+one with a control character, and 201 and 1,000 characters. No title, body or
+excerpt of any item is published: content is read through `knowledge.get`.
 
 **Seven fields describe the recorded edges, not the walk.** Each of the four
 booleans reads `false` also when no walk is recorded.

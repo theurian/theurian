@@ -1662,14 +1662,16 @@ gate decides (row 9).
 >    `test_a_start_at_w_is_refused_as_an_absent_id_is_and_as_get_refuses_it`.
 >    Row 5's "identical bytes" compares two `knowledge.trace` starts, which
 >    share the prefix, and holds as written.
-> 2. **A malformed `knowledge` start answers as absent, where `knowledge.get`
->    names the identifier** (decision 7's same sentence, which speaks of absent
+> 2. **A malformed `knowledge` start is answered by its length, and `knowledge.get`
+>    answers it differently** (decision 7's same sentence, which speaks of absent
 >    and withheld ids only). `_Walk.item` (`mcp/trace.py`) turns the
 >    `InvalidIdentifierError` into no row, so the start is refused as an absent
->    one; `knowledge.get` answers "`itemId` is not a usable identifier".
->    `test_a_malformed_start_answers_as_absent_where_get_names_the_identifier`
->    holds both answers, for one id with a space and one with a control
->    character. As `knowledge_get`'s comment (`mcp/tools.py`) records, every
+>    one, unless it is empty or over 1,000 characters, which the input schema
+>    refuses. The three bands, and how `knowledge.get` answers each, are in
+>    [`mcp-tools.md`](../protocol/mcp-tools.md) under `knowledge.trace`;
+>    `test_a_malformed_start_is_refused_on_the_wire_as_each_tool_judges_it`
+>    holds each at one or two strings, through the SEC-12 middleware. As
+>    `knowledge_get`'s comment (`mcp/tools.py`) records, every
 >    stored id passed that validation, so a string failing it names no item,
 >    withheld or otherwise.
 > 3. **`_closed_value` is referenced by its name** (decision 8's
