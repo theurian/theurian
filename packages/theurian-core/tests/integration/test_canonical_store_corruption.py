@@ -275,8 +275,9 @@ UNDETECTED_UNDERREPORT: Final = frozenset(
 #: `knowledge.get` call the same ``COUNT`` on every request, so they answer over
 #: these cells identically, and a set naming only the tool whose behaviour
 #: changed would leave the other two free to start refusing without a word.
-#: `knowledge.trace` (#1034) is a fourth: it reads no migration history, so it
-#: answers over these cells as the others do.
+#: `knowledge.trace` (#1034) is a fourth: it reads the migration history only to
+#: refuse a start, through `_measure_integrity`'s same ``COUNT``, which decodes no
+#: cell, so it answers over these cells as the others do.
 ANSWERED_CLEAN_OVER_A_DAMAGED_CELL: Final = frozenset(
     {
         ("knowledge.search", "migration_history", "migration_id"),
