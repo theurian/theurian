@@ -836,10 +836,11 @@ not its message, which carries whatever the OS put in it
 `::test_a_rotation_survives_an_env_file_the_os_will_not_let_it_write` each assert
 all three together;
 `::test_the_refusal_names_the_kind_of_failure_and_not_what_the_os_said` holds the
-message out). `_restart_daemon` restarts only where
+message out). `auth_rotate` restarts only where
 `detect_manager` finds a service manager and that manager reports the service as
 something other than not-installed; otherwise the command answers
-`daemonRestarted: false` and names the restart in `nextSteps`. A halted run has
+`daemonRestarted: false` and, when a daemon answers on `--port` (7419 by
+default), names the restart in `nextSteps`. A halted run has
 usually stopped before daemon-service registered anything, so that is the arm an
 operator acting on a halted report reaches.
 
@@ -851,7 +852,7 @@ holds is the expansion, taken once at its own startup, which is the third
 participant `auth_commands`' module docstring names alongside the file and the
 daemon: a shell that has already sourced `~/.theurian/env` ran its `$(cat …)`
 then, and a running client session expanded `${THEURIAN_MCP_TOKEN}` then. Both
-keep the old value until re-sourced or restarted, and `_restart_daemon` returns
+keep the old value until re-sourced or restarted, and `_next_steps` returns
 that instruction on every path it can take — including the one where the restart
 succeeded.
 
