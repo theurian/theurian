@@ -233,8 +233,11 @@ REFUSALS_WITHOUT_A_REMEDY: Final = frozenset(
 #: `knowledge_items.item_id` above: no detector reads `traceability_edges`, the
 #: failure is on derived state in the safe direction, and no published claim turns
 #: false (`recordedEdgesWalked` is not a count of edges stored, and
-#: `recordedEdgesCoverage` is `not-claimed`). The detector's missing reach is
-#: tracked in #1153.
+#: `recordedEdgesCoverage` is `not-claimed`). That direction holds for the damage
+#: planted here, a value outside the column's set: a `target_type` rewritten to
+#: another member, `knowledge` to `code`, would publish its id as a code node past
+#: `_edge_passes`'s knowledge-only gate -- a write to the state database, not run.
+#: The detector's missing reach is tracked in #1153.
 UNDETECTED_UNDERREPORT: Final = frozenset(
     {
         ("knowledge.search", "knowledge_items", "item_id"),
