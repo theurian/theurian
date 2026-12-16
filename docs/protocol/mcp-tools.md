@@ -1361,3 +1361,26 @@ Each of the three is named as BREAKING in the Core changelog by the release that
 ships SEC-12, under that release's `### Changed`. That entry is what protects an
 integrator, and it is **not written yet** — it lands with the release commit, not
 with this section.
+
+**`system.capabilities.traceability`'s change of meaning is the ninth, exempted
+on `milestone`'s form** ([#1034](https://github.com/theurian/theurian/issues/1034)).
+Through 0.6.0 the schema said the flag reports "whether any tool answers FR-T3's
+questions — which code implements a spec, which tests verify one";
+[#1140](https://github.com/theurian/theurian/pull/1140) (`45c8451e`) made it
+`true` and narrowed it to whether `knowledge.trace` serves a bounded traversal,
+claiming none of those questions. A client written against 0.6.0 that reads
+`true` would believe FR-T3 is served. Three facts ground the exemption. The flag
+was `false` in every released Core tag, so no release published `true` under
+the old meaning: the loop below prints
+`"traceability": False` for each of the 31, `core-v0.1.0.dev0` through
+`core-v0.6.0`. No plugin reads it: `git grep -n -w traceability -- plugins/`
+finds a `keywords` entry in the plugin manifest and README prose naming
+`knowledge.trace`. And Core is pre-1.0, the second shared leg above. **Scoped to
+`traceability` alone**: it says nothing about any other capability, and the
+BREAKING changelog entry is what tells an integrator.
+
+```sh
+for t in $(git tag -l 'core-v*'); do
+  echo "$t $(git grep -h -o -E '"traceability": *[A-Za-z]+' "$t" -- packages/theurian-core/src)"
+done
+```

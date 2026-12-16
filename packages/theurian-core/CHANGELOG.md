@@ -97,16 +97,24 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     `knowledge.get` answers differently; `docs/protocol/mcp-tools.md` states
     the three bands
     (`test_a_malformed_start_is_refused_on_the_wire_as_each_tool_judges_it`).
-  - **`system.capabilities` publishes `traceability: true`.** Its schema
-    description changes with it: the flag said whether any tool answers FR-T3's
-    questions, and now says whether `knowledge.trace` serves this walk, and
-    claims none of them
-    (`test_traceability_is_published_true_with_a_sentence_claiming_only_the_trace`;
-    `test_mcp_tools.py`'s `test_capabilities_report_what_is_and_is_not_built`).
-    The published tool set is eleven
+  - **The published tool set is eleven**
     (`tests/e2e/test_daemon_single_instance.py::test_the_tool_set_is_exactly_the_published_eleven`).
 
 ### Changed
+
+- **BREAKING — `system.capabilities`' `traceability` changes meaning, and is
+  `true`** ([#1034](https://github.com/theurian/theurian/issues/1034)). Old
+  meaning, `false` in every release through 0.6.0: whether any tool answers
+  FR-T3's questions, which code implements a spec and which tests verify one.
+  New meaning: whether `knowledge.trace` serves a bounded walk of the recorded
+  edges and relations, claiming none of FR-T3's questions. A 0.6.0 client
+  reading `true` would believe FR-T3 is served. `protocolVersion` stays
+  `theurian/v1` by an exemption scoped to this flag
+  (`docs/protocol/mcp-tools.md`, "Changing this contract"). The new description
+  is in `schemas/mcp/system-capabilities-response.schema.json`;
+  `test_knowledge_trace.py`'s
+  `test_traceability_is_published_true_with_a_sentence_claiming_only_the_trace`
+  holds it and the value.
 
 - **BREAKING — `migrate apply --json` can publish `traceability: null` on a
   successful apply** ([#1101](https://github.com/theurian/theurian/issues/1101)).
