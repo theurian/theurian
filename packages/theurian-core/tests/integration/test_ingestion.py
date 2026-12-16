@@ -212,6 +212,121 @@ def test_a_source_the_os_will_not_stat_fails_only_its_own_document(
     assert failure["reason"].startswith(reason), failure
 
 
+@pytest.fixture
+def cli_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, CliRunner]:
+    root = tmp_path / "repo"
+    root.mkdir()
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("THEURIAN_DATA_DIR", str(tmp_path / "datadir"))
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=root, check=True, capture_output=True)  # noqa: S607
+    monkeypatch.chdir(root)
+    runner = CliRunner()
+    assert runner.invoke(app, ["init", "--json"], catch_exceptions=False).exit_code == 0
+    _write(root, "knowledge/readable.md", "# Readable\n")
+    _write(root, "specifications/spec.md", "# Spec\n")
+    return root, runner
+
+
+#: Per shape: the source root planted, the errno its ``stat`` meets, the sibling's document.
+_UNSTATABLE_ROOTS = {
+    "link-into-mode-000": ("knowledge", errno.EACCES, ".theurian/specifications/spec.md"),
+    "self-loop-link": ("specifications", errno.ELOOP, ".theurian/knowledge/readable.md"),
+}
+
+
+@pytest.mark.parametrize(
+    "shape",
+    [
+        pytest.param(
+            "link-into-mode-000",
+            marks=pytest.mark.skipif(
+                _CANNOT_BE_REFUSED_BY_A_MODE or sys.platform == "win32",
+                reason="POSIX permission bits and symlinks, and not as root",
+            ),
+        ),
+        pytest.param(
+            "self-loop-link",
+            marks=pytest.mark.skipif(
+                sys.platform == "win32", reason="symlinks need privileges on Windows"
+            ),
+        ),
+    ],
+)
+def test_a_source_root_the_os_will_not_stat_fails_the_run_and_spares_its_sibling(
+    cli_project: tuple[Path, CliRunner], shape: str
+) -> None:
+    """#1042: a source root the OS will not stat must fail the run under its own name.
+
+    At 39425e32, with ``.theurian/knowledge`` a link into a mode-000 directory, ``ingest
+    --json`` raised ``PermissionError`` on 3.13 and published ``succeeded: true`` at exit 0 on
+    3.14; a self-loop link at ``.theurian/specifications`` exited 0 on both.
+    """
+    root, runner = cli_project
+    subdirectory, refusal, sibling = _UNSTATABLE_ROOTS[shape]
+    planted = root / ".theurian" / subdirectory
+    locked = root / "locked"
+    locked.mkdir()
+    planted.rename(locked / "inner")
+    if shape == "self-loop-link":
+        planted.symlink_to(planted.name)
+    else:
+        planted.symlink_to("../locked/inner")
+        locked.chmod(0o000)
+    try:
+        with pytest.raises(OSError) as refused:
+            planted.stat()
+        assert refused.value.errno == refusal, "the plant carries its shape"
+        result = runner.invoke(app, ["ingest", "--json"], catch_exceptions=False)
+    finally:
+        locked.chmod(0o755)
+
+    report = json.loads(result.stdout)
+    assert result.exit_code == 4, report
+    assert (report["succeeded"], report["failed"]) == (False, 1), report
+    [failure] = report["failures"]
+    assert failure["path"] == f".theurian/{subdirectory}"
+    assert failure["reason"].startswith(f"unreadable: [Errno {refusal}]"), failure
+    assert [d["path"] for d in report["documents"]] == [sibling]
+
+
+_ABSENT_ROOT_STDOUT = """\
+{
+  "documents": [
+    {
+      "contentType": "text/markdown",
+      "parser": "markdown",
+      "path": ".theurian/knowledge/readable.md",
+      "structured": true,
+      "title": "Readable"
+    }
+  ],
+  "failed": 0,
+  "failures": [],
+  "ingested": 1,
+  "skipped": 0,
+  "succeeded": true,
+  "unchanged": 0,
+  "warnings": []
+}
+"""
+
+
+def test_an_absent_source_root_is_still_skipped_silently(
+    cli_project: tuple[Path, CliRunner],
+) -> None:
+    """The control beside the refusals above: a project without ``.theurian/specifications``
+    must not fail every ingest. GREEN at 39425e32 on 3.13 and 3.14."""
+    root, runner = cli_project
+    absent = root / ".theurian" / "specifications"
+    absent.rename(root / "set-aside")
+    with pytest.raises(FileNotFoundError):
+        absent.stat()
+
+    result = runner.invoke(app, ["ingest", "--json"], catch_exceptions=False)
+
+    assert (result.exit_code, result.stdout) == (0, _ABSENT_ROOT_STDOUT)
+
+
 def test_invalid_utf8_fails_only_its_own_document(project: Path) -> None:
     (project / ".theurian/knowledge/architecture/bad.md").write_bytes(b"\xff\xfe not utf8")
     _write(project, "knowledge/architecture/good.md", "# Good\n")
