@@ -1221,6 +1221,26 @@ def test_oversized_file_is_refused(project_root: Path, monkeypatch: pytest.Monke
     assert exc.value.observed == 64
 
 
+def test_an_oversized_source_is_refused_before_its_bytes_are_read(
+    project_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The ``st_size`` check is the only bound that keeps an oversized source out of
+    memory (SEC-8, T-6): the post-read re-check raises the same error, so only a
+    read that must not happen tells the two apart."""
+    big = project_root / ".theurian" / "knowledge" / "big.md"
+    with big.open("wb") as handle:
+        handle.truncate(MAX_SOURCE_FILE_BYTES + 1)
+
+    def _read(self: Path) -> bytes:
+        raise AssertionError("an oversized source was read")
+
+    monkeypatch.setattr(pathlib.Path, "read_bytes", _read)
+
+    with pytest.raises(InputTooLargeError) as exc:
+        read_source_file(project_root, ".theurian/knowledge/big.md")
+    assert exc.value.observed == MAX_SOURCE_FILE_BYTES + 1
+
+
 @pytest.mark.parametrize(
     "limit_name",
     [

@@ -31,6 +31,7 @@ from theurian.infrastructure.filesystem.parsers.registry import (
     detect_media_type,
 )
 from theurian.infrastructure.review_evidence import EvidenceKind, record_path
+from theurian.security.paths import MAX_SOURCE_FILE_BYTES
 
 pytestmark = pytest.mark.integration
 
@@ -129,6 +130,21 @@ def test_one_bad_document_does_not_stop_the_run(project: Path) -> None:
     assert len(report.documents) == 2
     assert len(report.failures) == 1
     assert report.failures[0].path.endswith("broken.yaml")
+    assert not report.succeeded
+
+
+def test_a_source_over_the_size_cap_is_a_failure_not_a_silent_drop(project: Path) -> None:
+    """Dropping an oversized source at discovery published ``failed: 0`` at exit 0 with the
+    document in neither ``documents`` nor ``failures`` (#1174). The file is real and over the
+    cap: shrinking the cap by patch would pass a small file the old discovery filter kept."""
+    _write(project, "knowledge/architecture/good.md", "# Good\n")
+    oversized = _write(project, "knowledge/architecture/huge.md", "")
+    with oversized.open("r+b") as handle:
+        handle.truncate(MAX_SOURCE_FILE_BYTES + 1)
+
+    report = _ingest(project)
+
+    assert [f.path for f in report.failures] == [".theurian/knowledge/architecture/huge.md"]
     assert not report.succeeded
 
 

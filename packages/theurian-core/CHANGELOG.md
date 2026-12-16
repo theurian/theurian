@@ -220,6 +220,21 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
 
 ### Fixed
 
+- **`theurian ingest` now reports a source file over the 8 MiB size cap as a
+  failure instead of leaving it out of the result**
+  ([#1174](https://github.com/theurian/theurian/issues/1174)). Discovery
+  dropped any source over `MAX_SOURCE_FILE_BYTES` before it was read, so the
+  file appeared in no field. On a project holding `.theurian/knowledge/a.md`
+  and a `big.md` of 8 MiB plus one byte, the run exited 0 with
+  `succeeded: true`, `ingested: 1`, `failed: 0` and `failures: []`; this was
+  measured on Python 3.13.18 at cb82b5fc, and the issue records the same
+  result on Python 3.14.10 at fefc98b0 and on Python 3.13.18 at 39425e32.
+  Discovery no longer filters by size, and `read_source_file` refuses the
+  file. The same project now exits 4 with `succeeded: false`, `failed: 1`, and
+  a `failures` entry naming `.theurian/knowledge/big.md` with `source file
+  size exceeded: limit 8388608, observed …`. A script that read the exit code
+  and got 0 for such a tree now gets 4.
+
 - **In #1101's race, a `migrate apply` that walked an older `HEAD` no longer
   replaces the newer walk a concurrent apply recorded, when its read of the
   stored walk succeeded** ([#1101](https://github.com/theurian/theurian/issues/1101);
