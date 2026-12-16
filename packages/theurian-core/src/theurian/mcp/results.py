@@ -41,7 +41,7 @@ from theurian.domain.retrieval import EXCERPT_CHARS, RaptorPathSegment, excerpt
 #: every result this daemon returns, from anywhere in the process, with no test
 #: naming the line that did it. `MappingProxyType` makes that a `TypeError` at
 #: the mutation rather than a disclosure at the wire. Spreading it (`**SAFETY`)
-#: is unchanged, which is how all three call sites use it.
+#: is unchanged, which is how all four sites that attach it to a payload use it.
 SAFETY: Final[Mapping[str, object]] = MappingProxyType(
     {
         "contentClassification": "untrusted-knowledge",
