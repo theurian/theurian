@@ -868,12 +868,14 @@ def test_the_real_propose_change_handler_names_the_current_revision_for_an_in_vi
 def test_the_real_knowledge_trace_handler_reads_no_body_at_a_start_or_a_hop(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, start: ItemId, refused: bool
 ) -> None:
-    """The shipped ``knowledge.trace`` reads no body at its start, at a recorded-edge
-    endpoint or at a relation hop, withheld or not: its response carries none (T-26
-    Face 5, SEC-13). The visible start reaches a deprecated and a draft endpoint by
-    edge and relation, so a body read inside the endpoint gate counts here; the
-    visible case's zero keeps the withheld cases' zero from being a handler that
-    never reads.
+    """The shipped ``knowledge.trace`` reads no body at its start or at a recorded-edge
+    endpoint, counted on ``get_item``, ``get_item_exact`` and ``current_revision``: its
+    response carries none (T-26 Face 5, SEC-13). The visible start reaches a deprecated
+    and a draft endpoint by edge, so a body read inside the endpoint gate counts here;
+    the visible case's zero keeps the withheld cases' zero from being a handler that
+    never reads. A relation hop is not driven here (the fixture's one relation points
+    at a withheld item and the edge hops have already memoised both endpoints);
+    ``test_relation_gate_reads_no_body_*`` pin the relation gate.
     """
     registry = _registered_project(tmp_path, withheld_status=KnowledgeStatus.DEPRECATED)
     database = ProjectPaths.of(tmp_path).database_for(STATE)
