@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from theurian.application import okf_export
 from theurian.application.okf_export import (
     OkfExporter,
     OkfExportError,
@@ -139,3 +140,74 @@ def test_a_leaf_that_fails_for_a_reason_with_no_known_cure_is_given_none(
     assert "shorter name" not in refusal.remedy
     assert "Check that you can" not in refusal.remedy
     assert "rm " not in refusal.remedy
+
+
+def test_eperm_from_the_leaf_probe_is_given_the_search_cure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """macOS TCC can pass the CLI's ``readable`` check and then refuse with ``EPERM``;
+    the CHANGELOG publishes that this gets the same cure as ``EACCES``.
+    """
+    target = tmp_path / "bundle"
+    real_stat = Path.stat
+
+    def _eperm_from_the_leafs_lstat(self: Path, *, follow_symlinks: bool = True) -> os.stat_result:
+        if self == target and not follow_symlinks:
+            raise OSError(errno.EPERM, os.strerror(errno.EPERM), str(self))
+        return real_stat(self, follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr(Path, "stat", _eperm_from_the_leafs_lstat)
+
+    refusal = _refusal(target)
+
+    assert os.strerror(errno.EPERM) in str(refusal)
+    assert f"Check that you can search {tmp_path}: `ls -ld {tmp_path}`" in refusal.remedy
+    assert "no cure for that is known here" not in refusal.remedy
+    assert "rm " not in refusal.remedy
+
+
+def test_eperm_from_the_targets_listing_is_given_the_read_cure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The listing is the one call whose cure names the target itself, and ``EPERM``
+    reaches it as it reaches the leaf probe.
+    """
+    target = tmp_path / "bundle"
+    target.mkdir()
+    real_iterdir = Path.iterdir
+
+    def _eperm_from_the_targets_listing(self: Path):  # type: ignore[no-untyped-def]
+        if self == target:
+            raise OSError(errno.EPERM, os.strerror(errno.EPERM), str(self))
+        return real_iterdir(self)
+
+    monkeypatch.setattr(Path, "iterdir", _eperm_from_the_targets_listing)
+
+    refusal = _refusal(target)
+
+    assert os.strerror(errno.EPERM) in str(refusal)
+    assert f"Check that you can read {target}: `ls -ld {target}`" in refusal.remedy
+    assert "no cure for that is known here" not in refusal.remedy
+    assert "rm " not in refusal.remedy
+
+
+def test_a_loop_that_appears_above_the_target_after_the_ancestors_are_made_is_refused_early(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Models the #577 swap window: the ancestor step has run, then ``loop -> loop``
+    appears above the target. 0.6.0 refused it only at the staging ``mkdir``, with a
+    write cure, after the corpus was read; the target guard now refuses it first,
+    with no cure, because ``ELOOP`` is not a cause it knows.
+    """
+    monkeypatch.setattr(okf_export, "_create_the_canonical_ancestors", lambda _target: None)
+    loop = tmp_path / "loop"
+    loop.symlink_to("loop")
+
+    refusal = _refusal(loop / "bundle")
+
+    assert "could not even be checked" in str(refusal)
+    assert os.strerror(errno.ELOOP) in str(refusal)
+    assert "no cure for that is known here" in refusal.remedy
+    assert "rm " not in refusal.remedy
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["loop"], "a staging directory was left"
+    assert loop.is_symlink()

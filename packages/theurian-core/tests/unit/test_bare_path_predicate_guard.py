@@ -203,7 +203,11 @@ ALLOWED: Final[dict[Key, str]] = {
         "and a loop), `_the_canonical_target` kept only the loop, and on it this `False` is "
         "what the `unusable-ancestor` refusal and its repoint cure name. The probe in its "
         "place fell through to the no-blocker arm, whose cure blames the parent's mode. "
-        "EIO was not driven."
+        "EIO was not driven. Inside the #577 window a link whose target denies search "
+        "reaches this site too (link to `locked/inner`, `locked` at 0o600, EACCES passed "
+        "in): pathlib's `is_dir` raised and gave `ancestors-not-created` on 3.13, and "
+        "answered `False` and gave `unusable-ancestor` with the repoint cure on 3.14; the "
+        "probe in its place gave `ancestors-not-created` on both."
     ),
     ("application/okf_export.py", "_refuse_the_target_the_rename_met", "is_symlink", 1): (
         "It runs only on the publishing rename's ENOTDIR. With a regular file planted at the "
