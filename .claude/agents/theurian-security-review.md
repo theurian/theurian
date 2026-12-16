@@ -81,12 +81,13 @@ CRITICAL, which is reported as one whatever perspective it came from.
 Reproduce a finding by running, and run every perturbation somewhere no one else
 is reading. A teeth-check or a timing re-attack that mutates source — reverting a
 fixed line, planting a probe row — belongs in a fresh `git clone` at a non-dot
-path (`git fetch origin main`, `PYTHONDONTWRITEBYTECODE=1` in a fresh copy, so
-no stale `.pyc` exists to clear), never in the shared worktree you were handed.
-A mutation left in the shared tree corrupts every other reviewer
-running there and reads as the fix's own committed state. If you ever touch the
-shared tree, restore it byte-identical and say so in your report. (Burned in
-after a teeth-check dirtied the shared worktree during the 0.2.3 round.)
+path (`git fetch origin main`; a fresh copy per perturbation, never restored and
+re-run: a test that starts Python with a scrubbed environment writes `.pyc` even
+under `PYTHONDONTWRITEBYTECODE=1`), never in the shared worktree you were
+handed. A mutation left in the shared tree corrupts every other reviewer running
+there and reads as the fix's own committed state. If you ever touch the shared
+tree, restore it byte-identical and say so in your report. (Burned in after a
+teeth-check dirtied the shared worktree during the 0.2.3 round.)
 
 ## Reporting
 

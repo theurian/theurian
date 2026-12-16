@@ -599,8 +599,8 @@ def _lend_git_objects(destination: Path) -> None:
         uv run python tools/mutate.py --prepare-tree --with-git --work-dir <git-dir> \\
             --file <f> --old <a> --new <b> --label wg
 
-    then, having cleared each tree's ``__pycache__`` (a stale ``.pyc`` left from
-    an earlier run is a recorded source of a false verdict), run each with::
+    then run each freshly prepared tree once (a stale ``.pyc`` left from an
+    earlier run is a recorded source of a false verdict) with::
 
         sh <dir>/tree-0/.mutate-run -q -rA --tb=no --continue-on-collection-errors
 
