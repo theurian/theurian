@@ -2334,14 +2334,17 @@ def test_an_id_in_both_locations_behind_a_link_is_refused_as_that_link(
         shutil.copytree(drafted.directory, paths.root / "elsewhere" / proposal_id)
         (paths.proposals_local / proposal_id).symlink_to(f"../../elsewhere/{proposal_id}")
         named = f"'.theurian/proposals-local/{proposal_id}'"
+        behind = paths.root / "elsewhere" / proposal_id
     else:
         drafted, real, named = _link_a_location(service, paths, link)
         proposal_id = drafted.proposal_id.value
         shutil.copytree(real / proposal_id, paths.proposals_local / proposal_id)
+        behind = real / proposal_id
 
     error = _refused_with_nothing_moved(service, paths, drafted.proposal_id)
 
     _assert_the_symlink_refusal(error, named)
+    assert behind.is_dir()
 
 
 def test_a_regular_file_behind_a_linked_location_is_refused_as_a_link_not_as_a_non_directory(
