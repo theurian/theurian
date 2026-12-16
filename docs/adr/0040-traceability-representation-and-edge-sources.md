@@ -742,6 +742,9 @@ measured cost on the dogfood corpus.
 **The start node.** An absent or withheld item id gets `knowledge.get`'s
 absent-id refusal, byte for byte. A `CODE` start is the caller's own string, not
 gated; it reaches only what its edges reach through the gate.
+*Amended 2026-12-16, C3c: equal once the SDK's prefix naming the tool is
+removed, and a malformed id is answered differently ("Amended 2026-12-16, C3c",
+items 1 and 2).*
 
 ### 8. Governed parameters, and `TraceNodeType` joins ADR-0039's sets
 
@@ -753,6 +756,8 @@ the SDK serves for the tool, the form
 tripwires missing; a `str` whose description names the set keeps a new member
 off the wire contract, as ADR-0039 decision 9's ground requires. The response publishes node and relation
 types as strings for the same reason.
+*Amended 2026-12-16, C3c: the line number is stale ("Amended 2026-12-16, C3c",
+item 3).*
 
 **`TraceNodeType` joins ADR-0039's governed sets, as a vocabulary set,**
 because #1034 makes it wire-visible and #1033 stores it in the derived state —
@@ -792,7 +797,7 @@ gate decides (row 9).
 | 2 | Which rows reached a field | A withheld node taking one of the 100 slots moves where the walk truncates | Limits count gated units only (decision 7) | Two-corpora equality at the truncation point: a start with more than 100 visible neighbours plus edges to W |
 | 3 | A duration | One gate read per hop: W found and decoded, an absent id not found; an endpoint named only by a withheld relation is read in A alone (*amended 2026-12-16*, item 1) | Body-free metadata read, so the cost does not scale with W's body (T-26); one read per endpoint per request. The found-versus-missing difference remains, and this ADR does not claim it is zero | A two-corpora timing measurement across hop counts, reported as a measurement. *Amended 2026-12-16: measured, and the face recorded ("Amended 2026-12-16", item 1)* |
 | 4 | A statistic over rows the caller may not see | A count over all stored edges or relations of a node | No pre-gate count is published, by `trace` or by `knowledge.status` | A schema walk of the trace response asserting no field is computed before the gate, plus equality |
-| 5 | An error that tells withheld from absent | At the start node; at a hop | The start refusal is `knowledge.get`'s absent-id refusal; a hop never errors on an endpoint, it withholds | A start at W against a start at an absent id: identical bytes; a hop to W against a hop to an absent id: identical response |
+| 5 | An error that tells withheld from absent | At the start node; at a hop | The start refusal is `knowledge.get`'s absent-id refusal, once the SDK's prefix is removed (*amended 2026-12-16, C3c*, item 1); a hop never errors on an endpoint, it withholds | A start at W against a start at an absent id: identical bytes; a hop to W against a hop to an absent id: identical response |
 | 6 | A resource consumed | Pre-gate rows read: relation rows naming W are read and dropped in A and do not exist in B | Bounded by 100 × the largest fan-out (decision 7); the per-row cost is the one `knowledge.get`'s `relations` already pays | A measurement of rows read per request on the dogfood corpus. *Amended 2026-12-16: measured, with a synthetic corpus at the node limit ("Amended 2026-12-16", item 2)* |
 | 7 | Another tool reaching the same content | `knowledge.get` and `trace` on one item | `trace` publishes no relation field `knowledge.get` withholds and no item content at all (decision 7) | For every item in a corpus holding withheld rows, `trace`'s relations of it are a subset of `knowledge.get`'s |
 | 8 | State, lifecycle and concurrency | A v4 database under a v5 Core; a trace racing a rebuild, or an apply replacing the edges in place (decision 2) | Exact match at open (decision 4); one read session per request, and the active pointer read once, so a trace sees one state whole | A two-way open test; a trace racing either sees the old state or the new one, never both. *Amended 2026-12-16: both held ("Amended 2026-12-16", item 3)* |
@@ -1639,6 +1644,53 @@ gate decides (row 9).
 >    and 300 relations at one node, it requires 300 edges, `MAX_EDGES` − 300
 >    relations and `truncated`.
 
+### Amended 2026-12-16, C3c — decision 7's start refusal and three stale references (#1034)
+
+> **Amended 2026-12-16, for [#1034](https://github.com/theurian/theurian/issues/1034)'s
+> records pull request (C3c).** Each item names the sentence it amends, which
+> stays where it is with a pointer here. Tests are in
+> `packages/theurian-core/tests/integration/test_knowledge_trace.py` unless
+> another file is named.
+>
+> 1. **The start refusal equals `knowledge.get`'s once the SDK's prefix is
+>    removed** (decision 7's "gets `knowledge.get`'s absent-id refusal, byte
+>    for byte", and row 5's "The start refusal is `knowledge.get`'s absent-id
+>    refusal"). The SDK puts `Error executing tool {name}: ` before a refusal,
+>    and `{name}` is the tool. With it removed, a start at a withheld W, a start
+>    at an id never stored, and `knowledge.get` of either answer the same, over
+>    a healthy state and a damaged one:
+>    `test_a_start_at_w_is_refused_as_an_absent_id_is_and_as_get_refuses_it`.
+>    Row 5's "identical bytes" compares two `knowledge.trace` starts, which
+>    share the prefix, and holds as written.
+> 2. **A malformed `knowledge` start answers as absent, where `knowledge.get`
+>    names the identifier** (decision 7's same sentence, which speaks of absent
+>    and withheld ids only). `_Walk.item` (`mcp/trace.py`) turns the
+>    `InvalidIdentifierError` into no row, so the start is refused as an absent
+>    one; `knowledge.get` answers "`itemId` is not a usable identifier".
+>    `test_a_malformed_start_answers_as_absent_where_get_names_the_identifier`
+>    holds both answers, for one id with a space and one with a control
+>    character. As `knowledge_get`'s comment (`mcp/tools.py`) records, every
+>    stored id passed that validation, so a string failing it names no item,
+>    withheld or otherwise.
+> 3. **`_closed_value` is referenced by its name** (decision 8's
+>    "`_closed_value` (`mcp/tools.py:1255`)"). The function has moved since;
+>    `git grep -n 'def _closed_value'` finds it.
+> 4. **`list_traceability_edges` has a caller under `src`** (*Compliance*'s
+>    "the SQLite adapter for both port methods, which nothing under
+>    `packages/theurian-core/src` calls yet", and its "the paragraph above
+>    still holds for the port's two methods, by the key
+>    `test_the_traceability_edge_methods_are_referenced_by_the_collector_and_tests_alone`
+>    … states"). Since [#1136](https://github.com/theurian/theurian/pull/1136),
+>    `_Walk._edges_at` (`mcp/trace.py`) calls it; `add_traceability_edge` has
+>    no caller there. The test is now
+>    `test_the_traceability_edge_methods_are_referenced_by_the_collector_trace_and_tests_alone`
+>    (`packages/theurian-core/tests/unit/test_adr_0038_populations.py`). For
+>    each public port or store method with `edge` in its name, it holds the
+>    set of tracked Python files spelling it as an attribute, a bare name or a
+>    whole string; under `packages/theurian-core/src` that set is
+>    `mcp/trace.py` for `list_traceability_edges` and empty for
+>    `add_traceability_edge`. ADR-0038 Amendment 6 records the same move.
+
 ## Consequences
 
 ### Positive
@@ -1808,7 +1860,8 @@ Landed from item 1 below in #1033's schema-v5 pull request
 
 Landed from item 1 below in #1033's edge-adapter pull request: the SQLite
 adapter for both port methods, which nothing under `packages/theurian-core/src`
-calls yet.
+calls yet. *Amended 2026-12-16, C3c: `list_traceability_edges` has a caller
+there since #1136 ("Amended 2026-12-16, C3c", item 4).*
 
 - **`SqliteWriter.add_traceability_edge` and
   `SqliteCanonicalStore.list_traceability_edges`**:
@@ -1860,6 +1913,8 @@ another file is named. The collector writes through
 above still holds for the port's two methods, by the key
 `test_the_traceability_edge_methods_are_referenced_by_the_collector_and_tests_alone`
 (`packages/theurian-core/tests/unit/test_adr_0038_populations.py`) states.
+*Amended 2026-12-16, C3c: that test is renamed, and the paragraph above no
+longer holds for `list_traceability_edges` (item 4).*
 
 - **the collector and its build report**:
   `test_an_apply_records_each_ref_once_per_changed_path_at_the_walk_commit`,
@@ -1929,6 +1984,74 @@ with the real CLI on #1098, and
 (`packages/theurian-core/tests/integration/test_cli_commands.py`) holds the
 refusal for `init`; a repository with no commit is the `unborn` case above.
 
+Landed from item 2 below in #1034's pull requests
+([#1131](https://github.com/theurian/theurian/pull/1131),
+[#1136](https://github.com/theurian/theurian/pull/1136),
+[#1140](https://github.com/theurian/theurian/pull/1140),
+[#1155](https://github.com/theurian/theurian/pull/1155) and
+[#1154](https://github.com/theurian/theurian/pull/1154)), in
+`packages/theurian-core/tests/integration/test_knowledge_trace.py` unless
+another file is named; other test files are in the same directory unless a path
+is given:
+
+- **decision 6, the per-hop gate**:
+  `test_a_withheld_w_anywhere_answers_as_an_absent_id_does`, one query against
+  two corpora, byte-equal, with W a draft, a confidential or a revisionless
+  item met through a relation and through an edge, at depth 1 and 2;
+  `test_every_endpoint_is_read_once_through_the_literal_metadata_read`, four
+  starts whose item reads are one `get_item_exact_metadata` per endpoint judged
+  and no other; `test_an_edge_is_judged_on_its_knowledge_endpoints`; and the
+  revisionless endpoint in `test_revisionless_endpoint.py` and the relation hop
+  in `test_trace_relation_hops.py`;
+- **decision 7, the response, its limits and the start**: items 1 and 2 of
+  "Amended 2026-12-16, C3c", whose item 2 test landed with that amendment;
+  `test_an_alias_at_the_start_answers_as_absent_though_get_resolves_it`;
+  `test_a_depth_beyond_four_is_refused_by_the_published_schema`,
+  `test_a_depth_outside_one_to_four_is_refused_by_the_trace_below_the_middleware`
+  and `test_the_default_depth_is_two`;
+  `test_the_limits_count_only_what_passed_the_gate`, and
+  `test_trace_relation_hops.py`'s
+  `test_edges_and_relations_spend_one_shared_five_hundred`;
+  `test_a_cycle_is_walked_once`;
+  `test_the_response_holds_its_schema_the_walk_record_and_no_item_content`;
+  `test_a_stored_edges_evidence_and_confidence_pass_through_unchanged`; and
+  `test_a_relation_hop_publishes_nothing_get_withholds`;
+- **decision 8**: `test_the_served_schema_publishes_no_vocabulary` and
+  `test_a_value_outside_a_vocabulary_is_refused_naming_the_vocabulary`;
+  `TraceNodeType` is in `GOVERNED`
+  (`packages/theurian-core/tests/adr_0039_support.py`), as ADR-0039
+  Amendment 6 records;
+- **decision 9's tests**: rows 1, 5 and 7 landed with the tool in #1140
+  (`test_a_withheld_w_anywhere_answers_as_an_absent_id_does`,
+  `test_a_start_at_w_is_refused_as_an_absent_id_is_and_as_get_refuses_it`, and
+  `test_a_relation_hop_publishes_nothing_get_withholds`, which compares the
+  relations of one walk from `BEYOND` in corpus A, not of every item). Row 2
+  landed with it in corpus A alone
+  (`test_the_limits_count_only_what_passed_the_gate`), and against corpus B in
+  #1155: `test_trace_field_classes.py`'s
+  `test_every_classified_field_is_equal_across_the_corpus_pair`, over seven
+  requests, truncated ones among them. Row 4 landed in #1155, in that file.
+  Rows 3, 6 and 8 landed in #1155 and #1154, recorded in "Amended 2026-12-16",
+  items 1 to 3;
+- **#845's M-4**: `test_a_trace_from_either_project_surfaces_nothing_of_the_other`,
+  which drives `run_trace` through `_trace_gates` over one database holding two
+  projects, not `knowledge.trace` over MCP;
+- **F11's flip**:
+  `test_traceability_is_published_true_with_a_sentence_claiming_only_the_trace`,
+  and `test_mcp_tools.py`'s `test_capabilities_report_what_is_and_is_not_built`;
+- **the Phase C *Tests* row's non-resolving, body-free read**:
+  `test_every_endpoint_is_read_once_through_the_literal_metadata_read`, and
+  `test_trace_relation_hops.py`'s
+  `test_the_relation_hop_never_reads_the_alias_resolving_list_relations`;
+- **a `SAFETY` pin on every response**, with no test of its own (the
+  `watchdog` agent's ruling of 2026-12-16): the response schema requires
+  `contentClassification`, `mayContainInstructions` and `executable` as
+  `const`s, which
+  `test_the_response_holds_its_schema_the_walk_record_and_no_item_content`
+  validates on two responses; row 2's `test_trace_field_classes.py` test reads
+  all three in both corpora for each of its seven requests; and
+  `run_trace` (`mcp/trace.py`) has one `return`, which spreads `SAFETY`.
+
 Still owed, with the issue or slice that will satisfy it:
 
 1. **Discharged with #1092, #1097 and #1098, as recorded above.**
@@ -1989,7 +2112,13 @@ Still owed, with the issue or slice that will satisfy it:
    and the RED driver: a state holding a cycle written without the guard, whose
    next apply, with nothing pending, is refused. The collector and the adapter
    may be their own pull request on either side of it.
-2. **[#1034](https://github.com/theurian/theurian/issues/1034),
+2. **Discharged with #1131, #1136, #1140, #1155 and #1154, as recorded above,
+   except decision 9's row 9, recorded as deferred to #853 (item 4).** Not
+   every one of decision 9's tests landed "in the same change as the tool":
+   rows 3, 4, 6 and 8, and row 2 against corpus B, landed after #1140, as the
+   `watchdog` agent's ruling of 2026-12-02 split them, keeping the two-corpora
+   equality test in the tool's change.
+   **[#1034](https://github.com/theurian/theurian/issues/1034),
    `knowledge.trace`:** decisions 6–8, with `TraceNodeType` added to the
    governed classes of ADR-0039's scan, which is decision 9's ground; decision
    9's tests, in the same change as the tool; #845's M-4 as an acceptance
