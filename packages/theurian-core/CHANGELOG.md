@@ -88,10 +88,13 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   ([#1042](https://github.com/theurian/theurian/issues/1042)). The paths are the
   state database, the state pointers (`active.json`, `active-index.json`), the
   published index build (`.theurian/state/theurian-index-<id>.sqlite`), the
-  project registry, and, for `propose accept`, the two proposal locations
-  (`.theurian/proposals`, `.theurian/proposals-local`); other paths Core checks
-  for existence are unchanged, except that a symlinked body in a proposal is
-  now refused as a link (above, and *Fixed*, below). A loop is not an absence,
+  project registry, for `propose accept` the two proposal locations
+  (`.theurian/proposals`, `.theurian/proposals-local`), the local access token
+  (`auth/mcp-token` in the data directory), the installed LaunchAgent plist or
+  systemd unit, and `~/.claude.json` when Core backs it up; other paths Core
+  checks for existence are unchanged, except that a symlinked body in a
+  proposal is now refused as a link (above, and *Fixed*, below), and so is a
+  looping link at the token's own name (below). A loop is not an absence,
   which is the stance Core already takes for the migrations directory
   (`MigrationsDirectoryUnreadableError`). Per input:
   - A looping state database: `migrate status` exits 4 with a cure naming the
@@ -118,6 +121,24 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     .theurian/proposals-local/" when the proposal was not in the other
     location, and accepted it (exit 0) when it was, without the ADR-0028 check
     that the id is not in both.
+  - `auth/` a link to itself: the daemon's start-up (`daemon start
+    --foreground`, which the installed service runs) fails with errno 62, the
+    loop, where 0.6.0 read no token and then failed with errno 17
+    (`FileExistsError`).
+  - A looping link at `auth/mcp-token` itself: the daemon's start-up refuses it
+    as a symbolic link, as 0.6.0 did; the refusal now comes from reading the
+    token, which 0.6.0 read as absent before its write refused the link.
+  - A looping link at the LaunchAgent plist's or systemd unit's own name:
+    setup's `daemon-service` step answers "Could not check daemon-service."
+    where 0.6.0 answered that no service was registered and planned an install.
+    `daemon start`, `daemon stop`, `daemon status` and `auth rotate` call the
+    same check with no handler for its error (read, not run), so they end in the
+    traceback [#1157](https://github.com/theurian/theurian/issues/1157) tracks,
+    where 0.6.0 answered that no service was registered.
+  - A looping link at `~/.claude.json`: `ClaudeCodeMcpConfig.back_up` raises
+    errno 62 where 0.6.0 answered that there was no config to back up, so
+    `install` refuses to remove an existing entry it could not back up. Setup
+    reaches that removal only when the file changes while setup runs.
 
 ### Fixed
 
@@ -246,6 +267,51 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   | a name inside the project longer than the filesystem allows | the remedy to correct the `contentFile` | the same as the row above |
   | the link itself (a loop), or a chain of more links than the operating system follows | the same as the first row's 3.14 answer | the same |
   | nothing (a dangling link) | the same as the first row's 3.14 answer | the same |
+
+- **On Python 3.14, the daemon's start-up and `theurian setup` replaced a
+  stored token they could not read**
+  ([#1042](https://github.com/theurian/theurian/issues/1042); ADR-0011,
+  point 8, "Amended in #1042"). With `auth/` at mode `0o000` or `0o600` over a
+  stored token, the token store read the token as absent, and both routes that
+  mint on that answer wrote a new token over it and set `auth/` to `0o700`: the
+  daemon's start-up (`daemon start --foreground`, which the installed service
+  runs) and setup's `token` step. That broke ADR-0011's rule that rotation is
+  never automatic. Both now fail with errno 13 and leave the token and `auth/`'s
+  mode as they were, as on 3.13. Only installations running Core on Python 3.14
+  were affected; 0.6.0 does not list 3.14 in its classifiers, and this is part
+  of #1042's 3.14 support.
+
+- **On Python 3.14, the LaunchAgent and systemd adapters read a service
+  definition they could not examine as not installed, or as matching**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). With the
+  definition's directory unsearchable, or a home directory path too long for
+  the filesystem, `status` answered not installed, `differs_from_installed`
+  that the installed definition already matched, and `differing_keys` that no
+  key differed; setup's `daemon-service` step then planned an install (on
+  macOS, "No launchagent service is registered."). The three now raise the OS
+  error, as on 3.13, and the step answers "Could not check daemon-service.".
+  `ClaudeCodeMcpConfig.back_up` likewise answered that there was no config to
+  back up when it could not examine `~/.claude.json`; it now raises, so
+  `install` refuses to remove an entry it could not back up. Only installations
+  running Core on Python 3.14 were affected; 0.6.0 does not list 3.14 in its
+  classifiers.
+
+  The trade: on 3.14, `daemon start`, `daemon stop`, `daemon status` and
+  `auth rotate` now end in the traceback they already end in on 3.13 when the
+  service definition's directory cannot be searched, where they answered that
+  no service was registered.
+  [#1157](https://github.com/theurian/theurian/issues/1157) tracks the fix.
+
+- **Setup's dry run (`SetupService.run` with `dry_run`) no longer raises on
+  Python 3.13 when Core cannot examine the home directory**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). Every report
+  setup builds asks whether Claude Code's `~/.claude.json` configures Serena,
+  outside any handler, and on 3.13 a home directory at mode `0o000` raised
+  errno 13 out of the dry run, and one whose path is too long for the
+  filesystem raised errno 63. The config now reads as configuring no servers,
+  as it did on 3.14 and as an unreadable `~/.claude.json` did on both, so the
+  dry run returns its plan; a Serena entry in that file goes undetected
+  (`serenaDetected: false`).
 
 ## [0.6.0] - 2026-12-02
 

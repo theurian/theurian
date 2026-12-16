@@ -246,10 +246,11 @@ class FileSecretStore:
         (#1042): on 3.14, ``Path.exists()`` answered ``False`` for an ``auth/``
         at ``0o000`` or ``0o600``, and ``daemon.runner.ensure_token`` and
         ``setup_steps.apply_token`` each replaced the stored token (measured).
-        A **prefix loop** raises ``ELOOP`` from that probe, which is what keeps a
-        loop above this file from reaching the open at all -- the read side's
-        whole ELOOP attribution, recorded on :mod:`theurian.security.no_follow`
-        and pinned by ``test_no_follow_writes.py``. A link to itself at the
+        A **prefix loop** raises ``ELOOP`` from that probe, before the open, and
+        ``is_world_accessible``'s ``stat`` would raise it next: either call keeps
+        a loop above this file from reaching the open -- the read side's whole
+        ELOOP attribution, recorded on :mod:`theurian.security.no_follow` and
+        pinned by ``test_no_follow_writes.py``. A link to itself at the
         secret's own name raises ``ELOOP`` there too, and is refused as the link
         it is.
 

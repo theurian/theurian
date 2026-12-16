@@ -94,6 +94,28 @@ literal secret — in configuration.
    carries `strerror`, the errno and on some platforms a second path. Rotation is
    never automatic, and never happens in `SessionStart` (§8 of the brief).
 
+   > **Amended in [#1042](https://github.com/theurian/theurian/issues/1042)
+   > (Python 3.14 support), slice 1d-2. "Never automatic" did not hold on
+   > Python 3.14, and the two compliance tests for it could not see that.**
+   > The two routes that mint a token unasked, `daemon.runner.ensure_token` at
+   > the daemon's start-up and setup's `apply_token`, mint when
+   > `FileSecretStore.get` answers "no token". On 3.14 `Path.exists()` answers
+   > `False` for every `OSError`, so with `auth/` at `0o000` or `0o600` over a
+   > stored token, `get` read it as absent and both routes wrote a new token
+   > over it and set `auth/` to `0o700`; on 3.13 both raised errno 13 and kept
+   > it. Measured at `39425e32`, which changes none of that code since 0.6.0.
+   > `test_ensure_token_never_regenerates` and
+   > `test_a_second_run_never_regenerates_the_token` each check a token the
+   > store can read, and both pass on 3.14 at that commit.
+   >
+   > The decision stands; what counts as "no token" changed. Only `ENOENT` and
+   > `ENOTDIR` say so now, and any other failure to examine the token's path
+   > raises, leaving the token and `auth/`'s mode as they were.
+   > A token the OS will not let Core read is still a token, and replacing it
+   > breaks every configured client at once, which is what this point exists
+   > to prevent; refusing keeps it. Pinned under *Compliance*, "Landed in
+   > #1042".
+
 ### Reaching the client
 
 9. The MCP configuration contains a reference, never the secret:
@@ -419,6 +441,19 @@ Landed after Milestone 6, discharging point 10 as amended
   warning may say is pinned separately in
   `::test_the_override_warning_names_the_variable_and_never_the_line_it_found`:
   the path, the variable and the marker, exactly once, and never the line itself.
+
+Landed in [#1042](https://github.com/theurian/theurian/issues/1042) (Python 3.14
+support), slice 1d-2, discharging point 8 as amended, both in
+`tests/integration/test_unstatable_token_and_service_paths.py`:
+
+- `test_an_unsearchable_token_directory_is_never_re_minted` — `ensure_token`
+  and `apply_token`, each over a stored token with `auth/` at `0o000` and at
+  `0o600`: the call raises `EACCES`, and the token's bytes and `auth/`'s mode
+  are unchanged. Skipped as root and on Windows, where no mode refuses.
+- `test_a_token_the_os_will_not_stat_is_not_read_as_no_token` — `get` raises
+  with the OS's errno, rather than answering "no token", for `auth/` at
+  `0o000` and `0o600` (`EACCES`; skipped as above) and for a data directory
+  path too long for the filesystem (`ENAMETOOLONG`).
 
 Still owed, with the milestone that will satisfy it:
 
