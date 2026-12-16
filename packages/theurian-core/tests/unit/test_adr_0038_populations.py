@@ -102,6 +102,7 @@ def test_the_traceability_edge_methods_are_referenced_by_the_collector_trace_and
                 tests + "test_knowledge_trace.py",
                 tests + "test_revisionless_endpoint.py",
                 tests + "test_trace_relation_hops.py",
+                tests + "test_trace_response_values.py",
                 "tools/measure/trace_two_corpora_timing.py",
             },
         ),
