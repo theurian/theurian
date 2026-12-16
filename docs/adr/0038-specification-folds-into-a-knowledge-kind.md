@@ -411,6 +411,10 @@ Still owed, with the issue or slice that will satisfy it:
    and the further properties *Positive* lists; Phase C's Security row puts the
    two-corpora equality test for trace responses in the same change.
    *Amended in Amendment 1 (ADR-0040):* decided there; #1034 builds it.
+   *Amended 2026-12-16 (#1034):* the per-hop gate is built, by #1131, #1136
+   and #1140, and recorded as discharged, with the tests that hold it, in
+   [ADR-0040](0040-traceability-representation-and-edge-sources.md)
+   *Compliance* item 2.
 4. **[#834](https://github.com/theurian/theurian/issues/834)'s resolution of
    `KnowledgeRevision.structured`.** Owed under either alternative, since
    neither side persists a parsed payload (*Context*), and due before anything
