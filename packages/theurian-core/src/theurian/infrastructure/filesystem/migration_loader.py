@@ -73,6 +73,7 @@ from theurian.domain.migration import (
     UpsertRevision,
 )
 from theurian.domain.values import ContentHash, MediaType
+from theurian.security.existence import is_symlink
 from theurian.security.paths import (
     assert_no_symlink_escape,
     read_source_file,
@@ -1210,16 +1211,17 @@ def load_migrations(
 
     try:
         # `os.stat` (`Path.stat()`, following symlinks like `os.stat` does) is
-        # probed explicitly rather than `Path.is_dir()`, which internally
-        # ignores only `ENOENT`/`ENOTDIR`/`EBADF`/`ELOOP` and reports `False`
-        # for those four alike -- it re-raises everything else, `EACCES`
-        # included (that re-raise is exactly why a *parent* of
+        # probed explicitly rather than `Path.is_dir()`, which reports `False`
+        # for every errno it swallows: on CPython 3.13 only
+        # `ENOENT`/`ENOTDIR`/`EBADF`/`ELOOP`, re-raising everything else,
+        # `EACCES` included (that re-raise is exactly why a *parent* of
         # `migrations_dir` denying traversal already escaped as a raw
         # `PermissionError` before issue #205's fix; see
         # `MigrationsDirectoryUnreadableError`'s docstring, `domain/errors.py`,
-        # for that history). What `is_dir()`'s swallowing *did* conflate
-        # (round two) is a directory that never existed with one hidden
-        # behind a symlink chain longer than the platform's loop limit: both
+        # for that history), and on 3.14 every `OSError`. What `is_dir()`'s
+        # swallowing conflated on both (round two) is a directory that never
+        # existed with one hidden behind a symlink chain longer than the
+        # platform's loop limit: both
         # used to answer "nothing to load" here, and only the first one
         # should. `ENOENT`/`ENOTDIR` are the well-formed "not a directory"
         # case the `if not stat.S_ISDIR(...)` below already answers by
@@ -1321,17 +1323,19 @@ def _refuse_unusable_migrations_directory_symlink(migrations_dir: Path, project_
     same direction as the already-fixed loop case (round two): a directory
     that is not safely usable reports "nothing to load" instead of refusing.
 
-    ``migrations_dir.is_symlink()`` (an ``lstat``, which never follows the
-    final component) is checked first, the identical shape
+    ``is_symlink(migrations_dir)`` (:mod:`theurian.security.existence`'s
+    ``lstat``, which never follows the final component and raises every errno
+    but ``ENOENT``/``ENOTDIR``, where ``Path.is_symlink()`` answers ``False``
+    for every ``OSError`` on CPython 3.14) is checked first, the identical shape
     :func:`_entry_is_migration_file` already uses for the per-entry case: a
     non-symlink ``migrations_dir`` returns immediately, leaving the probe's
     existing, unwidened policy as the only check that runs for it. Wrapped in
     its own ``try``/``except OSError`` here, translating whatever it raises
     (``EACCES`` from a parent that denies traversal) directly -- unlike that
-    function's own ``is_symlink()`` call, which is genuinely unguarded: this
+    function's own ``is_symlink(entry)`` call, which is genuinely unguarded: this
     function is invoked from ``load_migrations`` before that function's own
     ``try`` block begins, so nothing upstream catches an ``OSError`` raised
-    here, while ``_entry_is_migration_file``'s ``is_symlink()`` call runs
+    here, while ``_entry_is_migration_file``'s ``is_symlink(entry)`` call runs
     inside the enumeration loop's own ``try``, whose surrounding ``except
     OSError`` (``load_migrations``) is what catches a failure there instead.
 
@@ -1339,13 +1343,13 @@ def _refuse_unusable_migrations_directory_symlink(migrations_dir: Path, project_
         MigrationsDirectoryUnreadableError: If the symlink is dangling
             (``ENOENT``) or loops (``ELOOP``, reusing the probe's existing
             remedy), or for any other resolution failure -- including one at
-            ``is_symlink()``'s own ``lstat``.
+            ``is_symlink``'s own ``lstat``.
         PathEscapeError: If the symlink resolves to a location outside
             ``project_root``.
     """
     relative = str(migrations_dir.relative_to(project_root))
     try:
-        is_dir_symlink = migrations_dir.is_symlink()
+        is_dir_symlink = is_symlink(migrations_dir)
     except OSError as exc:
         raise MigrationsDirectoryUnreadableError(
             relative, exc.strerror or str(exc), exc.errno
@@ -1392,14 +1396,14 @@ def _entry_is_migration_file(entry: Path, project_root: Path) -> bool:
 
     Replaces a bare ``entry.is_file()`` in the enumeration comprehension.
     ``is_file()`` performs the identical following ``stat()`` internally, but
-    it swallows every errno in CPython's own ``_IGNORED_ERRNOS`` -- including
-    ``ELOOP`` and ``ENOENT`` -- and reports ``False`` for all of them alike,
-    silently dropping a symlink loop or a dangling symlink from the
-    enumerated set with no error at all: measured directly, two ``*.yaml``
+    it reports ``False`` for every errno it swallows -- on CPython 3.13 those in
+    its own ``_IGNORED_ERRNOS``, ``ELOOP`` and ``ENOENT`` among them, and on 3.14
+    every ``OSError`` -- silently dropping a symlink loop or a dangling symlink
+    from the enumerated set with no error at all: measured directly, two ``*.yaml``
     entries on disk, one real and one a symlink loop, reported
     ``migrationCount: 1``.
 
-    ``entry.is_symlink()`` is checked first (an ``lstat``, which never
+    ``is_symlink(entry)`` is checked first (an ``lstat``, which never
     follows the final component and so never itself raises for a loop or a
     missing target) to tell those two faults apart from an ordinary
     enumeration race:
@@ -1422,27 +1426,27 @@ def _entry_is_migration_file(entry: Path, project_root: Path) -> bool:
       directory-wide permission refusal into a silently shrunken migration
       set, the identical worse-regression trap the dangling/loop fix itself
       exists to avoid one shape over. Reaching this branch needs a non-symlink
-      entry whose ``is_symlink()`` lstat *succeeds* but whose separate
+      entry whose ``is_symlink(entry)`` lstat *succeeds* but whose separate
       follow-``stat()`` then fails with something other than
       ``ENOENT``/``ENOTDIR``: a permission bit changing, or the entry being
       replaced by something unstattable, in the gap between the two calls
       (measured with ``sys.settrace``, and driven directly by
       ``test_load_migrations_refuses_a_non_symlink_entry_racing_its_own_follow_stat``,
       ``tests/unit/test_migration_loader_errors.py``). A `chmod 0o444`
-      `migrations_dir` does *not* reach this branch: its own ``is_symlink()``
-      lstat fails first, at the unguarded call below.
+      `migrations_dir` does *not* reach this branch: its own
+      ``is_symlink(entry)`` lstat fails first, at the unguarded call below.
 
-    ``entry.is_symlink()`` is called unguarded: any ``OSError`` it can raise
-    (``EACCES`` from the same denies-traversal ``migrations_dir``, the
+    ``is_symlink(entry)`` is called unguarded: any ``OSError`` its ``lstat``
+    raises (``EACCES`` from the same denies-traversal ``migrations_dir``, the
     ``chmod 0o444`` case) propagates unchanged to that same enumeration
     ``except``, since there is nothing more specific to say about it than the
     bare stat failure already says.
     """
-    is_symlink = entry.is_symlink()
+    is_link = is_symlink(entry)
     try:
         entry_stat = entry.stat()
     except OSError as exc:
-        if is_symlink:
+        if is_link:
             relative = str(entry.relative_to(project_root))
             if exc.errno == errno.ENOENT:
                 raise MigrationFileUnreadableError(
@@ -1488,7 +1492,7 @@ def _escape_role_of(path: Path) -> EscapeRole:
     probe that could not run is not evidence of a symbolic link.
     """
     try:
-        return "symlink" if path.is_symlink() else "resolved"
+        return "symlink" if is_symlink(path) else "resolved"
     except OSError:
         return "resolved"
 

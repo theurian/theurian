@@ -39,6 +39,7 @@ from theurian.domain.errors import (
     UnanchoredLinkTargetError,
     UnreadableLinkError,
 )
+from theurian.security.existence import is_symlink
 
 #: Maximum bytes a single source file may occupy (SEC-8). Knowledge is prose and
 #: structured documents; anything larger is a mistake or an attack.
@@ -187,14 +188,14 @@ def _step(current: Path, part: str) -> Path:
     Pure path arithmetic over a position the caller has already expanded, so
     ``..`` here is the real parent and not a lexical guess.
 
-    "Already expanded" is what ``Path.is_symlink()`` answered, and it reports
-    ``False`` for a link it could not stat at all -- an unreadable parent
-    directory, a component past ``NAME_MAX``. Such a position is stepped over as
-    though it were a real directory. That is the pre-existing behaviour of every
-    check in this module rather than something this walk introduces (issue
-    #543), and it costs a refusal, never a read outside the root:
-    ``resolve_within_root`` proves the destination separately, and a component
-    the kernel cannot stat is one no ``open()`` will traverse either.
+    "Already expanded" is what :func:`~theurian.security.existence.is_symlink`
+    answered, and a position it cannot ``lstat`` at all -- an unreadable parent
+    directory, a component past ``NAME_MAX`` -- raises out of the walk rather
+    than reaching here (#1042). On CPython 3.14 ``Path.is_symlink()`` answers
+    ``False`` there, and the walk stepped over such a position as though it were
+    a real directory: a link hidden behind a mode-000 directory while both
+    containment checks ran was measured passing them, and the read after the
+    mode was restored returned bytes from outside the root.
 
     ``part`` is a POSIX component, because ``requested`` is parsed as a
     ``PurePosixPath``. A Windows-style ``a\\b`` therefore arrives as one
@@ -313,7 +314,12 @@ def assert_no_symlink_escape(root: Path, *, base: Path, requested: str | PurePos
     **The closure argument, which is what this function is for:** *every position
     the walk stands on is judged under an anchor-appropriate latch, and a route
     we cannot judge is refused -- no walked position is ever unjudged, no
-    unjudgeable route is ever walked.*
+    unjudgeable route is ever walked.* A position the walk cannot ``lstat`` is
+    one it cannot judge, so it raises. The argument covers the route as it stood
+    while the walk ran: a link swapped in after it returns is followed by the
+    caller's ``open`` (measured on CPython 3.13 and 3.14), the race
+    [#577](https://github.com/theurian/theurian/issues/577) records with
+    ``openat`` as its closure.
 
     A position is **reached by** exactly one of four kinds, and each names the
     latch it is judged under:
@@ -373,6 +379,9 @@ def assert_no_symlink_escape(root: Path, *, base: Path, requested: str | PurePos
             not anchored at a known spelling of ``root`` or ``base``, if a link
             cannot be read, or if it would traverse more than
             :data:`MAX_SYMLINK_HOPS` links.
+        OSError: If a position on the route cannot be ``lstat``-ed --
+            ``EACCES`` under a directory that denies search, ``ENAMETOOLONG``
+            for a component past ``NAME_MAX`` -- carrying that errno.
 
     ``base`` and ``requested`` are keyword-only because ``root`` and ``base`` are
     both directories: a silent transposition of the two would disable the check
@@ -401,7 +410,7 @@ def assert_no_symlink_escape(root: Path, *, base: Path, requested: str | PurePos
         # component's chain is walked to its end too. Expanding it only while
         # more parts were pending left the tail of a trailing link unchecked,
         # which is R1-A's mechanism (i) moved rather than fixed.
-        if current.is_symlink():
+        if is_symlink(current):
             current, hops, opened = _expand(current, pending=pending, hops=hops, walk=walk)
             if opened is not None:
                 approaches.append(opened)
@@ -498,13 +507,13 @@ def read_source_file(root: Path, relative: str | PurePosixPath) -> bytes:
             not bound -- a FIFO, a socket, a device (issue #215).
         InputTooLargeError: If the file exceeds :data:`MAX_SOURCE_FILE_BYTES`.
         FileNotFoundError: If the file does not exist.
-        OSError: For every other way the underlying ``stat``/``read_bytes`` call
-            can fail and this function does not translate: ``IsADirectoryError``
-            (``unbounded_shape`` admits a directory, so ``resolved.read_bytes()``
-            is what actually refuses one), ``NotADirectoryError`` (a path
-            component that should be a directory is a plain file),
-            ``PermissionError``, or a name/path exceeding the platform's own
-            length limit (``ENAMETOOLONG``). ``FileNotFoundError`` is named on
+        OSError: For every other way the walk's ``lstat`` or the underlying
+            ``stat``/``read_bytes`` call can fail and this function does not
+            translate: ``IsADirectoryError`` (``unbounded_shape`` admits a
+            directory, so ``resolved.read_bytes()`` is what actually refuses one),
+            ``NotADirectoryError`` (a path component that should be a directory
+            is a plain file), ``PermissionError``, or a name/path exceeding the
+            platform's own length limit (``ENAMETOOLONG``). ``FileNotFoundError`` is named on
             its own above only because it was already a documented member; it is
             an ``OSError`` subclass like the rest of this arm.
         ValueError: If ``relative`` contains an embedded NUL byte -- rejected by
