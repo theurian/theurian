@@ -42,6 +42,13 @@ _RESULT: Final = "schemas/knowledge/retrieval-result.schema.json"
 _STATUS: Final = "schemas/mcp/knowledge-status-response.schema.json"
 _FINDINGS: Final = "schemas/mcp/review-findings-response.schema.json"
 _CANDIDATE: Final = "schemas/mcp/review-generate-knowledge-candidate-input.schema.json"
+_POLICY_KEYS: Final = (
+    "#/properties/traceabilityPolicy/patternProperties/"
+    "^(domain-behavior|architecture|bug-fix|refactoring|formatting)$"
+)
+#: The current pasted scan and class table. *Context*'s predate ``TraceNodeType`` in
+#: ``GOVERNED``, and ADR-0040's append-only pin holds their lines as at ``5ad30799``.
+_CURRENT_SCAN: Final = "### What the wire carries, with TraceNodeType governed"
 
 
 def _scan() -> dict[str, list[Occurrence]]:
@@ -86,7 +93,7 @@ def test_the_adrs_pasted_scan_output_is_the_live_scan() -> None:
             for population, counts in sorted(totals.items())
         ),
     ]
-    lines = _section("### What the wire carries")
+    lines = _section(_CURRENT_SCAN)
     pasted = lines[lines.index("```text") + 1 :]
 
     assert pasted[: pasted.index("```")] == live
@@ -115,6 +122,8 @@ WHERE: Final = {
     ("overlap", _FINDINGS, "#/properties/findings/items/properties/reviewer"): ["security"],
     ("pattern", _CONFIG, "#/properties/traceabilityPolicy"): ["architecture"],
     ("property-name", _CONFIG, "#"): ["security"],
+    ("property-name", _CONFIG, _POLICY_KEYS): ["issue", "specification", "test"],
+    ("definition-name", _CONFIG, "#"): ["requirement"],
     ("non-closing", _CONFIG, "#/properties/retrieval/properties/includeStatuses"): ["approved"],
 }
 
@@ -128,7 +137,7 @@ def test_each_published_occurrence_sits_where_the_class_table_says() -> None:
 
 
 def test_the_class_table_counts_each_class_the_published_scan_finds() -> None:
-    header, *rows = _table(_section("### What the wire carries"))
+    header, *rows = _table(_section(_CURRENT_SCAN))
     counted = collections.Counter(kind for kind, *_ in _published())
 
     assert header == ("Class", "The occurrence is", "Outside the migration schema", "Where")
@@ -140,6 +149,7 @@ def test_the_class_table_counts_each_class_the_published_scan_finds() -> None:
             "overlap",
             "pattern",
             "property-name",
+            "definition-name",
             "non-closing",
             "unclassified",
         )
