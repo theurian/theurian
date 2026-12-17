@@ -350,7 +350,7 @@ def _landed_verdict(root: Path, token: str, reference: str) -> str:
 #: A hex-looking English word stays here rather than being filtered out of the
 #: key, so the filter cannot quietly widen.
 CLASSIFIED: Final[tuple[tuple[str, str, int, str, str], ...]] = (
-    # -- Ten real commits that are not on `main`, in twelve places ------------
+    # -- Three real commits that are not on `main`, in four documents ---------
     # Every one of these resolves in a checkout that still has the branch and in
     # none that does not: `git cat-file -t` says `commit` here, and
     # `merge-base --is-ancestor <token> origin/main` says no. They are pre-squash
@@ -383,82 +383,11 @@ CLASSIFIED: Final[tuple[tuple[str, str, int, str, str], ...]] = (
         "record anchors to a pre-squash branch commit of that PR.",
     ),
     (
-        "857d3b0",
-        "docs/security/threat-model.md",
-        1,
-        "DANGLING, #463",
-        "The same #504 pre-squash token's third occurrence: a threat-model "
-        "measurement from that PR's round 1.",
-    ),
-    (
         "67727eb",
         "docs/adr/0027-accept-validates-before-it-moves.md",
         1,
         "DANGLING, #463",
         "A corpus count anchored to a branch commit.",
-    ),
-    (
-        "67727eb",
-        "docs/security/threat-model.md",
-        1,
-        "DANGLING, #463",
-        "The threat model's half of the same corpus count.",
-    ),
-    (
-        "a8c1ce3",
-        "docs/security/threat-model.md",
-        3,
-        "DANGLING, #463",
-        "#26's branch commit; the squash that landed on main is not it.",
-    ),
-    (
-        "b8d2030",
-        "docs/security/threat-model.md",
-        2,
-        "DANGLING, #463",
-        "A measurement anchor in T-6's concurrency reproduction.",
-    ),
-    (
-        "db36089",
-        "docs/security/threat-model.md",
-        1,
-        "DANGLING, #463",
-        "Cited as what closed #17.",
-    ),
-    (
-        "2793d7b",
-        "docs/security/threat-model.md",
-        1,
-        "DANGLING, #463",
-        "Cited as #19's commit.",
-    ),
-    (
-        "b8fa3e3",
-        "docs/security/threat-model.md",
-        3,
-        "DANGLING, #463",
-        "Three remedy-string anchors in one entry.",
-    ),
-    (
-        "61747b3",
-        "docs/security/threat-model.md",
-        3,
-        "DANGLING, #463",
-        "T-18's mechanism anchor, three occurrences.",
-    ),
-    (
-        "6087be4",
-        "docs/security/threat-model.md",
-        1,
-        "DANGLING, #463",
-        "A dated real-CLI measurement anchor.",
-    ),
-    (
-        "dc6aa79",
-        "docs/security/threat-model.md",
-        1,
-        "DANGLING, #463",
-        "Named as the 0.1.0.dev4 commit for the withdrawal purge.",
     ),
     # -- Eight tokens that are not object ids at all --------------------------
     # `git cat-file -t` finds no object for any of them, and reading the sentence
