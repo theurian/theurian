@@ -876,8 +876,8 @@ in this table is read as a control that runs.
 - *Wall clock timeout on a parse or a query* — **still not implemented.**
   Nothing in `src/` calls `signal`, `sqlite3.Connection.set_progress_handler`,
   `interrupt`, or `asyncio.wait_for` (same search, re-run 2026-08-30). What
-  [#26](https://github.com/theurian/theurian/issues/26) (a8c1ce3) added is
-  `AdmissionGate.acquire(ADMISSION_WAIT_SECONDS)` (`mcp/admission.py`, a
+  [#26](https://github.com/theurian/theurian/issues/26) (a8c1ce3, a branch commit of PR #418)
+  added is `AdmissionGate.acquire(ADMISSION_WAIT_SECONDS)` (`mcp/admission.py`, a
   `threading.BoundedSemaphore` until #586) — a wall-clock bound, but on a **wait
   for an admission permit**, not on a parse or a query: it bounds how long a
   caller waits for a slot to open, never how long the search holding a slot
@@ -1136,8 +1136,8 @@ is inverted for the other two members. With the third member enumerated, the sca
 is the **only** one of the three that releases the GIL, so the removed wording was
 not merely over-general — it described the minority case. What was true of all
 three, and stays true of two of them: **there is still no per-query timeout,
-and — as of [#26](https://github.com/theurian/theurian/issues/26) (a8c1ce3,
-2026-08-30) — it is no longer true that nothing limits how many run at once.**
+and — as of [#26](https://github.com/theurian/theurian/issues/26) (a8c1ce3, a branch commit
+of PR #418, 2026-08-30) — it is no longer true that nothing limits how many run at once.**
 The timeout half was established by looking rather than assumed, and still
 holds by the same look: nothing in the tree calls `sqlite3`'s interrupt or
 progress handler, and — because sync MCP tools run through
@@ -1232,7 +1232,7 @@ its own review; the third — concurrent occupancy — has since shipped:
 | :-- | :-- |
 | peak memory on the dense path | streaming the cursor and keeping a top-*k* heap instead of `fetchall` + sort, or pushing the scoring into SQL |
 | GIL-held time on the dense path | the same, or moving the cosine into a released-GIL extension |
-| concurrent occupancy, any of the three members | **Shipped** ([#26](https://github.com/theurian/theurian/issues/26), a8c1ce3, 2026-08-30): `mcp/tools.py::register`'s admission gate, an `AdmissionGate` (`mcp/admission.py`; a `threading.BoundedSemaphore` until #586) sized by `MAX_CONCURRENT_SEARCHES` (4) with a bounded admission wait, `ADMISSION_WAIT_SECONDS` (1.0 s) — both recorded defaults, not tuned. Since #586 it also bounds how long one permit is counted, `MAX_PERMIT_HOLD_SECONDS` (30 s), with a ceiling of `MAX_CONCURRENT_SEARCHES` outstanding reclaims, so worst-case occupancy is 2x the cap. The per-query-timeout half of the OR is recorded as not taken, below |
+| concurrent occupancy, any of the three members | **Shipped** ([#26](https://github.com/theurian/theurian/issues/26), a8c1ce3, a branch commit of PR #418, 2026-08-30): `mcp/tools.py::register`'s admission gate, an `AdmissionGate` (`mcp/admission.py`; a `threading.BoundedSemaphore` until #586) sized by `MAX_CONCURRENT_SEARCHES` (4) with a bounded admission wait, `ADMISSION_WAIT_SECONDS` (1.0 s) — both recorded defaults, not tuned. Since #586 it also bounds how long one permit is counted, `MAX_PERMIT_HOLD_SECONDS` (30 s), with a ceiling of `MAX_CONCURRENT_SEARCHES` outstanding reclaims, so worst-case occupancy is 2x the cap. The per-query-timeout half of the OR is recorded as not taken, below |
 | rows and memory on the fallback path | a page bound on `list_items`, which is a change to the search fallback's published surface rather than a retrieval tuning |
 
 **Why the timeout half of that row is recorded as not taken.** Sync MCP tools
@@ -1286,8 +1286,8 @@ project's visible corpus, which is already every caller's to read
 under the deployment-wide grant (ADR-0002).
 
 Frame for the status-axis measurement (adversarial round-2 independent
-reproduction, in-process, b8d2030, 2026-08-31): two projects with
-byte-identical 900-item visible corpora, one +1,200 rejected rows, scan
+reproduction, in-process, b8d2030, a branch commit of PR #418, 2026-08-31):
+two projects with byte-identical 900-item visible corpora, one +1,200 rejected rows, scan
 path, interleaved A/B, 42 solo probes each — solo median 56.50 ms vs
 56.59 ms (1.00×), refusals per 24-caller storm 13/15/16 vs 16/13/12.
 Mechanism pinned by
@@ -1656,8 +1656,8 @@ line at column 0, in the daemon's own line format, tracked as
 **Accepted design decision: the denial is per-daemon, not per-project.** Four
 concurrent searches on any *one* project refuse `knowledge.search` for every
 project this daemon serves, for as long as they are in flight — measured
-(round-1, 2026-08-30, in-process, against b8d2030's ancestors): alpha's four
-holders refuse a beta caller after 1.003 s (alpha/beta two-project
+(round-1, 2026-08-30, in-process, against b8d2030's ancestors; the sha is a branch commit
+of PR #418): alpha's four holders refuse a beta caller after 1.003 s (alpha/beta two-project
 registry), and four ordinary no-match searches on a 2,000-document project
 held all four permits for 1.79–2.64 s. Accepted because the alternative is
 unbounded occupancy: the same 120-call real-search flood at base, with no
@@ -1712,9 +1712,9 @@ Two million characters in, two million out — 141 characters of message wrapped
 around the caller's own input, against `query` clamped to `MAX_QUERY_CHARS` and
 `itemId` reported by length.
 
-**Closed by [#17](https://github.com/theurian/theurian/issues/17) (db36089), so
-the echo-amplification class is complete.** `_unresolvable` now holds the same
-discipline its two siblings do: an unregistered id longer than
+**Closed by [#17](https://github.com/theurian/theurian/issues/17) (db36089, a branch commit
+of PR #164), so the echo-amplification class is complete.** `_unresolvable` now
+holds the same discipline its two siblings do: an unregistered id longer than
 `MAX_IDENTIFIER_LENGTH` (200, which the JSON schemas duplicate as `maxLength:
 200`) is reported by its length and never echoed — a project id can be no longer
 than that, so echoing it would only reflect the caller's own bytes — while a
@@ -1760,7 +1760,8 @@ listed separately because none of the measurements above ranges over it.
 not a bound on anything a caller receives.** `findingText` is byte-preserved
 from a commit message, a commit message line has no length limit, and the store
 copies it through without inspecting it — so one planted trailer set the size of
-the response. Measured in PR #504 round 1 against `857d3b0`, 2026-09-02: a 2 MiB
+the response. Measured in PR #504 round 1 against its branch commit `857d3b0`,
+2026-09-02: a 2 MiB
 trailer line served at `limit=40` produced **83.9 MB in one response**. The cap
 figure the round also recorded — of the order of 210 MB at `limit=100` — is that
 measurement scaled by row count, not a second measurement. The planting actor is
@@ -2708,7 +2709,8 @@ row, which still describes the two that write to the canonical store.
 projects switch off.** Over the migration corpus this repository tracks — the 26
 documents under `.theurian/migrations/` and the 2 under
 `examples/sample-project/` — the scan reports nothing: 510 author-written
-strings, zero findings (measured against `67727eb`). The live dogfood machine's
+strings, zero findings (measured against `67727eb`, a branch commit of PR #353).
+The live dogfood machine's
 fuller corpus — those 26 plus 56 machine-local operator notes, 82 documents in
 all — scans clean too, but is not reproducible from the repository. The
 detector's ULID subtraction is what makes that possible, and it is load-bearing
@@ -4764,8 +4766,8 @@ scaled with the total row count, retired and withheld rows included. Subtracting
 the published `itemCount` from the response time recovered the withheld count,
 measured at 97.5% single-call classification with fifty withheld rows — the same
 order of oracle T-17 exists to close. The fix
-([#19](https://github.com/theurian/theurian/issues/19), commit `2793d7b`) counts
-the surfaceable statuses in SQL — `CanonicalStore.count_surfaceable_by_status`, a
+([#19](https://github.com/theurian/theurian/issues/19), PR #159's branch commit `2793d7b`)
+counts the surfaceable statuses in SQL — `CanonicalStore.count_surfaceable_by_status`, a
 seek into the `idx_items_status(project_id, status)` index on the project and
 `status IN (SURFACEABLE_STATUSES)` — so the query never reads a retired row.
 Measured on the pre-#119 statement, SQLite VM steps stayed flat at 103 as the
@@ -5109,11 +5111,13 @@ recovers, and the message names it.
 is measured.** After delete-and-apply the tools answer again, but the deletion took
 the published retrieval index too: `retrieval.indexed` measured `false` with
 `fallbackReason: "no-index"` until `theurian index build` ran. The `integrity`
-remedy names that third step since `b8fa3e3`; this refusal does not, so a caller
+remedy names that third step since `b8fa3e3`, a branch commit of PR #166; this
+refusal does not, so a caller
 who follows it recovers a readable project on unranked scans rather than a fully
 restored one. It claims only "nothing authored is lost", which stays true, so this
 is an incompleteness rather than a false statement — recorded here, in the same
-class as the `remedy` string `b8fa3e3` corrected, and not fixed.
+class as the `remedy` string `b8fa3e3` (a branch commit of PR #166) corrected, and
+not fixed.
 
 **What PR2 covers of the four PR1 left, and the one it does not.** Those four were
 `(knowledge.search, knowledge_items, item_id)`,
@@ -5201,7 +5205,7 @@ faults sit outside it by construction: a status moved *within*
 changes the set's composition and not its size; and an item whose
 `current_revision_id` names *another item's* revision, which would disclose
 rather than under-report and is refused at read time by the read-back guard
-(`61747b3`, T-18), a mechanism distinct from this detector.
+(`61747b3`, a branch commit, T-18), a mechanism distinct from this detector.
 
 **A third outcome exists that no set holds, and it is a #30-family limit.**
 `ANSWERED_CLEAN_OVER_A_DAMAGED_CELL` is the cells a read tool ignores *and* the
@@ -5227,7 +5231,8 @@ Absence of a signal over these cells asserts nothing, exactly as everywhere else
 in this entry.
 
 **One published remedy did not cure a shape it is emitted for. Fixed in
-`b8fa3e3`, and the measurement that found it is the evidence.** The `integrity`
+`b8fa3e3`, a branch commit of PR #166, and the measurement that found it is the
+evidence.** The `integrity`
 object's `remedy` named one command — "Run `theurian migrate apply` to rebuild the
 derived state from the Git-tracked migrations" — and measured against each shape
 that fires the key it cleared three of four: a deleted migration row, a sentinel in
@@ -6225,7 +6230,8 @@ the dense path, which T-6 enumerates as the second member of that class.
 > page-copies the published build and `DELETE`s from the copy; SQLite does not
 > zero a freed page without `PRAGMA secure_delete`, so the withdrawn text can
 > linger in the copy's free list until a later write reuses the page. Measured
-> 2026-08-24 against 6087be4 through the real CLI: after the purge the marker
+> 2026-08-24 against 6087be4 (a branch commit) through the real CLI: after the
+> purge the marker
 > string is absent from every row and every FTS5 posting and still present in the
 > file's raw bytes — and a `deprecateItem` control, the trigger ADR-0024 shipped,
 > leaves exactly the same residue, which is what says this is not the
@@ -7771,7 +7777,8 @@ read-side guard re-checks the pointer that a version gate cannot see:
   another item's revision without this build ever having written it — the state a
   repository can ship doctored (T-19). Write-time enforcement plus a version gate
   therefore does **not** close the read side on its own. Since 0.1.0.dev4 (commit
-  `61747b3`) three read faces re-check ownership where they dereference a revision
+  `61747b3`, a branch commit) three read faces re-check ownership where they
+  dereference a revision
   through the single `get_revision` primitive: `knowledge.get`, the substring/scan
   fallback and `index build` each refuse when the resolved revision's `item_id`
   does not match the item, regardless of how the database was built. The **ranked
@@ -7802,7 +7809,8 @@ read-side guard re-checks the pointer that a version gate cannot see:
 > schema version can violate INV-2 without this build having written it (the T-19
 > shipped-state vector) — measured: a build the fixed code accepts can still carry
 > the violation. The read-side pointer faces are closed at read time — three by
-> the read-back guard (`61747b3`), the ranked path by `_may_surface` — mechanisms
+> the read-back guard (`61747b3`, a branch commit), the ranked path by
+> `_may_surface` — mechanisms
 > distinct from the uniqueness claim, not by the schema bump.
 >
 > **Why the wording mattered.** The transitive-closure sentence read as if the
@@ -7879,7 +7887,7 @@ this install did not build (`BuildProvenance.has_findings`, checked *before* the
 store is constructed, so an unprovenanced file is never opened at all). Both paths that can generate an index are gated on
 source-index provenance, so neither launders a committed index into a build the
 serve path trusts: `index build` refuses to build *from* an unprovenanced
-canonical state, and — since 0.1.0.dev4 (commit `dc6aa79`) — the withdrawal purge
+canonical state, and — since 0.1.0.dev4 (branch commit `dc6aa79`) — the withdrawal purge
 refuses to copy a committed index forward and record it when this install did not
 build the source index (`UNTRUSTED_SOURCE_INDEX`), the second laundering path
 review found. `migrate apply` discards an unprovenanced database and rebuilds from

@@ -5,7 +5,7 @@ sentence was true at this tree, go and look*. An anchor that does not resolve on
 ``main`` says the same thing and cannot be checked, which is worse than no
 anchor at all -- and two of them sat unqualified in ADR-0008 from the squash of
 the branch that wrote them until #199 unit B named the pull requests they belong
-to. Ten more like them are still open under #463.
+to. The rest are still open under #463, with rows in :data:`CLASSIFIED`.
 
 **The key is deliberately dumb**: ``\\b[0-9a-f]{7,40}\\b`` over governed prose.
 That matches English words spelled in hex -- ``defaced``, ``decade``, ``face`` --
@@ -101,8 +101,10 @@ _DECIMAL_ONLY: Final = re.compile(r"^[0-9]+$")
 
 #: The qualifier that says a sha is *not* expected on ``main``: the writer named
 #: the branch or the pull request it lives on. Matched within a window ahead of
-#: or behind the token, because both orders occur ("on PR #470's branch, `abc123`"
-#: and "`abc123` (PR #470)").
+#: or behind the token, because both orders occur:
+#: "a branch commit of PR #470, `abc123`" and "`abc123`, PR #470's branch commit".
+#: The window ends at the token's own line: a qualifier wrapped onto the next line
+#: does not count, unlike the wrap-aware :data:`_LANDED_AS`.
 #:
 #: **Phrases, not words, and round one's M-c is why.** The first version of this
 #: key admitted a bare ``\bbranch\b``, a bare ``PR`` and a bare ``pull/\d+``
@@ -335,7 +337,7 @@ def _landed_verdict(root: Path, token: str, reference: str) -> str:
 #:
 #: The count is the exact form the ``(token, path)`` key would otherwise leave
 #: open, and it is cheap here because these are anchors rather than sentences:
-#: three occurrences of ``61747b3`` in the threat model is a fact about the
+#: two occurrences of ``857d3b0`` in ADR-0029 is a fact about the
 #: document that only changes when somebody adds or removes an anchor.
 #:
 #: **Exact in both directions**, which every ledger in this directory is at
@@ -350,10 +352,9 @@ def _landed_verdict(root: Path, token: str, reference: str) -> str:
 #: A hex-looking English word stays here rather than being filtered out of the
 #: key, so the filter cannot quietly widen.
 CLASSIFIED: Final[tuple[tuple[str, str, int, str, str], ...]] = (
-    # -- Ten real commits that are not on `main`, in twelve places ------------
-    # Every one of these resolves in a checkout that still has the branch and in
-    # none that does not: `git cat-file -t` says `commit` here, and
-    # `merge-base --is-ancestor <token> origin/main` says no. They are pre-squash
+    # -- Three real commits that are not on `main`, in four documents ---------
+    # GitHub's commit API returns each of these three; a clone of `main` cannot
+    # resolve them, and none is an ancestor of `origin/main`. They are pre-squash
     # branch commits, which is what makes the anchor uncheckable for a reader who
     # cloned the repository -- #463's class. The two ADR-0008 members known when
     # #463 was filed are absent from this ledger because #199 unit B qualified
@@ -383,82 +384,11 @@ CLASSIFIED: Final[tuple[tuple[str, str, int, str, str], ...]] = (
         "record anchors to a pre-squash branch commit of that PR.",
     ),
     (
-        "857d3b0",
-        "docs/security/threat-model.md",
-        1,
-        "DANGLING, #463",
-        "The same #504 pre-squash token's third occurrence: a threat-model "
-        "measurement from that PR's round 1.",
-    ),
-    (
         "67727eb",
         "docs/adr/0027-accept-validates-before-it-moves.md",
         1,
         "DANGLING, #463",
         "A corpus count anchored to a branch commit.",
-    ),
-    (
-        "67727eb",
-        "docs/security/threat-model.md",
-        1,
-        "DANGLING, #463",
-        "The threat model's half of the same corpus count.",
-    ),
-    (
-        "a8c1ce3",
-        "docs/security/threat-model.md",
-        3,
-        "DANGLING, #463",
-        "#26's branch commit; the squash that landed on main is not it.",
-    ),
-    (
-        "b8d2030",
-        "docs/security/threat-model.md",
-        2,
-        "DANGLING, #463",
-        "A measurement anchor in T-6's concurrency reproduction.",
-    ),
-    (
-        "db36089",
-        "docs/security/threat-model.md",
-        1,
-        "DANGLING, #463",
-        "Cited as what closed #17.",
-    ),
-    (
-        "2793d7b",
-        "docs/security/threat-model.md",
-        1,
-        "DANGLING, #463",
-        "Cited as #19's commit.",
-    ),
-    (
-        "b8fa3e3",
-        "docs/security/threat-model.md",
-        3,
-        "DANGLING, #463",
-        "Three remedy-string anchors in one entry.",
-    ),
-    (
-        "61747b3",
-        "docs/security/threat-model.md",
-        3,
-        "DANGLING, #463",
-        "T-18's mechanism anchor, three occurrences.",
-    ),
-    (
-        "6087be4",
-        "docs/security/threat-model.md",
-        1,
-        "DANGLING, #463",
-        "A dated real-CLI measurement anchor.",
-    ),
-    (
-        "dc6aa79",
-        "docs/security/threat-model.md",
-        1,
-        "DANGLING, #463",
-        "Named as the 0.1.0.dev4 commit for the withdrawal purge.",
     ),
     # -- Eight tokens that are not object ids at all --------------------------
     # `git cat-file -t` finds no object for any of them, and reading the sentence
