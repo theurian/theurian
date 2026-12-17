@@ -773,7 +773,7 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     command results ([#1194](https://github.com/theurian/theurian/issues/1194)).
 
 - **`review build` and `review ingest` name a record under `.theurian/review`
-  that the read walk will not reach, and say how to cure it**
+  that the read walk refuses, and say how to cure it**
   ([#1176](https://github.com/theurian/theurian/issues/1176)). A looping link
   made both exit 1 with "Path traverses more than 40 symbolic links" and
   "Shorten the chain"; a link leading outside the review directory made them
