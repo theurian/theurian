@@ -374,18 +374,26 @@ _RESEED_PAYLOAD_MARKERS: Final[tuple[_PayloadMarker, ...]] = (
     # correction's added lines, which carry no issue reference.
     _PayloadMarker(ItemId("architecture.state-hash-partitioned-databases"), "ADR-0040", 4),
     _PayloadMarker(ItemId("architecture.index-lives-in-its-own-database"), "#497", 1),
-    # Re-measured 2026-12-15 for the #1034 re-seed: the path-qualified
-    # `test_env_file_merge.py` cite counts 1 in both the new body and the revision it
-    # replaced, so it stopped discriminating. `#1128` counts 1 in the new body and 0
-    # in both earlier corpus bodies and at each of the seven source commits before
-    # c5b918b0; it is the issue reference of the correction block the revision added.
-    _PayloadMarker(ItemId("architecture.local-mcp-authentication"), "#1128", 1),
+    # Re-measured 2026-12-17 for the #1172 re-seed, after #1186 (5aa92f55) moved
+    # ADR-0011: `#1128` counts 1 in both the new body and the revision it replaced, so
+    # it stopped discriminating. `#1042` counts 3 in the new body and 0 in all three
+    # earlier corpus bodies and at each of the eight source commits before 5aa92f55;
+    # it is the issue reference of the point-8 amendment and the compliance entry the
+    # revision added.
+    _PayloadMarker(ItemId("architecture.local-mcp-authentication"), "#1042", 3),
     # Re-measured 2026-12-15 for the #1034 re-seed: "#962" counts 1 in both the new
     # body and the revision it replaced, so it stopped discriminating. "#1034" counts
     # 1 in the new body and 0 in all four earlier corpus bodies and at each of the 12
     # source commits before 45c8451e; it is the issue reference of the amendment
     # whose absence a reverted payload would show.
     _PayloadMarker(ItemId("architecture.ai-writes-produce-proposals"), "#1034", 1),
+    # Added 2026-12-17 for the #1172 re-seed, whose ADR-0006 twin gained its second
+    # revision. `#1172` counts 1 in the new body and 0 in the body it replaced and at
+    # each of the three source commits before 75667fed; it is the issue reference of
+    # the amendment block the revision added.
+    _PayloadMarker(
+        ItemId("architecture.immutable-revisions-and-optimistic-concurrency"), "#1172", 1
+    ),
 )
 
 #: Frozen rather than ``datetime.now()``: a project row's ``registered_at`` is
