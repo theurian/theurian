@@ -20,8 +20,10 @@ from typing import Final, final
 from theurian.domain.ports.daemon_manager import ServiceState, ServiceStatus
 from theurian.domain.setup import DifferingFields
 from theurian.infrastructure.services.runner import (
+    CommandResult,
     CommandRunner,
     SubprocessRunner,
+    raise_unless_ok,
 )
 from theurian.security.existence import exists
 
@@ -29,6 +31,10 @@ from theurian.security.existence import exists
 LABEL: Final = "dev.theurian.daemon"
 
 _AGENTS_DIRECTORY: Final = "Library/LaunchAgents"
+
+#: What `launchctl print` and `launchctl kill` exited with for a label launchd
+#: had never loaded, measured 2026-12-17 (#1177). Read as "not loaded".
+_NOT_LOADED: Final = 113
 
 
 def _differing_names(
@@ -205,7 +211,7 @@ class LaunchAgentManager:
                 detail=f"No LaunchAgent at {self.plist_path}.",
             )
 
-        printed = self._runner.run(["launchctl", "print", self._target])
+        printed = self._print()
         if not printed.ok:
             return ServiceStatus(
                 state=ServiceState.INSTALLED_STOPPED,
@@ -223,6 +229,9 @@ class LaunchAgentManager:
         return ServiceStatus(
             state=ServiceState.RUNNING, pid=pid, listening=True, service_identifier=LABEL
         )
+
+    def _print(self) -> CommandResult:
+        return self._runner.run(["launchctl", "print", self._target])
 
     async def install(self, *, port: int, data_directory: str) -> None:
         """Write the plist and bootstrap it. Idempotent.
@@ -268,10 +277,24 @@ class LaunchAgentManager:
         self._runner.run(["launchctl", "kickstart", self._target])
 
     async def stop(self) -> None:
-        self._runner.run(["launchctl", "kill", "SIGTERM", self._target])
+        stop = ["launchctl", "kill", "SIGTERM", self._target]
+        answered = self._runner.run(stop)
+        if answered.ok:
+            return
+        # Stopping a service read as stopped is a no-op (the port). Here that
+        # reading is "not loaded" or "loaded with no pid", and nothing else
+        # excuses a refusal: a `print` that timed out says nothing about the
+        # stop (#1177).
+        printed = self._print()
+        stopped = printed.exit_code == _NOT_LOADED or (
+            printed.ok and _parse_pid(printed.stdout) is None
+        )
+        if not stopped:
+            raise_unless_ok(stop, answered)
 
     async def restart(self) -> None:
-        self._runner.run(["launchctl", "kickstart", "-k", self._target])
+        restart = ["launchctl", "kickstart", "-k", self._target]
+        raise_unless_ok(restart, self._runner.run(restart))
 
     async def uninstall(self) -> None:
         """Deregister the service and remove its definition.
@@ -279,8 +302,15 @@ class LaunchAgentManager:
         Removes the service only. Data, configuration, and Git-tracked knowledge
         are a separate and separately confirmed choice (FR-L5).
         """
-        self._runner.run(["launchctl", "bootout", self._target])
+        bootout = ["launchctl", "bootout", self._target]
+        booted_out = self._runner.run(bootout)
         self.plist_path.unlink(missing_ok=True)
+        # launchd refused a bootout of a label it had never loaded (rc 3, measured
+        # 2026-12-17), and not loaded is the outcome asked for. Only `print`
+        # reading the job as not loaded excuses the refusal; any other answer, a
+        # timeout included, does not (#1177).
+        if not booted_out.ok and self._print().exit_code != _NOT_LOADED:
+            raise_unless_ok(bootout, booted_out)
 
 
 def _parse_pid(printed: str) -> int | None:

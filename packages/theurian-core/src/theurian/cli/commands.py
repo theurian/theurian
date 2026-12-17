@@ -3277,7 +3277,10 @@ def daemon_stop(
     import asyncio  # noqa: PLC0415 - see the note above
 
     from theurian.cli.setup_commands import _executable  # noqa: PLC0415
-    from theurian.domain.ports.daemon_manager import ServiceState  # noqa: PLC0415
+    from theurian.domain.ports.daemon_manager import (  # noqa: PLC0415
+        ServiceCommandError,
+        ServiceState,
+    )
     from theurian.infrastructure.services import detect_manager  # noqa: PLC0415
 
     service = detect_manager(executable=_executable())
@@ -3300,7 +3303,19 @@ def daemon_stop(
         )
         return
 
-    asyncio.run(service.stop())
+    try:
+        asyncio.run(service.stop())
+    except ServiceCommandError as exc:
+        _fail(
+            f"{service.platform_id} did not stop {status.service_identifier}: {exc}",
+            remedy=(
+                "Fix what the service manager answered, then run `theurian daemon stop` "
+                "again. `theurian daemon status` shows whether the daemon is still running."
+            ),
+            as_json=as_json,
+            code=1,
+        )
+        return
     _emit(
         {"stopped": True, "service": status.service_identifier},
         as_json=as_json,

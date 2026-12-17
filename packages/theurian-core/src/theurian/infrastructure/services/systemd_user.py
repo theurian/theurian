@@ -22,7 +22,11 @@ from typing import Final, final
 
 from theurian.domain.ports.daemon_manager import ServiceState, ServiceStatus
 from theurian.domain.setup import DifferingFields, SetupError
-from theurian.infrastructure.services.runner import CommandRunner, SubprocessRunner
+from theurian.infrastructure.services.runner import (
+    CommandRunner,
+    SubprocessRunner,
+    raise_unless_ok,
+)
 from theurian.security.existence import exists
 
 UNIT_NAME: Final = "theurian.service"
@@ -421,13 +425,32 @@ WantedBy=default.target
         self._runner.run(["systemctl", "--user", "start", UNIT_NAME])
 
     async def stop(self) -> None:
-        self._runner.run(["systemctl", "--user", "stop", UNIT_NAME])
+        stop = ["systemctl", "--user", "stop", UNIT_NAME]
+        answered = self._runner.run(stop)
+        if answered.ok:
+            return
+        # Stopping a service read as stopped is a no-op (the port). Here that
+        # reading is `is-active` answering `inactive` or `failed`; any other
+        # answer, `activating`, `deactivating` or a timed-out probe among them,
+        # excuses nothing (#1177).
+        active = self._runner.run(["systemctl", "--user", "is-active", UNIT_NAME])
+        if active.output.strip() not in {"inactive", "failed"}:
+            raise_unless_ok(stop, answered)
 
     async def restart(self) -> None:
-        self._runner.run(["systemctl", "--user", "restart", UNIT_NAME])
+        restart = ["systemctl", "--user", "restart", UNIT_NAME]
+        raise_unless_ok(restart, self._runner.run(restart))
 
     async def uninstall(self) -> None:
         """Deregister the service and remove its unit. Data is untouched (FR-L5)."""
-        self._runner.run(["systemctl", "--user", "disable", "--now", UNIT_NAME])
+        disable = ["systemctl", "--user", "disable", "--now", UNIT_NAME]
+        disabled = self._runner.run(disable)
+        installed = exists(self.unit_path)
         self.unit_path.unlink(missing_ok=True)
-        self._runner.run(["systemctl", "--user", "daemon-reload"])
+        reload = ["systemctl", "--user", "daemon-reload"]
+        reloaded = self._runner.run(reload)
+        # Without a unit there was nothing to deregister, so what these answer is
+        # not this call's failure (#1177).
+        if installed:
+            raise_unless_ok(disable, disabled)
+            raise_unless_ok(reload, reloaded)

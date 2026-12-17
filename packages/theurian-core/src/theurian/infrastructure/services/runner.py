@@ -19,6 +19,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final, Protocol, final, runtime_checkable
 
+from theurian.domain.ports.daemon_manager import ServiceCommandError
+
 #: Nothing a service adapter runs should ever take this long. A hung
 #: ``launchctl`` must not hang a setup run that a person is waiting on.
 DEFAULT_TIMEOUT_SECONDS: Final = 20.0
@@ -45,6 +47,12 @@ class CommandResult:
         failures.
         """
         return f"{self.stdout}\n{self.stderr}".strip()
+
+
+def raise_unless_ok(args: Sequence[str], result: CommandResult) -> None:
+    if not result.ok:
+        msg = f"`{' '.join(args)}` exited {result.exit_code}: {result.output or '(no output)'}"
+        raise ServiceCommandError(msg)
 
 
 @runtime_checkable

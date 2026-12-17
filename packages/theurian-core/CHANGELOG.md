@@ -752,6 +752,29 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   document; [#1167](https://github.com/theurian/theurian/issues/1167) tracks
   that traceback.
 
+- **`theurian auth rotate`, `daemon stop` and `uninstall` no longer report a
+  service-manager command that did not exit 0 as done**
+  ([#1177](https://github.com/theurian/theurian/issues/1177)). `auth rotate`
+  printed `daemonRestarted: true` with no restart line, and `daemon stop`
+  printed `stopped: true`, after a restart or stop command that failed;
+  `uninstall` dropped a failed deregistration without a word. Each now reads
+  the command's result.
+  - **`auth rotate`** answers `daemonRestarted: false`, and when a daemon
+    answers on `--port` its `nextSteps` names the restart. A restart that
+    raises `OSError` gets the same answer. The new token is already on disk, so
+    the rotation completes either way.
+  - **`daemon stop` exits 1** with `{error, remedy}` unless the service reads
+    as stopped; a script that took 0 from a failed stop now gets 1. Stopped is
+    launchd, not loaded or loaded with no pid, and systemd, `is-active` printing
+    `inactive` or `failed`. A probe that timed out or printed anything else
+    excuses nothing. Stopping a stopped service answers as before.
+  - **`uninstall`** lists a deregistration command that did not exit 0 in
+    `warnings`, unless launchd reads the job as not loaded or, on systemd, no
+    unit file was present. The definition is still removed. Where nothing is
+    loaded the output is as before.
+  - Not changed: `daemon start`, and `setup`'s install, still discard their
+    command results ([#1194](https://github.com/theurian/theurian/issues/1194)).
+
 ## [0.6.0] - 2026-12-02
 
 ### Security
