@@ -4608,9 +4608,9 @@ document or one bit encoded in a token count.
 
 **Corrected in place.** This paragraph scoped neither field's sameness to the
 query text. A request parameter moves both: `includeUnapproved: true` against a
-build without drafts takes the unranked path, where `stale` is null, and
-`embeddingModel` is empty unless `useDense` is set
-([#1000](https://github.com/theurian/theurian/issues/1000)).
+build without drafts takes the unranked path, where `stale` is null and
+`embeddingModel` is empty; on the ranked path `embeddingModel` is empty unless
+`useDense` is set ([#1000](https://github.com/theurian/theurian/issues/1000)).
 
 `Resolved`, the value object the gate returns, is **not** a capability token and
 this entry no longer claims it is. Python offers no way to make a type
@@ -6466,7 +6466,7 @@ the dense path, which T-6 enumerates as the second member of that class.
 >   revision that apply withdrew. Its reach: query-independent — the published
 >   value is the pointer's own, `includeUnapproved` decides only whether the ranked
 >   path answers at all, and nothing a query matched reaches it, so no probe varies
->   it; at most one bit per withdrawing apply; observable only by a caller who
+>   the bit; at most one bit per withdrawing apply; observable only by a caller who
 >   reads `indexBuildId` before and after that apply, and a `theurian index build`
 >   between the two reads moves it too; and it carries none of the withdrawn
 >   revision's bytes, nor, when the apply withdrew more than one revision, which

@@ -545,9 +545,9 @@ meaning. Against a real corpus, 91% of *unrelated* natural-language questions
 cleared its similarity floor, while the lowest genuinely related query scored
 below the unrelated median. No threshold separates those distributions, so
 turning it on by default would add noise and call it recall. Pass
-`useDense: true` to switch it on. `retrieval.embeddingModel` then names the
-model, so an n-gram search is never mistaken for a semantic one; it is `""` on
-every request that did not ask for dense.
+`useDense: true` to switch it on. When a ranked search runs it,
+`retrieval.embeddingModel` names the model, so an n-gram search is never mistaken
+for a semantic one; it is `""` on every request that did not ask for dense.
 ([ADR-0021](docs/adr/0021-rank-fusion-over-score-normalisation.md))
 
 **A stale index answers with less, never with more, and does not say what it
