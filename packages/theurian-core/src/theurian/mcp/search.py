@@ -1078,8 +1078,8 @@ def _scan(  # noqa: PLR0913 - one keyword per published tool parameter, plus `da
     # store, which filters in SQL without knowing what "surfaceable" means -- so the
     # visibility rule is consulted exactly once, where it is enumerated, and never
     # inside an adapter. That SQL filter is what closes #158's timing channel:
-    # withheld rows are never materialised, so this scan's cost is independent of
-    # the withheld count and a caller cannot recover that count by timing the
+    # retired rows are never materialised, so this scan's cost is independent of
+    # the retired count and a caller cannot recover that count by timing the
     # response (T-17). The result set is exactly what the old `may_surface` gate on
     # `list_items` returned here -- moving the filter into SQL drops no visible row.
     #
@@ -1090,7 +1090,7 @@ def _scan(  # noqa: PLR0913 - one keyword per published tool parameter, plus `da
     # search errored with `StateDatabaseUnreadableError`. #158 converts that crash
     # into a silent under-report of the one corrupt row, and *this scan* still does
     # not detect it: detection would mean reading every row to inspect its status,
-    # which is the O(withheld) scan this change exists to remove.
+    # which is the O(retired) scan this change exists to remove.
     #
     # **The scan stays blind; the response no longer is.** #30 PR2 compares the live
     # surfaceable-item count against the one `migrate apply` recorded, in the tool

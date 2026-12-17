@@ -676,10 +676,9 @@ class SqliteCanonicalStore:
         # deployment's sensitivity grant both stay in the tool layer
         # (`search._scan`) where the security enumeration expects them and this
         # adapter never consults either. `knowledge.search`'s substring fallback is
-        # the caller; filtering in SQL is what keeps its response time proportional
-        # to the rows it may return rather than to the rows it withholds -- the
-        # `search._scan` sibling of the channel #19 closed for `knowledge.status`
-        # (T-17, SEC-13, #158, #119).
+        # the caller; filtering in SQL is what keeps its response time from scaling
+        # with the retired rows it withholds -- the `search._scan` sibling of the
+        # channel #19 closed for `knowledge.status` (T-17, SEC-13, #158, #119).
         #
         # An empty set on either axis short-circuits to `()`: nothing can match, so a
         # query would only return zero rows. Both guards are defensive --
@@ -695,8 +694,8 @@ class SqliteCanonicalStore:
         levels = tuple(sorted(s.value for s in sensitivities))
         level_placeholders = ", ".join("?" for _ in levels)
         # `INDEXED BY idx_items_status`, not left to the planner, and that hint is
-        # the whole of what makes this timing-independent. `idx_items_status` is
-        # `(project_id, status)`; the primary key gives a second index
+        # the whole of what keeps the retired rows out of its timing.
+        # `idx_items_status` is `(project_id, status)`; the primary key gives a second index
         # `(project_id, item_id)`. `ORDER BY item_id` -- the order the substring
         # scan's `limit` cutoff depends on, so the result set stays identical to the
         # `list_items` path #158 replaced -- makes the planner *prefer* the primary
@@ -704,7 +703,7 @@ class SqliteCanonicalStore:
         # means seeking on `project_id` alone and reading every row of the project,
         # the discarded ones included, to apply `status` as a post-filter: measured
         # VM steps then grew 75 -> 325 -> 1575 across 0/50/300 filtered-out rows,
-        # which is the O(withheld) channel this read exists to close (T-17, SEC-13,
+        # which is the O(retired) channel this read exists to close (T-17, SEC-13,
         # #158). Forcing `idx_items_status` seeks straight to the in-set rows and
         # sorts only those in a bounded temp b-tree: 118 -> 119 -> 119, flat. The
         # force is also structural, not advisory -- drop or rename the index and the

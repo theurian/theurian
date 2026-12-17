@@ -114,10 +114,17 @@ only against a stamped version cell: `0.1.0.dev3` built a state database at
 version 2, after which all three read tools of this build refuse it with the
 message this ADR's decision 4 implies — rebuild rather than migrate — and one
 `theurian migrate apply` produces `databaseCreated: true` under a new state hash,
-after which the tools answer at the current `SCHEMA_VERSION` — 3 when this bump
-landed, 4 since [#117](https://github.com/theurian/theurian/issues/117) dropped
-`knowledge_revisions`' lexicographic `valid_to > valid_from` CHECK. The
-superseded file is left in place for `theurian index gc` (decision 5).
+after which the tools answer at the running build's `SCHEMA_VERSION` — 3 when
+this bump landed, 4 when [#117](https://github.com/theurian/theurian/issues/117)
+landed and dropped `knowledge_revisions`' lexicographic `valid_to > valid_from`
+CHECK. The superseded file is left in place for `theurian index gc` (decision 5).
+
+> **Amended 2026-12-17 ([#1203](https://github.com/theurian/theurian/issues/1203)).**
+> The paragraph above said the tools answer at "the current `SCHEMA_VERSION` — 3
+> when this bump landed, 4 since #117". Both values were right when their bumps
+> landed, but "the current" and "since" made the second a standing claim, and a
+> later bump made it false. Each value is now tied to the change that set it, so
+> a later bump leaves the sentence true.
 
 Still owed, with the milestone that will satisfy it:
 

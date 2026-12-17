@@ -1067,7 +1067,7 @@ async def test_a_withheld_item_moves_exactly_the_two_fields_the_status_schema_ex
     )
 
 
-# -- knowledge.status: the read cost does not carry the withheld count ------
+# -- knowledge.status: the read cost does not carry the retired count -------
 #
 # The timing sibling of the equality above, and the channel #19 was opened to
 # close. `knowledge.status` used to run `list_items` (a `SELECT *` with no
@@ -1076,7 +1076,7 @@ async def test_a_withheld_item_moves_exactly_the_two_fields_the_status_schema_ex
 # carried the withheld count, recoverable by subtracting the published
 # `itemCount` (T-17; the `search._scan` sibling of the same channel is #158).
 # The fix counts in SQL over the surfaceable statuses alone, so the store never
-# hands a withheld row back.
+# hands a retired row back.
 #
 # Nothing else in this file can see that regression: the response is
 # byte-identical either way, which is exactly why reverting to `list_items`
@@ -1329,14 +1329,14 @@ def _rows_materialized_by_the_canonical_store() -> Iterator[_RowMeter]:
 async def test_status_materializes_the_same_rows_however_many_are_withheld(
     read_cost_corpora: _ReadCostCorpora,
 ) -> None:
-    """SEC-13, T-17, #19. The read cost may not carry the withheld count.
+    """SEC-13, T-17, #19. The read cost may not carry the retired count.
 
     The equality tests above compare two *responses*; this compares two
-    *costs*. A project holding twenty-five items a caller may not read must be
-    answered by the same number of materialised rows as one holding none, or
-    the response time carries the withheld count and a caller with a stopwatch
-    recovers by subtraction exactly what the counts withhold -- the oracle T-17
-    exists to close, and the channel #19 opened to shut.
+    *costs*. A project holding twenty-five `rejected` items must be answered by
+    the same number of materialised rows as one holding none, or the response
+    time carries the retired count and a caller with a stopwatch recovers it by
+    subtraction -- the oracle T-17 exists to close, and the channel #19 opened
+    to shut.
 
     Measured at the row rather than timed, so it goes RED deterministically:
     reverting `knowledge.status` to the `list_items` + Python-filter path it
@@ -1436,17 +1436,17 @@ def _query_plan(db_path: Path, sql: str, params: tuple[str, ...]) -> str:
 async def test_status_count_seeks_into_the_status_index(
     read_cost_corpora: _ReadCostCorpora,
 ) -> None:
-    """SEC-13, T-17, #19. The withheld-count independence rests on this index.
+    """SEC-13, T-17, #19. The retired-count independence rests on this index.
 
     The row-count pin above proves ``knowledge.status`` no longer materialises
-    the withheld rows -- but only against the ``list_items`` path it replaced.
+    the retired rows -- but only against the ``list_items`` path it replaced.
     ``count_surfaceable_by_status`` aggregates in SQL, so its ``GROUP BY`` hands
     back a bounded number of rows whatever the store holds; the row meter
     therefore *cannot* see SQLite walk every row of the project to build that
     aggregate. That walk is exactly what losing ``idx_items_status(project_id,
     status)`` restores: the planner falls to the namespace index, filters on
     ``project_id`` alone, and reads each withheld row to group it -- reopening
-    the O(withheld) timing channel T-17 closed, while the response and the meter
+    the O(retired) timing channel T-17 closed, while the response and the meter
     stay byte-identical.
 
     So this pins the mechanism the row meter only proxies: the count *seeks* into
@@ -1511,21 +1511,21 @@ async def test_status_count_seeks_into_the_status_index(
     # index whose leading column is no longer the project.
     for fragment in ("SEARCH", "INDEX idx_items_status", "(project_id=?"):
         assert fragment in plan, (
-            f"knowledge.status is no longer answered by a seek into "
+            f"knowledge.status's count is no longer planned as a seek into "
             f"idx_items_status(project_id, status): {fragment!r} is missing. SQLite planned:\n"
             f"{plan}\n"
-            "Without that seek the count reads rows of the project it does not publish, withheld "
-            "ones included, and the response time carries the withheld count again -- the "
-            "O(withheld) channel T-17 closed and #19 must keep shut (SEC-13)."
+            "If the count now reads rows outside SURFACEABLE_STATUSES, the response time "
+            "carries the retired count again -- the O(retired) channel T-17 closed and #19 "
+            "must keep shut (SEC-13)."
         )
 
 
 # -- knowledge.search substring fallback: the scan's read cost does not carry
-#    the withheld count (#158, the `search._scan` sibling of #19 above) --------
+#    the retired count (#158, the `search._scan` sibling of #19 above) ---------
 #
 # `knowledge.search`'s unranked fallback (`search._scan`) used to read every item
 # with `list_items` and drop the retired rows in Python, so its response *time*
-# carried the withheld count exactly the way `knowledge.status` did before #19 --
+# carried the retired count exactly the way `knowledge.status` did before #19 --
 # recoverable by subtracting the published `count` (T-17, the oracle #158 closes).
 # 5f6ce09 pushed the status gate into SQL (`list_items_by_status`, `status IN
 # (...)` forced through `idx_items_status`), so the store never hands the scan a
@@ -1546,15 +1546,15 @@ async def test_the_substring_scan_reads_items_through_idx_items_status(
     include_unapproved: bool,
     expected_status_count: int,
 ) -> None:
-    """SEC-13, T-17, #158. The scan's withheld-count independence rests on this index.
+    """SEC-13, T-17, #158. The scan's retired-count independence rests on this index.
 
     `search._scan` reads its surfaceable items through
     `SqliteCanonicalStore.list_items_by_status`, and that method's `INDEXED BY
-    idx_items_status` hint is the whole of what keeps the read proportional to the
-    rows it may return. Drop the hint and SQLite prefers the primary-key autoindex
+    idx_items_status` hint is the whole of what keeps the read off the retired
+    rows. Drop the hint and SQLite prefers the primary-key autoindex
     -- `ORDER BY item_id` is satisfied there with no temp b-tree -- then reads
     every withheld row to apply `status` as a post-filter (the reviewer measured VM
-    steps 75 -> 325 -> 1575 across 0/50/300 withheld), reopening the O(withheld)
+    steps 75 -> 325 -> 1575 across 0/50/300 withheld), reopening the O(retired)
     timing channel #158 closed. Delete `CREATE INDEX idx_items_status` and the
     hinted statement raises `no such index` rather than silently scanning.
 
@@ -1569,10 +1569,10 @@ async def test_the_substring_scan_reads_items_through_idx_items_status(
     respectively -- and the widened read must seek through the same index, or a
     caller who opts in pays O(withheld) even though the withheld set is unchanged.
 
-    The row-cost pin below proves the scan no longer materialises the withheld
+    The row-cost pin below proves the scan no longer materialises the retired
     rows, but only against the `list_items` path it replaced. This pins the
     mechanism that pin only proxies: the read is *planned* through
-    `idx_items_status`, so it can never touch a withheld row. Dropping or renaming
+    `idx_items_status`, so it can never touch a retired row. Dropping or renaming
     the index turns this RED where the row-cost pin could still pass on a plan that
     happened to read the same rows, so the two catch different regressions and both
     are kept.
@@ -1636,7 +1636,7 @@ async def test_the_substring_scan_reads_items_through_idx_items_status(
         "the substring scan's item read is no longer served by idx_items_status(project_id, "
         f"status) for a {expected_status_count}-status gate. SQLite planned:\n{plan}\nWithout the "
         "hint the read seeks on project_id alone and reads every withheld row to post-filter "
-        "status, so the scan's response time carries the withheld count again -- the O(withheld) "
+        "status, so the scan's response time carries the retired count again -- the O(retired) "
         "channel T-17 closed and #158 must keep shut (SEC-13)."
     )
 
@@ -1645,14 +1645,14 @@ async def test_the_substring_scan_reads_items_through_idx_items_status(
 async def test_the_substring_scan_materializes_the_same_rows_however_many_are_withheld(
     read_cost_corpora: _ReadCostCorpora,
 ) -> None:
-    """SEC-13, T-17, #158. The scan's read cost may not carry the withheld count.
+    """SEC-13, T-17, #158. The scan's read cost may not carry the retired count.
 
     The plan pin above proves the read *is planned* through `idx_items_status`;
     this proves the effect it exists for, against the `list_items` path #158
-    replaced. A project holding twenty-five items a caller may not read must be
-    answered by the same number of materialised rows as one holding none, or the
-    scan's response time carries the withheld count and a caller with a stopwatch
-    recovers by subtraction exactly what `count` withholds (the oracle T-17 closes).
+    replaced. A project holding twenty-five `rejected` items must be answered by
+    the same number of materialised rows as one holding none, or the scan's
+    response time carries the retired count and a caller with a stopwatch
+    recovers it by subtraction (the oracle T-17 closes).
 
     Measured at the row rather than timed, so it goes RED deterministically:
     reverting `_scan` to the pre-5f6ce09 `list_items` + Python `may_surface` path
@@ -9566,8 +9566,7 @@ async def test_the_unranked_scan_withholds_an_above_ceiling_item(
     assert served["count"] == 1, "precondition: the item must be found when nothing withholds it"
     assert withheld["count"] == 0, (
         f"the unranked scan surfaced an above-ceiling item: {withheld['results']}. `_scan` "
-        f"hands the grant to `list_items_by_status` as a SQL predicate; the row must never "
-        f"have been read."
+        f"hands the grant to `list_items_by_status` as a SQL predicate."
     )
 
 

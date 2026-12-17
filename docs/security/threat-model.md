@@ -1005,7 +1005,7 @@ argument it carried is not true of the other two.
 | :-- | :-- | :-- | :-- |
 | the scan below the trigram floor (ADR-0023), `search_substring` | a `LIKE` and an occurrence count over every row of the index, per term spent | no — `sqlite3` releases it around `execute` | `MAX_QUERY_CHARS`, `MAX_QUERY_TERMS`, `index_scan.SCAN_TERMS` |
 | `IndexStore.search_dense` | `fetchall` over every embedding in the project, then a `struct.unpack` and a Python cosine per row, then a sort | **yes** — `_dense_ranking` is pure Python | **nothing.** The port takes no `limit`, and one would not have bounded it — see below |
-| `mcp.search._scan`, behind `substring_answer` | one `list_items_by_status` materialising every *surfaceable* item in the project — the withheld rows are dropped by a SQL `status IN (...)` filter over `idx_items_status`, never read (#158) — then two queries per document, the revision then its source anchors, and a Python `in` over the whole of its title and body | **yes** — the match is a Python `in` | `limit`, and only for a query that *matches*. One that matches nothing walks every surfaceable document, and `list_items_by_status` materialises the whole surfaceable set before the first comparison either way — so its rows and memory are still bounded by nothing the caller passes. What it no longer carries is the *withheld* count: since #158 the read is planned through `idx_items_status` and never touches a withheld row (`test_the_substring_scan_materializes_the_same_rows_however_many_are_withheld`) |
+| `mcp.search._scan`, behind `substring_answer` | one `list_items_by_status` materialising every *surfaceable* item in the project — the retired rows are dropped by a SQL `status IN (...)` filter over `idx_items_status`, never read (#158) — then two queries per document, the revision then its source anchors, and a Python `in` over the whole of its title and body | **yes** — the match is a Python `in` | `limit`, and only for a query that *matches*. One that matches nothing walks every surfaceable document, and `list_items_by_status` materialises the whole surfaceable set before the first comparison either way — so its rows and memory are still bounded by nothing the caller passes. What it no longer carries is the *retired* count: since #158 the read is planned through `idx_items_status` and never touches a retired row (`test_the_substring_scan_materializes_the_same_rows_however_many_are_withheld`) |
 
 **Two more query-side members landed after those three** — `review.findings`
 (ADR-0029 phase-2 slice-3) and `review.search` (ADR-0030 slice 3) — **and both
@@ -1043,7 +1043,7 @@ as the cheap path.
 
 `list_items_by_status` is the same unbounded shape one level down, behind the
 `_scan` fallback: since [#158](https://github.com/theurian/theurian/issues/158) it
-materialises every *surfaceable* `KnowledgeItem` in the project — the withheld rows
+materialises every *surfaceable* `KnowledgeItem` in the project — the retired rows
 are dropped by a SQL `status IN (...)` filter forced through `idx_items_status`,
 never read — but there is still no `limit` anywhere in its signature, so the
 surfaceable set is bounded by nothing the caller passes. Measured at 1.26 kB per
@@ -1053,7 +1053,7 @@ rows-and-memory residual is recorded, not bounded: adding a page bound is a chan
 to the search fallback's published surface and belongs with the Milestone 6
 retrieval work, not with a documentation round.
 
-The *withheld-count* timing face of this fallback is a separate concern, and #158
+The *retired-count* timing face of this fallback is a separate concern, and #158
 closed it this milestone. Until #158 the scan called `list_items` — a `SELECT`
 with no status predicate — and dropped the retired rows in Python, so its read
 cost scaled with the total row count, withheld rows included, and subtracting the
@@ -1062,17 +1062,17 @@ exists to close, one level down from `knowledge.status`. `knowledge.status` shed
 that shape under Milestone 6's T-17 timing fix
 ([#19](https://github.com/theurian/theurian/issues/19)), which replaced its
 `list_items` call with `count_surfaceable_by_status`, a SQL `COUNT … GROUP BY
-status` over the `idx_items_status` covering index that reads neither the withheld
+status` over the `idx_items_status` covering index that reads neither the retired
 rows nor the whole store. #158 closes the `search._scan` sibling the same way:
 `_scan` now reads through `list_items_by_status`, whose `status IN (...)` is forced
 through `idx_items_status`, so the store never hands the scan a withheld row.
-Measured: SQLite VM steps stay flat at 119–120 as the withheld count grows across
+Measured: SQLite VM steps stay flat at 119–120 as the count of rows withheld by status grows across
 0/50/300/1,000, where the old `list_items` scan went 63 → 913 → 5,163; the result
 set is byte-identical either way. Pinned by
 `test_the_substring_scan_reads_items_through_idx_items_status` (the read is planned
 through `idx_items_status` at both gate widths) and
 `test_the_substring_scan_materializes_the_same_rows_however_many_are_withheld` (the
-scan materialises the same rows whatever the withheld count), both in
+scan materialises as many rows over twenty-five `rejected` items as over none), both in
 `tests/integration/test_mcp_tools.py`. This closes the disclosure/timing face
 only; the rows-and-memory page bound above is untouched and stays open.
 
@@ -4754,7 +4754,7 @@ now states the counts' own property and points at the schema for the response's,
 so the decision has one home rather than two that drift apart.
 
 **The response *values* are one axis; the read *cost* is another, and it is now
-independent of the withheld count too.** The field equality above compares two
+independent of the retired count too.** The field equality above compares two
 responses and says nothing about how long producing one takes. Until Milestone 6
 that gap was a live channel: `knowledge.status` ran `list_items` — a `SELECT` with
 no status predicate — and filtered `SURFACEABLE_STATUSES` in Python, so its work
@@ -4766,8 +4766,8 @@ order of oracle T-17 exists to close. The fix
 the surfaceable statuses in SQL — `CanonicalStore.count_surfaceable_by_status`, a
 `status IN (SURFACEABLE_STATUSES) GROUP BY status` over the
 `idx_items_status(project_id, status)` covering index — so the query never reads a
-withheld row. Cost is now proportional to what is published: SQLite VM steps stay
-flat at 103 as the withheld count grows from 50 to 300, where the old scan went
+retired row. SQLite VM steps stay
+flat at 103 as the retired count grows from 50 to 300, where the old scan went
 1,130 to 5,380. The response dict is byte-identical on both paths; only the path
 that produces it changes.
 `tests/integration/test_mcp_tools.py::test_status_materializes_the_same_rows_however_many_are_withheld`
@@ -4784,11 +4784,11 @@ cost — is now closed the same way by
 [#158](https://github.com/theurian/theurian/issues/158) this milestone. `_scan`
 reads through `list_items_by_status` (`status IN (...)` forced through
 `idx_items_status`), so the store never hands it a withheld row and its SQLite VM
-steps stay flat at 119–120 across 0/50/300/1,000 withheld where the old
+steps stay flat at 119–120 across 0/50/300/1,000 rows withheld by status where the old
 `list_items` scan went 63 → 913 → 5,163
 (`test_the_substring_scan_materializes_the_same_rows_however_many_are_withheld`,
 `test_the_substring_scan_reads_items_through_idx_items_status`). That closes the
-withheld-count timing/disclosure face and nothing else: the fallback's
+retired-count timing/disclosure face and nothing else: the fallback's
 rows-and-memory page bound is a DoS residual (T-6 above), unchanged and still open
 for a later milestone, since bounding it changes the search fallback's published
 surface.
@@ -4840,7 +4840,7 @@ fallback discloses, `knowledge.status` discloses on both.
 
 In every case what a caller receives holds no withheld content, and holding these
 corruption sets exact is what keeps their reach from growing without a recorded
-reason. What is closed is the read-cost dependence on the withheld count — for
+reason. What is closed is the read-cost dependence on the retired count — for
 `knowledge.status`'s field equality under #19, for the search fallback's timing
 face under #158 — and, since PR2, every position of #30's silent class but one.
 What stays open is that one, `(knowledge.search, knowledge_items, item_id)`, and
