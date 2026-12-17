@@ -88,14 +88,15 @@ _SHA_LIKE: Final = re.compile(r"\b[0-9a-f]{7,40}\b")
 #: container, which is what the tokens actually have in common.
 _URL: Final = re.compile(r"https?://\S+")
 
-#: A token carrying no ``a``--``f`` at all is a decimal quantity, not an object
-#: id -- ``2000000`` in a measured table, a byte count, a comment id left bare.
-#:
-#: **The false-clear risk is stated rather than assumed**: a real short sha whose
-#: seven characters are all digits would be classified as a number, which is one
-#: tree in 16**7. Recorded here because the alternative -- hand-classifying every
-#: measured quantity in the threat model -- makes the ledger unreadable and the
-#: audit unrunnable.
+#: A token with no ``a``--``f`` is usually a decimal quantity, not an object id --
+#: ``2000000`` in a measured table, a byte count, a bare comment id. :func:`anchors`
+#: skips one only if it resolves to no commit: about one seven-character short sha
+#: in 27, (10/16)**7, is all digits (#1158); skipping none means hand-classifying
+#: every measured quantity. **Residual false clear**: where a hex sha this checkout
+#: lacks would dangle, an all-digit one is skipped. So only ``main`` ancestry or the
+#: pull-request qualifier discharges one in every checkout; any expectation of
+#: whether one is produced -- a :data:`CLASSIFIED` row, a :data:`POSITIVE_CONTROLS`
+#: row's ``in_prose`` flag -- fails wherever the checkout's object set disagrees.
 _DECIMAL_ONLY: Final = re.compile(r"^[0-9]+$")
 
 #: The qualifier that says a sha is *not* expected on ``main``: the writer named
@@ -217,7 +218,7 @@ def anchors(root: Path) -> list[Anchor]:
         for number, line in enumerate(text.splitlines(), start=1):
             outside_urls = _URL.sub(" ", line)
             for match in _SHA_LIKE.finditer(outside_urls):
-                if _DECIMAL_ONLY.match(match.group(0)):
+                if _DECIMAL_ONLY.match(match.group(0)) and not _resolves(root, match.group(0)):
                     continue
                 found.append(
                     Anchor(path=path, line=number, token=match.group(0), context=line.strip())
@@ -525,7 +526,7 @@ CLASSIFIED: Final[tuple[tuple[str, str, int, str, str], ...]] = (
 
 
 #: What the key and the reachability test must do before any count is read, as
-#: ``(what it demonstrates, token, must it be reachable)``.
+#: ``(what it demonstrates, token, must it be reachable, must anchors() produce it)``.
 #:
 #: The first two are the #463 members named in unit B's Definition of Ready: two
 #: anchors in ADR-0008 written against a branch that was squashed away. If the key

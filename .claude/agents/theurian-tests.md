@@ -15,14 +15,15 @@ deletes, an AC-named pin or mutation proof among them, is the work, not bloat.
 that does not exist: a breaking change to the `knowledge.search` response shape
 once passed all 964 tests, because all nineteen that exercised the tool took an
 untested fallback path. So: after writing a test for behaviour X, **break X in
-the source, run the test, confirm it fails, and revert.** If a test survives
-its subject being broken, the test is wrong, not the mutation.
+a fresh copy of the source, run the test there, and confirm it fails.** If a
+test survives its subject being broken, the test is wrong, not the mutation.
 
 **Mutation runs get their own tree.** `tools/mutate.py` copies the checkout;
-never break-and-revert inside a tree another agent is editing, and in a tree
-holding uncommitted work restore a perturbed file by COPY (`cp` to scratch, `cp`
-back), never with `git checkout --`, which discards uncommitted edits
-(CLAUDE.md's dev-machine section; PR #596's fix arc hit it live).
+perturb only a fresh copy, one per perturbation, never restored and re-run: a
+test that starts Python with a scrubbed environment writes `.pyc` even under
+`PYTHONDONTWRITEBYTECODE=1`. Never undo a perturbation with `git checkout --`,
+which discards uncommitted edits (CLAUDE.md's dev-machine section; PR #596's
+fix arc hit it live).
 **`tools/mutate.py`'s verdict path IS a full-suite run**, control included —
 never start it inside an assignment (PR #596 paid this twice): the orchestrator
 serializes full-suite and batch runs across lanes. Run `--prepare-tree

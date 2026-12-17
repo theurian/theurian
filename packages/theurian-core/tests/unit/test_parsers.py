@@ -665,25 +665,30 @@ def test_internal_refs_are_not_recorded_as_external() -> None:
     assert _structured(document)["_index"]["externalRefs"] == []
 
 
-def _external_refs_cost(n: int, *, repeats: int = 5) -> tuple[float, Any]:
-    """Best (minimum) wall time of ``repeats`` calls to ``_external_refs`` on
-    the long-key/wide-fan-out shape at size ``n``, and the walk result from the
-    last call -- identical across repeats since the input document is
+def _external_refs_costs(*sizes: int, repeats: int = 5) -> list[tuple[float, Any]]:
+    """Per size, the best (minimum) wall time of ``repeats`` calls to
+    ``_external_refs`` on the long-key/wide-fan-out shape, and the walk result
+    from the last call -- identical across repeats since the input document is
     unchanged.
 
     ``min`` rather than ``mean`` damps CI scheduling noise, which only ever
     adds delay: the fastest observed run sits closest to the walk's own cost,
-    and a slower one reflects the runner, not the code.
+    and a slower one reflects the runner, not the code. The sizes take turns
+    (A B A B ...) so a load window spanning several turns lands on both sizes
+    rather than on one size's runs alone; run size after size, the linear code
+    failed on CI at 3.16x (0.026s -> 0.081s, #1190).
     """
-    document: dict[str, Any] = {"openapi": "3.1.0", "x" * n: {str(i): 0 for i in range(n)}}
-    best = float("inf")
-    walk = None
+    documents: list[dict[str, Any]] = [
+        {"openapi": "3.1.0", "x" * n: {str(i): 0 for i in range(n)}} for n in sizes
+    ]
+    best = [float("inf")] * len(sizes)
+    walks: list[Any] = [None] * len(sizes)
     for _ in range(repeats):
-        started = time.monotonic()
-        walk = _external_refs(document)
-        best = min(best, time.monotonic() - started)
-    assert walk is not None, "repeats must be at least 1"
-    return best, walk
+        for index, document in enumerate(documents):
+            started = time.monotonic()
+            walks[index] = _external_refs(document)
+            best[index] = min(best[index], time.monotonic() - started)
+    return list(zip(best, walks, strict=True))
 
 
 def test_external_refs_path_build_is_linear() -> None:
@@ -703,19 +708,23 @@ def test_external_refs_path_build_is_linear() -> None:
     implausible either. The two ranges overlap, so a fixed wall is fragile in
     both directions at once.
 
-    What is machine-independent is the *scaling*, not the absolute time: a
-    linear walk costs ~2x per doubling of the input; the pre-#328 quadratic one
-    costs ~4x, since it pays for a copy of the accumulated path on every edge.
+    So the test compares the *scaling*, not the absolute time: a linear walk
+    costs ~2x per doubling of the input; the pre-#328 quadratic one costs ~4x,
+    since it pays for a copy of the accumulated path on every edge.
     Measured directly (2026-08-27), best-of-5 to damp scheduling noise: the
     fixed code costs 0.0175s at n=120,000 and 0.0350s at n=240,000 -- ratio
     2.00. The pre-#328 eager ``f"{path}.{key}"`` build, reconstructed against
     the same shape and the same current helpers, costs 0.270s and 1.238s --
-    ratio 4.59. A 3.0 threshold sits comfortably between the two and holds on
-    any machine, fast or slow, loaded or idle, because it never compares
-    against a wall clock -- only against itself at half the size.
+    ratio 4.59. A 3.0 threshold sits between the two. It compares the walk
+    against itself at half the size, not against a fixed duration, but it is
+    not load-proof: load landing on one size's runs and not the other's moves
+    the ratio, which is why the sizes take turns (see ``_external_refs_costs``).
+    Measured 2026-12-17 under ten duty-cycled CPU burners on a ten-core machine:
+    3 of 60 runs failed with the sizes in phases (3.11x-3.67x) and 1 of 60 with
+    them in turns (3.04x), each at 0.020-0.022s for the small size against an
+    idle 0.0195s.
     """
-    small, small_walk = _external_refs_cost(120_000)
-    large, large_walk = _external_refs_cost(240_000)
+    (small, small_walk), (large, large_walk) = _external_refs_costs(120_000, 240_000)
 
     assert small_walk.found == () and large_walk.found == (), "no $ref anywhere in this document"
     assert small_walk.truncations == () and large_walk.truncations == (), (
@@ -723,9 +732,6 @@ def test_external_refs_path_build_is_linear() -> None:
     )
 
     ratio = large / small
-    # A linear walk scales ~2x per doubling; the pre-#328 quadratic build
-    # measured ~4.6x on this same shape (see docstring). 3.0 sits comfortably
-    # between the two.
     assert ratio < 3.0, (
         f"cost scaled {ratio:.2f}x for a 2x larger input ({small:.3f}s -> {large:.3f}s); "
         "linear scales ~2x per doubling, the pre-#328 quadratic build ~4.6x"
