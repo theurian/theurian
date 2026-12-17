@@ -164,8 +164,9 @@ def auth_rotate(
     # The daemon reads its token once, at startup. Until it restarts it keeps
     # checking against the old one, so every client that correctly re-reads the
     # file gets a 401 -- the exact failure rotation is supposed to prevent.
-    # A restart that failed or raised is `daemonRestarted: false`, never the end
-    # of the command: the new token is already on disk (ADR-0011 §8, #1177).
+    # A restart that did not exit 0 (`ServiceCommandError`) or that raised
+    # `OSError` is `daemonRestarted: false`, not the end of the command: the
+    # new token is already on disk (ADR-0011 §8, #1177).
     restarted = False
     if service is not None:
         with contextlib.suppress(ServiceCommandError, OSError):

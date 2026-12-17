@@ -11,11 +11,12 @@ from theurian.domain.setup import DifferingFields
 
 
 class ServiceCommandError(TheurianError):
-    """The service manager answered a lifecycle command with a non-zero exit.
+    """A service-manager lifecycle command did not exit 0.
 
-    The message names the command and what it answered. Raised rather than
-    returned: a result the caller left unread is how ``auth rotate`` published
-    ``daemonRestarted: true`` over a failed restart (#1177).
+    The message names the command, its exit code and its output. Raised
+    rather than returned: a result the caller left unread is how
+    ``auth rotate`` published ``daemonRestarted: true`` over a failed
+    restart (#1177).
     """
 
 
@@ -120,16 +121,16 @@ class DaemonManager(Protocol):
         ...
 
     async def stop(self) -> None:
-        """Stop the service. Stopping a stopped service is a no-op.
+        """Stop the service. Stopping a service read as stopped is a no-op.
 
         Raises:
-            ServiceCommandError: The service manager refused the stop, and the
-                service could not be read as stopped.
+            ServiceCommandError: The stop did not exit 0, and the service
+                could not be read as stopped.
         """
         ...
 
     async def restart(self) -> None:
-        """Raises :class:`ServiceCommandError` when the service manager refuses it."""
+        """Raises :class:`ServiceCommandError` when the restart does not exit 0."""
         ...
 
     async def uninstall(self) -> None:

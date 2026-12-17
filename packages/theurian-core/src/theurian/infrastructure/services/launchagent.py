@@ -32,8 +32,8 @@ LABEL: Final = "dev.theurian.daemon"
 
 _AGENTS_DIRECTORY: Final = "Library/LaunchAgents"
 
-#: What `launchctl print` and `launchctl kill` exit with for a label launchd has
-#: not loaded, measured 2026-12-17 against a label it had never loaded (#1177).
+#: What `launchctl print` and `launchctl kill` exited with for a label launchd
+#: had never loaded, measured 2026-12-17 (#1177). Read as "not loaded".
 _NOT_LOADED: Final = 113
 
 
@@ -281,10 +281,10 @@ class LaunchAgentManager:
         answered = self._runner.run(stop)
         if answered.ok:
             return
-        # Stopping a stopped service is a no-op (the port), so a refusal is
-        # excused by a reading that the job is stopped -- not loaded, or loaded
-        # with no pid -- and by nothing else: a `print` that timed out says
-        # nothing about the stop (#1177).
+        # Stopping a service read as stopped is a no-op (the port). Here that
+        # reading is "not loaded" or "loaded with no pid", and nothing else
+        # excuses a refusal: a `print` that timed out says nothing about the
+        # stop (#1177).
         printed = self._print()
         stopped = printed.exit_code == _NOT_LOADED or (
             printed.ok and _parse_pid(printed.stdout) is None
@@ -305,9 +305,10 @@ class LaunchAgentManager:
         bootout = ["launchctl", "bootout", self._target]
         booted_out = self._runner.run(bootout)
         self.plist_path.unlink(missing_ok=True)
-        # launchd refuses a bootout of a label it has not loaded, which is the
-        # outcome asked for. Only `print` reading the job as not loaded excuses
-        # the refusal; any other answer, a timeout included, does not (#1177).
+        # launchd refused a bootout of a label it had never loaded (rc 3, measured
+        # 2026-12-17), and not loaded is the outcome asked for. Only `print`
+        # reading the job as not loaded excuses the refusal; any other answer, a
+        # timeout included, does not (#1177).
         if not booted_out.ok and self._print().exit_code != _NOT_LOADED:
             raise_unless_ok(bootout, booted_out)
 

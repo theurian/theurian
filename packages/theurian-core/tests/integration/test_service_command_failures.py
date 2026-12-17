@@ -1,4 +1,4 @@
-"""#1177: a service-manager command that fails is not reported as done.
+"""#1177: a refused restart, stop or deregistration is not reported as done.
 
 The real adapters over a fake runner, and ``FakeService`` where the method
 itself raises. ``SubprocessRunner.run`` is refused for every test here, so a
@@ -30,7 +30,7 @@ pytestmark = pytest.mark.integration
 _REFUSAL = "Input/output error"
 _REFUSED = CommandResult(exit_code=5, stderr=_REFUSAL)
 
-#: How a running service answers the status probes.
+#: How a running service answers `launchctl print` and `systemctl is-active`.
 _RUNNING = {
     "launchctl print": CommandResult(exit_code=0, stdout="pid = 4242"),
     "is-active": CommandResult(exit_code=0, stdout="active"),
@@ -40,7 +40,7 @@ Adapter = type[LaunchAgentManager] | type[SystemdUserManager]
 
 
 class _Runner:
-    """Answers from ``replies`` by command fragment, else as a running service would."""
+    """Answers from ``replies`` by command fragment, else from ``_RUNNING``, else exit 0."""
 
     def __init__(self, replies: Mapping[str, CommandResult]) -> None:
         self._replies = replies
@@ -129,7 +129,7 @@ def test_a_refused_restart_answers_not_restarted_and_names_the_restart(
 def test_a_restart_that_raises_still_completes_the_rotation(
     home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """ADR-0011 §8: nothing after the new token is on disk may end the command."""
+    """ADR-0011 §8 for a restart that raises ``OSError``: the rotation still completes."""
 
     class _Unrestartable(FakeService):
         @override
@@ -259,24 +259,25 @@ _UNKNOWN_TO_LAUNCHD = {
     "launchctl bootout": CommandResult(exit_code=3, stderr="Boot-out failed: 3: No such process"),
 }
 
+_NO_UNIT = CommandResult(
+    exit_code=1, stderr="Failed to disable unit: Unit file theurian.service does not exist."
+)
+
 
 @pytest.mark.parametrize(
     ("adapter", "definition", "replies"),
     [
         (LaunchAgentManager, False, _UNKNOWN_TO_LAUNCHD),
         (LaunchAgentManager, True, _UNKNOWN_TO_LAUNCHD),
-        (
-            SystemdUserManager,
-            False,
-            {
-                "disable --now": CommandResult(
-                    exit_code=1,
-                    stderr="Failed to disable unit: Unit file theurian.service does not exist.",
-                )
-            },
-        ),
+        (SystemdUserManager, False, {"disable --now": _NO_UNIT}),
+        (SystemdUserManager, False, {"disable --now": _NO_UNIT, "daemon-reload": _REFUSED}),
     ],
-    ids=["launchagent-never-set-up", "launchagent-plist-not-loaded", "systemd-no-unit"],
+    ids=[
+        "launchagent-never-set-up",
+        "launchagent-plist-not-loaded",
+        "systemd-no-unit",
+        "systemd-no-unit-reload-refused",
+    ],
 )
 def test_uninstalling_where_no_job_is_loaded_answers_as_before(
     home: Path,
@@ -316,7 +317,7 @@ def test_stopping_a_stopped_service_answers_as_before(
     stopped: Mapping[str, CommandResult],
     answer: CommandResult,
 ) -> None:
-    """The port: stopping a stopped service is a no-op, whatever the manager answers."""
+    """The port: a service read as stopped is a no-op to stop, whatever the stop answers."""
     manager = _registered(adapter, home, _Runner({**stopped, _STOP[adapter]: answer}))
     _serve(monkeypatch, manager)
 
@@ -354,10 +355,15 @@ def test_a_refused_stop_is_excused_only_by_reading_the_service_as_stopped(
     assert json.loads(result.stderr)["error"].endswith(f"exited 5: {_REFUSAL}")
 
 
+@pytest.mark.parametrize(
+    "printed",
+    [_TIMED_OUT, CommandResult(exit_code=0)],
+    ids=["print-timed-out", "print-loaded-without-a-pid"],
+)
 def test_a_refused_bootout_is_excused_only_by_reading_the_job_as_not_loaded(
-    home: Path, monkeypatch: pytest.MonkeyPatch
+    home: Path, monkeypatch: pytest.MonkeyPatch, printed: CommandResult
 ) -> None:
-    runner = _Runner({"launchctl print": _TIMED_OUT, "launchctl bootout": _REFUSED})
+    runner = _Runner({"launchctl print": printed, "launchctl bootout": _REFUSED})
     _serve(monkeypatch, _registered(LaunchAgentManager, home, runner))
 
     result = CliRunner().invoke(app, ["uninstall", "--json"])
