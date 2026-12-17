@@ -293,10 +293,11 @@ def test_the_exit_four_sentence_holds_on_each_side_of_its_carve_out(
     plant: Callable[[Path], str],
     code: int,
 ) -> None:
-    """At 9b1158d9 the help's exit-4 sentence named five paths; the first three exit 4 too.
+    """The first three exit 4, and 9b1158d9's exit-4 sentences named none of them.
 
-    The last two are its carve-out: an entry below ``.theurian/review/`` and the
-    search store file exit 1. Ingest lands nothing and so reaches the rebuild.
+    The last two sit in the current sentence's carve-out: an entry below
+    ``.theurian/review/`` and the search store file exit 1. Ingest lands nothing
+    and so reaches the rebuild.
     """
     root = _project(tmp_path, monkeypatch)
     _with_a_migration(root)
@@ -351,7 +352,7 @@ def test_the_help_names_the_exit_one_refusals_and_the_exit_four_causes(
 
     Each exit-1 list omitted a record behind a link it will not follow and a review
     root that is not a directory. At 28caca29 each exit-4 sentence claimed every
-    path under ``.theurian/``; at 9b1158d9 it named five, and no migration cause.
+    path under ``.theurian/``; at 9b1158d9 it listed paths and no migration cause.
     """
     result = runner.invoke(app, ["review", command, "--help"], catch_exceptions=False)
 
