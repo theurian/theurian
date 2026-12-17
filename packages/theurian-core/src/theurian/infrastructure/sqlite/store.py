@@ -1632,7 +1632,7 @@ class SqliteWriter:
     # -- Integrity ---------------------------------------------------------
 
     def record_expected_surfaceable_count(self, project_id: ProjectId) -> None:
-        """Record how many items a reader should be able to see (#30 PR2).
+        """Record how many of this project's items are surfaceable, ceiling-blind (#30 PR2).
 
         Called inside ``migrate apply``'s write transaction, after the apply, so
         the number is counted over the rows this transaction itself wrote and
