@@ -58,7 +58,7 @@ def service_manager_stubs(tmp_path_factory: pytest.TempPathFactory) -> Iterator[
             continue
         stub = stub_dir / name
         stub.write_text(
-            "#!/bin/sh\necho 'theurian #1184: the test suite refuses real service managers' >&2\nexit 1\n"
+            "#!/bin/sh\necho 'theurian #1184: suite refuses service managers' >&2\nexit 1\n"
         )
         stub.chmod(0o755)
     with pytest.MonkeyPatch.context() as mp:
