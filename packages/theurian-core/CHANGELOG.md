@@ -158,9 +158,9 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   levels of nesting". What moved is the band from 257 levels up to the
   interpreter's limit, which parsed before: `ingest` over a JSON source nested
   301 levels exited 0 with it in `documents`, and now exits 4 with it in
-  `failures`. An OpenAPI source is scanned before its YAML fallback, so a YAML
-  one is refused too when more than 256 `[` or `{` outside double quotes stand
-  unclosed, even in a comment.
+  `failures`. An OpenAPI source whose first character after JSON whitespace is
+  `{` or `[` is held to the ceiling, with no YAML fallback; any other source
+  the ceiling's scan refuses is parsed as YAML, as in 0.6.0.
 
 - **On the paths below, a symbolic-link loop is now an error, not "not there",
   on every Python version**
