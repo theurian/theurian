@@ -702,10 +702,11 @@ class SqliteCanonicalStore:
         # key, because it satisfies the sort with no temp b-tree. Preferring it
         # means seeking on `project_id` alone and reading every row of the project,
         # the discarded ones included, to apply `status` as a post-filter: measured
-        # VM steps then grew 75 -> 325 -> 1575 across 0/50/300 filtered-out rows,
-        # which is the O(retired) channel this read exists to close (T-17, SEC-13,
-        # #158). Forcing `idx_items_status` seeks straight to the in-set rows and
-        # sorts only those in a bounded temp b-tree: 118 -> 119 -> 119, flat. The
+        # on the pre-#119 statement, VM steps then grew 75 -> 325 -> 1575 across
+        # 0/50/300 filtered-out rows, which is the O(retired) channel this read
+        # exists to close (T-17, SEC-13, #158). Forcing `idx_items_status` seeks
+        # straight to the in-set rows and sorts only those in a bounded temp b-tree:
+        # 118 -> 119 -> 119 on that same statement, flat. The
         # force is also structural, not advisory -- drop or rename the index and the
         # query fails loudly rather than silently falling back to the scan that
         # reopens the channel.
@@ -778,8 +779,8 @@ class SqliteCanonicalStore:
     def count_surfaceable_by_status(
         self, context: RequestContext, *, sensitivities: frozenset[Sensitivity]
     ) -> dict[str, int]:
-        # Count in SQL so `knowledge.status` spends work proportional to what it
-        # publishes, not to the retired rows it withholds. Filtering `list_items`
+        # Count in SQL so this read's work does not scale with the retired rows
+        # `knowledge.status` withholds. Filtering `list_items`
         # in Python read every row, which made the tool's response time scale
         # with the withheld count -- subtracting the published `itemCount`
         # recovered it (T-17; #158 owns the `search._scan` sibling). The `IN`
