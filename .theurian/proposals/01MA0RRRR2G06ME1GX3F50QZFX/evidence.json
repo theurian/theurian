@@ -1,0 +1,17 @@
+{
+  "proposalId": "01MA0RRRR2G06ME1GX3F50QZFX",
+  "migrationId": "01MA0RRRR2G06ME1GX3F50QZFY",
+  "itemId": "architecture.immutable-revisions-and-optimistic-concurrency",
+  "agentId": "claude-code-theurian-tests",
+  "taskId": "1172-reseed-adr-0006",
+  "model": "claude-opus-5-5",
+  "reasoning": "the revision this supersedes pins the body as it stood at 2a98d4c8, and 75667fed (#1188, #1172) moved the source since",
+  "sourceAnchors": [
+    {
+      "provider": "git",
+      "sourceUri": "https://github.com/theurian/theurian.git",
+      "commitSha": "75667fed35fc40465cccf7d52f935fcf958e47d1",
+      "filePath": "docs/adr/0006-immutable-revisions-and-optimistic-concurrency.md"
+    }
+  ]
+}

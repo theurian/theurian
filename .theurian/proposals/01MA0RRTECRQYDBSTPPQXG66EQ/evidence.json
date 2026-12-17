@@ -1,0 +1,17 @@
+{
+  "proposalId": "01MA0RRTECRQYDBSTPPQXG66EQ",
+  "migrationId": "01MA0RRTECRQYDBSTPPQXG66ER",
+  "itemId": "architecture.local-mcp-authentication",
+  "agentId": "claude-code-theurian-tests",
+  "taskId": "1172-reseed-adr-0011",
+  "model": "claude-opus-5-5",
+  "reasoning": "the revision this supersedes pins the body as it stood at c5b918b0, and 5aa92f55 (#1186, #1042) moved the source since",
+  "sourceAnchors": [
+    {
+      "provider": "git",
+      "sourceUri": "https://github.com/theurian/theurian.git",
+      "commitSha": "5aa92f552f71f3f5b788e963c12f371e797acfc1",
+      "filePath": "docs/adr/0011-local-mcp-authentication.md"
+    }
+  ]
+}

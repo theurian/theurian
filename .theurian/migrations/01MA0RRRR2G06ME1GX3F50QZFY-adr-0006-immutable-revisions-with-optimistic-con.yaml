@@ -1,0 +1,38 @@
+apiVersion: theurian.dev/v1
+id: 01MA0RRRR2G06ME1GX3F50QZFY
+createdAt: '2026-12-17T01:09:50+00:00'
+author: Takehide Uchida
+description: 'Re-seed the served ADR-0006 twin from its current source: the corpus pins docs/adr/0006-immutable-revisions-and-optimistic-concurrency.md
+  as it stood at 2a98d4c8, and 75667fed (#1188, #1172) moved the tracked document since.'
+operations:
+- op: createItem
+  itemId: architecture.immutable-revisions-and-optimistic-concurrency
+  kind: architecture
+  namespace: architecture
+  owner: theurian-maintainers
+- op: upsertRevision
+  itemId: architecture.immutable-revisions-and-optimistic-concurrency
+  revisionId: 01MA0RRRR2G06ME1GX3F50QZFZ
+  expectedRevision: 01M0D5GVXQ95NDP8XFT3FEJXJX
+  contentFile: ../knowledge/architecture/immutable-revisions-and-optimistic-concurrency.01MA0RRRR2G06ME1GX3F50QZFZ.md
+  contentSha256: faf53c5634bd8356a049ff10c2a7d2e42bb6452bdcb1dad9f66e729ff8d0a2e9
+  metadata:
+    title: 'ADR-0006: Immutable revisions with optimistic concurrency'
+    contentType: text/markdown
+    kind: architecture
+    namespace: architecture
+    status: approved
+    owner: theurian-maintainers
+    trustLevel: reviewed
+    sensitivity: public
+    labels:
+    - adr
+    - adr-0006
+    scope:
+      paths:
+      - packages/theurian-core/**
+    sourceAnchors:
+    - provider: git
+      sourceUri: https://github.com/theurian/theurian.git
+      commitSha: 75667fed35fc40465cccf7d52f935fcf958e47d1
+      filePath: docs/adr/0006-immutable-revisions-and-optimistic-concurrency.md
