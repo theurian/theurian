@@ -582,9 +582,8 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   directory, and `.theurian/review`. On 3.13 that path is the whole change for
   the first two rows; the third row's false message and its data-directory
   remedy are replaced. A looping `.theurian/review` is under *Changed*, above.
-  `review ingest` reads the same listing before it fetches anything, and on these
-  inputs now exits 1 with the same messages; 0.6.0 went on to the fetch on 3.14,
-  and on 3.13 printed a traceback for the third row. Only installations running
+  No test drives `review ingest` on these three inputs, and this entry says
+  nothing about it for them. Only installations running
   Core on Python 3.14 got the 3.14 answers; 0.6.0 does not list 3.14 in its
   classifiers.
 
@@ -774,6 +773,26 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     loaded the output is as before.
   - Not changed: `daemon start`, and `setup`'s install, still discard their
     command results ([#1194](https://github.com/theurian/theurian/issues/1194)).
+
+- **`review build` and `review ingest` name a record under `.theurian/review`
+  that the read walk will not reach, and say how to cure it**
+  ([#1176](https://github.com/theurian/theurian/issues/1176)). A looping link
+  made both exit 1 with "Path traverses more than 40 symbolic links" and
+  "Shorten the chain"; a link leading outside the review directory made them
+  exit 1 with "Path escapes the permitted root". Neither named the file. Both
+  now exit 1 naming `.theurian/review/<path>`: a loop with the cure to move it
+  and not delete it, and a link that leaves the directory, or that could not be
+  read, with a cure to find the link and move it out, again not delete it.
+  `review ingest` gives build's refusal before any fetch. A path deeper than a
+  record's three segments gets the unreadable-path cure, since no link is
+  involved.
+  - **`--help`:** both exit-1 lists now name a record behind a link the command
+    will not follow and something other than a directory at `.theurian/review`;
+    build's also names a search store file that resolves outside
+    `.theurian/state/`. The exit-4 sentences now name what exits 4: `.theurian/`,
+    its `migrations/`, `review/`, `state/` and `runtime/` directories, the write
+    lock in `runtime/`, and for ingest `.theurian/config.yaml`. They claimed
+    every path under `.theurian/`.
 
 ## [0.6.0] - 2026-12-02
 
