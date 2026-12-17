@@ -52,6 +52,7 @@ from theurian.application.setup_service import SetupRequest, SetupService
 from theurian.cli.context import schema_root
 from theurian.daemon.instance import DEFAULT_PORT, probe_health
 from theurian.domain.errors import SchemaUnreadableError, TheurianError
+from theurian.domain.ports.daemon_manager import ServiceCommandError
 from theurian.domain.setup import SetupError, SetupState
 from theurian.domain.state import StateHash
 from theurian.infrastructure.claude.mcp_config import ClaudeCodeMcpConfig, ConnectionSpec
@@ -624,7 +625,10 @@ def uninstall_command(
         if context.service is not None:
             import asyncio  # noqa: PLC0415 - only this branch needs it
 
-            asyncio.run(context.service.uninstall())
+            try:
+                asyncio.run(context.service.uninstall())
+            except ServiceCommandError as exc:
+                warnings.append(str(exc))
         failure = context.mcp_config.remove()
         if failure:
             warnings.append(failure)
