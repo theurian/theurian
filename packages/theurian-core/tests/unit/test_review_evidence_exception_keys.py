@@ -99,6 +99,10 @@ _ACCOUNTED: Final[dict[str, str]] = {
         "re-raised ahead of the `SecurityError` clause it would otherwise reach "
         "first, so a containment refusal is not re-labelled as unreadable bytes"
     ),
+    "reader.py:EvidenceReader._read_one:SymlinkBudgetExceededError": (
+        "a looping record leaf, caught ahead of its `PathEscapeError` base to name the "
+        "path and give `looping_link_cure` rather than the chain cure it carries (#1176)"
+    ),
     "reader.py:EvidenceReader._read_one:SecurityError": (
         "SEC-8's size cap and the irregular-file refusal, whose own remedy is about "
         "an input an author can edit and would mislead about a record"

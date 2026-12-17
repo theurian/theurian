@@ -1,4 +1,4 @@
-"""``review ingest`` over a review directory it cannot list (#1042 1d-3).
+"""``review ingest`` over a review directory it cannot list or read (#1042 1d-3, #1176).
 
 CHANGELOG: ``review ingest`` reads the same ``.theurian/review`` listing before it
 fetches anything, and exits 1 with the message and cure ``review build`` gives for
@@ -12,7 +12,7 @@ import os
 import subprocess
 from collections.abc import Callable
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Final
 
 import pytest
@@ -69,30 +69,49 @@ def _record(number: int) -> EvidenceRecord:
     )
 
 
-def _loop_at_the_root(review: Path) -> None:
-    aside = review.with_name("aside-review")
-    review.rename(aside)
+def _loop_at_the_root(review: Path) -> str:
+    review.rename(review.with_name("aside-review"))
     review.symlink_to("review")
+    return repr(".theurian/review")
 
 
-def _loop_on_level_1(review: Path) -> None:
-    (review / "loop").symlink_to("loop")
+def _loop_on_level(level: int) -> Callable[[Path], str]:
+    def plant(review: Path) -> str:
+        parts = PurePosixPath(_record(1).relative_path).parts[: level - 1]
+        loop = PurePosixPath(*parts, "loop.json" if level == 3 else "loop")
+        (review / loop).symlink_to(loop.name)
+        return repr(f".theurian/review/{loop}")
+
+    return plant
+
+
+def _root_is_a_file(review: Path) -> str:
+    review.rename(review.with_name("aside-review"))
+    review.write_text("not a directory", encoding="utf-8")
+    return "`.theurian/review`"
 
 
 @pytest.mark.parametrize(
     "plant",
-    [_loop_at_the_root, _loop_on_level_1],
-    ids=["looping-review-root", "looping-link-on-level-1"],
+    [_loop_at_the_root, _loop_on_level(1), _loop_on_level(2), _loop_on_level(3), _root_is_a_file],
+    ids=[
+        "looping-review-root",
+        "looping-link-on-level-1",
+        "looping-link-on-level-2",
+        "looping-record-on-level-3",
+        "review-root-is-a-file",
+    ],
 )
 def test_ingest_refuses_an_unlistable_review_directory_as_build_does_without_fetching(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    plant: Callable[[Path], None],
+    plant: Callable[[Path], str],
 ) -> None:
     """The CHANGELOG's claim: same exit, message and cure as ``build``; no fetch.
 
     RED against 39425e32's source on 3.13 and 3.14: the provider's
-    ``list_pull_requests`` was reached for both inputs.
+    ``list_pull_requests`` was reached for the first two inputs. At 28caca29
+    ``looping-record-on-level-3`` refused naming no path, with the chain cure.
     """
     root = tmp_path / "demo"
     root.mkdir()
@@ -119,7 +138,7 @@ def test_ingest_refuses_an_unlistable_review_directory_as_build_does_without_fet
     monkeypatch.setattr(
         review_commands, "GitHubReviewProvider", lambda **_kwargs: _NeverCalledProvider()
     )
-    plant(review)
+    named = plant(review)
 
     built = runner.invoke(app, ["review", "build", "--json"], catch_exceptions=False)
     ingested = runner.invoke(
@@ -132,10 +151,16 @@ def test_ingest_refuses_an_unlistable_review_directory_as_build_does_without_fet
     expected = json.loads(built.stderr)
     assert set(expected) == {"error", "remedy"}
     assert json.loads(ingested.stderr) == expected
-    assert "could not be" in expected["error"]
-    # Unplanted view of the evidence: the plant is a link or a moved directory, so
-    # read the files where they live.
-    real = Path(os.path.realpath(review)) if review.exists() else review.with_name("aside-review")
+    assert named in expected["error"], expected["error"]
+    assert "Shorten the chain" not in expected["remedy"]
+    # Unplanted view of the evidence: the plant is a link, or the directory moved
+    # aside, so read the files where they live.
+    real = review if review.is_dir() else review.with_name("aside-review")
     assert (
-        sorted((str(p.relative_to(real)), p.stat().st_size) for p in real.rglob("*.json")) == before
+        sorted(
+            (str(p.relative_to(real)), p.stat().st_size)
+            for p in real.rglob("*.json")
+            if not p.is_symlink()
+        )
+        == before
     )

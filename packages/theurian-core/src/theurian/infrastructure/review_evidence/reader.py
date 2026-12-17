@@ -22,6 +22,7 @@ from theurian.domain.errors import (
     DomainError,
     PathEscapeError,
     SecurityError,
+    SymlinkBudgetExceededError,
     TheurianError,
 )
 from theurian.domain.review_ingest import bounded_quote
@@ -200,8 +201,8 @@ class EvidenceReader:
                 identifier of the wrong form), a record whose own identity does
                 not match where it sits, a file above the reader's own size limit
                 or one that is not a regular file, or a file the filesystem
-                refuses to hand over, a document nested past the decoder's own
-                recursion limit, **or a fault this build does not recognise at
+                refuses to hand over, a looping link, a document nested past the
+                decoder's own recursion limit, **or a fault this build does not recognise at
                 all** -- the last named by class rather than by message, since
                 nothing graded it and so nothing bounded its text. Refused rather
                 than skipped -- a run that ignored a file it could not parse would
@@ -516,6 +517,16 @@ class EvidenceReader:
         """
         try:
             raw = read_source_file(self._root, PurePosixPath(relative))
+        except SymlinkBudgetExceededError as exc:
+            # What a looping record leaf raises (#1176). Its own remedy says to
+            # shorten the chain, which does nothing for a link that points at
+            # itself, and names no path; levels 0-2 are `_listing_refusal`'s.
+            raise ReviewEvidenceError(
+                f"{bounded_quote(f'.theurian/review/{relative}')}, {UNNAMED_REPOSITORY}, "
+                f"was listed under the review directory and could not be followed: it "
+                f"loops, or chains through too many symbolic links.",
+                remedy=looping_link_cure(relative),
+            ) from exc
         except PathEscapeError:
             raise
         except OSError as exc:
