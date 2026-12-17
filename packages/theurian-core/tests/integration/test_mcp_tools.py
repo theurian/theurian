@@ -7152,7 +7152,7 @@ async def test_an_unparseable_as_of_is_a_clean_tool_error(
 #     unplugged, which is the whole point of PR1 over merely shaping the field);
 #   * a healthy build emits nothing, single-project and with a sibling's rows in
 #     the same file (the "absence" side of the present-only contract);
-#   * the signal carries no bit about withheld content (the closure argument);
+#   * the signal carries no bit about `rejected` content (the closure argument);
 #   * the added `COUNT(*)` stays on its covering index, off the O(withheld)
 #     timing channel #158 and #19 closed.
 
@@ -7436,7 +7436,7 @@ async def test_a_corrupt_migration_project_id_is_disclosed_not_silently_emptied(
 async def test_the_integrity_signal_is_identical_across_a_withheld_only_difference(
     read_cost_corpora: _ReadCostCorpora,
 ) -> None:
-    """#30. The closure argument: `integrity` carries no bit about withheld content.
+    """#30. The closure argument: `integrity` carries no bit about `rejected` content.
 
     The two corpora hold the *same* one migration and the same three approved
     items, and differ only in the twenty-five `rejected` items the heavy one also
@@ -7624,22 +7624,22 @@ async def test_the_search_integrity_count_is_answered_by_a_covering_index(
 async def test_the_surfaceable_integrity_count_is_answered_by_a_covering_index(
     read_cost_corpora: _ReadCostCorpora,
 ) -> None:
-    """#30 PR2, SEC-13, T-17. The surfaceable COUNT does not read the withheld rows.
+    """#30 PR2, SEC-13, T-17. The surfaceable COUNT is a seek into its covering index.
 
     `knowledge.search` and `knowledge.get` compare a live surfaceable-item count
     against `project_integrity` on every request (#30 PR2), and that count is read
     by `count_surfaceable_items` -- the one integrity reader the two covering-index
-    tests above do not cover. Its cost must stay off the withheld rows: forced
+    tests above do not cover. Its cost must stay off the retired rows: forced
     through `idx_items_status(project_id, status)` as a covering-index *seek*, so a
-    retired row is never read and the response time cannot carry the withheld count
-    (#158, #19). Mirrors `test_status_count_is_answered_by_a_covering_index`.
+    retired row is never read (#158, #19). Mirrors
+    `test_status_count_is_answered_by_a_covering_index`.
 
     Two halves, each RED on its own mutation:
 
     * the captured statement carries `INDEXED BY idx_items_status`. Dropping the
       hint is RED here even though SQLite picks the same index unaided (the store's
       own measurement, 133 -> 134 -> 134): the hint is what makes a lost or renamed
-      index fail loudly rather than fall to a scan that reads the withheld rows;
+      index fail loudly rather than fall to a scan that reads the retired rows;
     * SQLite *seeks* into that covering index. Dropping or renaming the index makes
       the hinted read raise `no such index`, so the store call below raises rather
       than reaching the assertion; reversing the declared columns to
@@ -7665,7 +7665,7 @@ async def test_the_surfaceable_integrity_count_is_answered_by_a_covering_index(
     )
     assert "INDEXED BY idx_items_status" in captured["sql"], (
         "the surfaceable COUNT dropped its INDEXED BY hint; without it a dropped or renamed index "
-        "falls to a scan that reads the withheld rows rather than failing loudly, and the "
+        "falls to a scan that reads the retired rows rather than failing loudly, and the "
         f"O(surfaceable) bound stops being structural. Statement:\n{captured['sql']}"
     )
     plan = _query_plan(db_path, captured["sql"], captured["params"])
@@ -7675,8 +7675,8 @@ async def test_the_surfaceable_integrity_count_is_answered_by_a_covering_index(
             f"count_surfaceable_items is no longer a seek into the covering index "
             f"idx_items_status(project_id, status): {fragment!r} is missing. SQLite planned:\n"
             f"{plan}\n"
-            "Without that seek the surfaceable count reads the project's withheld rows, and the "
-            "search / get response time carries the withheld count again (SEC-13, T-17, #158)."
+            "Without that seek the surfaceable count reads the project's retired rows, and the "
+            "search / get response time carries the retired count again (SEC-13, T-17, #158)."
         )
 
 

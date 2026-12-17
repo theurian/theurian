@@ -4629,7 +4629,7 @@ which publishes no build or state identity; and now for `knowledge.status` —
 which holds it for four of its six always-present fields and publishes two that
 move under a recorded exemption. (A seventh key, `integrity`, arrived with #30
 PR1 and appears only under damage; whether it appears is held equal across a
-withheld-only difference by a differential of its own, below.) Each exemption —
+`rejected`-only difference by a differential of its own, below.) Each exemption —
 `indexBuildId` and `snapshotId` for search, `stateHash` and `appliedMigrations`
 for status — is stated here, and in that tool's response schema, rather than left
 to a reader who takes "the whole response" at face value. For `knowledge.status`,
@@ -4646,15 +4646,13 @@ schemaVersion        1                    1                    same
 stateHash            ee3ab796ab22f936…    8624b114c4bc0017…    DIFFERS
 ```
 
-**A transcript from Milestone 5, kept as measured.** It does not reproduce
-byte-for-byte on a current build: `SCHEMA_VERSION` was 3 since #30 PR2, now 4
-since [#117](https://github.com/theurian/theurian/issues/117) dropped
-`knowledge_revisions`' lexicographic `valid_to > valid_from` CHECK, so this run
-would now print `4` in both columns and two different hashes, because the schema
-version is an input to a state hash (ADR-0017,
-`test_schema_version_changes_the_hash`). What the transcript is evidence for —
-which fields differ and which do not — is unaffected, and that is the claim it is
-here to carry.
+**A transcript from Milestone 5, kept as measured.** It was measured at
+`SCHEMA_VERSION` 1. A run on a build at another schema version prints that
+version in both columns and two other hashes, because the schema version is an
+input to a state hash (ADR-0017, `test_schema_version_changes_the_hash`), so the
+transcript does not reproduce byte-for-byte there. What the transcript is
+evidence for — which fields differ and which do not — is unaffected, and that is
+the claim it is here to carry.
 
 **Corrected in place.** The lead of the paragraph above the transcript said: "The
 equality covers three tools, and the third names its exceptions." That was false:
@@ -4972,8 +4970,7 @@ written at schema version 2, but this build uses 3. State databases are
 derived; rebuild with `theurian migrate apply` rather than migrating this
 file", and one `theurian migrate apply` rebuilds it (`databaseCreated: true`, a
 new state hash `2e8880bf25be…` under a new filename, `schemaVersion: 3`, and no
-`integrity` key from any tool). `SCHEMA_VERSION` is 4 now (above); the same
-sequence against today's build lands on `schemaVersion: 4` instead of `3`.
+`integrity` key from any tool).
 
 **Both sides of the new comparison filter on status, and neither on the
 deployment's ceiling.** Both
@@ -5064,8 +5061,8 @@ is wrong, while `appliedMigrations` publishes the pointer's number either way.
 Nothing here asserts a clean pointer; absence continues to assert nothing, which is
 what keeps this a limit rather than a false claim.
 
-**The signal carries no bit about withheld content, and its cost carries none
-either.** It counts rows in `migration_history`, a table that holds no knowledge
+**The first comparison carries no bit about withheld content, and its cost carries
+none either.** It counts rows in `migration_history`, a table that holds no knowledge
 items, so nothing it reads scales with the withheld set. Measured as a differential
 rather than argued: `test_the_integrity_signal_is_identical_across_a_withheld_only_difference`
 runs `knowledge.search`, `knowledge.get` and `knowledge.status` against two corpora

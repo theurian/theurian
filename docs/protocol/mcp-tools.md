@@ -277,18 +277,18 @@ which also records why two of them are what they are.
 ```json
 {
   "projectId": "demo",
-  "stateHash": "4e640de8baeb1f70e293d88c0b1160f15e6d02df676574937a9557ac8f6d87af",
+  "stateHash": "be760571718eb04965ecc89d5223428b0f7f2e6801fdb295e26918489e93a398",
   "itemCount": 1,
   "itemsByStatus": { "approved": 1 },
   "appliedMigrations": 1,
-  "schemaVersion": 3
+  "schemaVersion": 5
 }
 ```
 
-Captured from a project the real CLI built, not written by hand. `schemaVersion`
-is **3** since #30 PR2 added the `project_integrity` table the damage check reads;
-a state hash covers the schema version (ADR-0017), so a reader's own `stateHash`
-differs from this one whatever else matches.
+Captured at `370728d7` through a real `tools/call`, from a project the CLI's own
+commands built in-process — not written by hand — so `schemaVersion` is that
+build's. A state hash covers the schema version (ADR-0017), so a build at another
+schema version answers a different `stateHash` whatever else matches.
 
 | Key | Meaning |
 | :-- | :-- |
