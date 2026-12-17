@@ -123,8 +123,8 @@ class DaemonManager(Protocol):
         """Stop the service. Stopping a stopped service is a no-op.
 
         Raises:
-            ServiceCommandError: The service manager refused to stop a
-                service that is still running.
+            ServiceCommandError: The service manager refused the stop, and the
+                service could not be read as stopped.
         """
         ...
 
@@ -140,8 +140,8 @@ class DaemonManager(Protocol):
         confirmed choice (FR-L5).
 
         Raises:
-            ServiceCommandError: A deregistration command failed while there
-                was a service to deregister. The definition is removed all the
-                same.
+            ServiceCommandError: A deregistration command failed, and the
+                service could not be read as already deregistered. The
+                definition is removed all the same.
         """
         ...

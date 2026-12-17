@@ -304,8 +304,9 @@ _STOP = {LaunchAgentManager: "launchctl kill", SystemdUserManager: "systemctl --
         (LaunchAgentManager, {"launchctl print": CommandResult(exit_code=0)}),
         (LaunchAgentManager, _UNKNOWN_TO_LAUNCHD),
         (SystemdUserManager, {"is-active": CommandResult(exit_code=3, stdout="inactive")}),
+        (SystemdUserManager, {"is-active": CommandResult(exit_code=3, stdout="failed")}),
     ],
-    ids=["launchagent-no-pid", "launchagent-not-loaded", "systemd-inactive"],
+    ids=["launchagent-no-pid", "launchagent-not-loaded", "systemd-inactive", "systemd-failed"],
 )
 @pytest.mark.parametrize("answer", [CommandResult(exit_code=0), _REFUSED], ids=["ok", "refused"])
 def test_stopping_a_stopped_service_answers_as_before(
@@ -324,3 +325,43 @@ def test_stopping_a_stopped_service_answers_as_before(
     assert result.exit_code == 0, result.stderr
     expected = _expected("daemon stop", manager, home)
     assert result.stdout == json.dumps(expected, indent=2, sort_keys=True) + "\n"
+
+
+_TIMED_OUT = CommandResult(exit_code=124, stderr="timed out after 20.0s")
+
+
+@pytest.mark.parametrize(
+    ("adapter", "probe"),
+    [
+        (LaunchAgentManager, {"launchctl print": _TIMED_OUT}),
+        (SystemdUserManager, {"is-active": CommandResult(exit_code=3, stdout="activating")}),
+        (SystemdUserManager, {"is-active": _TIMED_OUT}),
+    ],
+    ids=["launchagent-print-timed-out", "systemd-activating", "systemd-is-active-timed-out"],
+)
+def test_a_refused_stop_is_excused_only_by_reading_the_service_as_stopped(
+    home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    adapter: Adapter,
+    probe: Mapping[str, CommandResult],
+) -> None:
+    _serve(monkeypatch, _registered(adapter, home, _Runner({**probe, _STOP[adapter]: _REFUSED})))
+
+    result = CliRunner().invoke(app, ["daemon", "stop", "--json"])
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert json.loads(result.stderr)["error"].endswith(f"exited 5: {_REFUSAL}")
+
+
+def test_a_refused_bootout_is_excused_only_by_reading_the_job_as_not_loaded(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runner = _Runner({"launchctl print": _TIMED_OUT, "launchctl bootout": _REFUSED})
+    _serve(monkeypatch, _registered(LaunchAgentManager, home, runner))
+
+    result = CliRunner().invoke(app, ["uninstall", "--json"])
+
+    assert result.exit_code == 0, result.stderr
+    [warning] = json.loads(result.stdout)["warnings"]
+    assert warning.startswith("`launchctl bootout")

@@ -429,10 +429,12 @@ WantedBy=default.target
         answered = self._runner.run(stop)
         if answered.ok:
             return
-        # Stopping a stopped service is a no-op (the port): only a unit still
-        # active is a failure (#1177).
+        # Stopping a stopped service is a no-op (the port), so a refusal is
+        # excused by a reading that the unit is stopped and by nothing else:
+        # `activating`, `deactivating` or a timed-out probe say nothing about
+        # the stop (#1177).
         active = self._runner.run(["systemctl", "--user", "is-active", UNIT_NAME])
-        if active.output.strip() == "active":
+        if active.output.strip() not in {"inactive", "failed"}:
             raise_unless_ok(stop, answered)
 
     async def restart(self) -> None:

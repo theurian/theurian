@@ -32,6 +32,10 @@ LABEL: Final = "dev.theurian.daemon"
 
 _AGENTS_DIRECTORY: Final = "Library/LaunchAgents"
 
+#: What `launchctl print` and `launchctl kill` exit with for a label launchd has
+#: not loaded, measured 2026-12-17 against a label it had never loaded (#1177).
+_NOT_LOADED: Final = 113
+
 
 def _differing_names(
     installed: Mapping[str, object], wanted: Mapping[str, object]
@@ -275,10 +279,17 @@ class LaunchAgentManager:
     async def stop(self) -> None:
         stop = ["launchctl", "kill", "SIGTERM", self._target]
         answered = self._runner.run(stop)
-        # Stopping a stopped service is a no-op (the port), and launchd answers
-        # 113 to a kill of a label it has not loaded (measured 2026-12-17): only
-        # a job `print` still shows a pid for is a failure (#1177).
-        if not answered.ok and _parse_pid(self._print().stdout) is not None:
+        if answered.ok:
+            return
+        # Stopping a stopped service is a no-op (the port), so a refusal is
+        # excused by a reading that the job is stopped -- not loaded, or loaded
+        # with no pid -- and by nothing else: a `print` that timed out says
+        # nothing about the stop (#1177).
+        printed = self._print()
+        stopped = printed.exit_code == _NOT_LOADED or (
+            printed.ok and _parse_pid(printed.stdout) is None
+        )
+        if not stopped:
             raise_unless_ok(stop, answered)
 
     async def restart(self) -> None:
@@ -294,10 +305,10 @@ class LaunchAgentManager:
         bootout = ["launchctl", "bootout", self._target]
         booted_out = self._runner.run(bootout)
         self.plist_path.unlink(missing_ok=True)
-        # launchd answers 3 to a bootout of a label it has not loaded (measured
-        # 2026-12-17), which is the outcome asked for: only a job `print` still
-        # finds is a failure (#1177).
-        if not booted_out.ok and self._print().ok:
+        # launchd refuses a bootout of a label it has not loaded, which is the
+        # outcome asked for. Only `print` reading the job as not loaded excuses
+        # the refusal; any other answer, a timeout included, does not (#1177).
+        if not booted_out.ok and self._print().exit_code != _NOT_LOADED:
             raise_unless_ok(bootout, booted_out)
 
 
