@@ -85,6 +85,14 @@ def _loop_on_level(level: int) -> Callable[[Path], str]:
     return plant
 
 
+def _escaping_record(review: Path) -> str:
+    leaf = PurePosixPath(_record(1).relative_path).parent / "a-out.json"
+    outside = review.parents[2] / "outside.json"
+    outside.write_text("{}", encoding="utf-8")
+    (review / leaf).symlink_to(outside)
+    return repr(f".theurian/review/{leaf}")
+
+
 def _root_is_a_file(review: Path) -> str:
     review.rename(review.with_name("aside-review"))
     review.write_text("not a directory", encoding="utf-8")
@@ -93,12 +101,20 @@ def _root_is_a_file(review: Path) -> str:
 
 @pytest.mark.parametrize(
     "plant",
-    [_loop_at_the_root, _loop_on_level(1), _loop_on_level(2), _loop_on_level(3), _root_is_a_file],
+    [
+        _loop_at_the_root,
+        _loop_on_level(1),
+        _loop_on_level(2),
+        _loop_on_level(3),
+        _escaping_record,
+        _root_is_a_file,
+    ],
     ids=[
         "looping-review-root",
         "looping-link-on-level-1",
         "looping-link-on-level-2",
         "looping-record-on-level-3",
+        "escaping-record-on-level-3",
         "review-root-is-a-file",
     ],
 )
@@ -111,7 +127,8 @@ def test_ingest_refuses_an_unlistable_review_directory_as_build_does_without_fet
 
     RED against 39425e32's source on 3.13 and 3.14: the provider's
     ``list_pull_requests`` was reached for the first two inputs. At 28caca29
-    ``looping-record-on-level-3`` refused naming no path, with the chain cure.
+    ``looping-record-on-level-3`` refused naming no path, with the chain cure, and
+    at 071f4ef1 ``escaping-record-on-level-3`` refused naming no path.
     """
     root = tmp_path / "demo"
     root.mkdir()
@@ -172,23 +189,37 @@ def test_ingest_refuses_an_unlistable_review_directory_as_build_does_without_fet
         (
             "ingest",
             (
-                "cannot be read or written or is a looping link",
+                "cannot be read or written or sits behind a link this command will not follow",
                 "something other than a directory stands at `.theurian/review`",
+                "4 when `.theurian/`, its `migrations/`, `review/`, `state/` or `runtime/` "
+                "directory, the write lock in `runtime/`, or `.theurian/config.yaml` could "
+                "not be proved",
             ),
         ),
         (
             "build",
             (
-                "cannot store or that is a looping link (the message names the file)",
+                "a record this build cannot store, or that sits behind a link it will not "
+                "follow (the message names the file)",
                 "something other than a directory standing at .theurian/review",
+                "a search store file there that resolves outside .theurian/state/",
+                "4 when .theurian/, its migrations/, review/, state/ or runtime/ directory, "
+                "or the write lock in runtime/, could not be proved",
             ),
         ),
     ],
+    ids=["ingest", "build"],
 )
-def test_the_help_names_a_looping_record_and_a_review_root_that_is_not_a_directory(
+def test_the_help_names_the_exit_one_refusals_and_only_the_paths_that_exit_four(
     command: str, phrases: tuple[str, ...]
 ) -> None:
-    """#1176: each help's closed list of exit-1 causes omitted both refusals."""
+    """#1176: both helps omitted two exit-1 refusals and over-claimed exit 4.
+
+    Each exit-1 list omitted a record behind a link it will not follow and a review
+    root that is not a directory. Each exit-4 sentence claimed every path under
+    ``.theurian/``, while a record link that leaves the tree, and build's store
+    file, exit 1.
+    """
     result = runner.invoke(app, ["review", command, "--help"], catch_exceptions=False)
 
     assert result.exit_code == 0

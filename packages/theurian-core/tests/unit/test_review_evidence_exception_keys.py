@@ -96,12 +96,9 @@ _ACCOUNTED: Final[dict[str, str]] = {
     ),
     "reader.py:EvidenceReader._read_one:OSError": "the filesystem's own refusal, by `strerror`",
     "reader.py:EvidenceReader._read_one:PathEscapeError": (
-        "re-raised ahead of the `SecurityError` clause it would otherwise reach "
-        "first, so a containment refusal is not re-labelled as unreadable bytes"
-    ),
-    "reader.py:EvidenceReader._read_one:SymlinkBudgetExceededError": (
-        "a looping record leaf, caught ahead of its `PathEscapeError` base to name the "
-        "path and give `looping_link_cure` rather than the chain cure it carries (#1176)"
+        "every containment refusal of the record's route, ahead of the `SecurityError` "
+        "clause that would grade it as unreadable bytes: named by path, under the cure "
+        "`_containment_cure` picks for its subclass (#1176)"
     ),
     "reader.py:EvidenceReader._read_one:SecurityError": (
         "SEC-8's size cap and the irregular-file refusal, whose own remedy is about "

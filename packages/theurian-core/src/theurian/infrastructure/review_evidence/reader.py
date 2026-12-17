@@ -20,6 +20,7 @@ from typing import Any, Final, final
 
 from theurian.domain.errors import (
     DomainError,
+    PathDepthExceededError,
     PathEscapeError,
     SecurityError,
     SymlinkBudgetExceededError,
@@ -37,6 +38,7 @@ from theurian.infrastructure.review_evidence.cures import (
     UNNAMED_REPOSITORY,
     UNREADABLE_CURE,
     UNWRITABLE_CURE,
+    escaping_link_cure,
     folded_component_cure,
     looping_link_cure,
     repository_named_in,
@@ -201,18 +203,14 @@ class EvidenceReader:
                 identifier of the wrong form), a record whose own identity does
                 not match where it sits, a file above the reader's own size limit
                 or one that is not a regular file, or a file the filesystem
-                refuses to hand over, a looping link, a document nested past the
-                decoder's own recursion limit, **or a fault this build does not recognise at
-                all** -- the last named by class rather than by message, since
-                nothing graded it and so nothing bounded its text. Refused rather
-                than skipped -- a run that ignored a file it could not parse would
-                report a corpus smaller than the one on disk and give no reason.
-            PathEscapeError: If a file's path leaves the review directory. Passed
-                through rather than translated: it carries its own remedy about
-                *where the path points*, which is not a fault in the bytes.
-                :meth:`_read_one`'s ``except TheurianError`` arm re-raises on the
-                same grounds, after the ``SecurityError`` and ``DomainError`` arms
-                above it have taken their own members.
+                refuses to hand over, a file whose route the containment walk
+                cannot prove stays inside the review directory, a document nested
+                past the decoder's own recursion limit, **or a fault this build
+                does not recognise at all** -- the last named by class rather than
+                by message, since nothing graded it and so nothing bounded its
+                text. Refused rather than skipped -- a run that ignored a file it
+                could not parse would report a corpus smaller than the one on disk
+                and give no reason.
         """
         return tuple(self._read_one(relative) for relative in sorted(self.relative_paths()))
 
@@ -235,7 +233,6 @@ class EvidenceReader:
         Raises:
             ReviewEvidenceError: Every way ``relative`` can fail to be a record
                 this build reads (see :meth:`read_all`), naming no file included.
-            PathEscapeError: If the path leaves the review directory.
         """
         return self._read_one(relative)
 
@@ -484,12 +481,12 @@ class EvidenceReader:
         covers; the arms above buy the better *sentence* for their own members,
         and the complement is what buys the document.
 
-        ``PathEscapeError`` is named ahead of them all rather than left to the
-        ``TheurianError`` arm, because it must not be re-labelled by the
-        ``SecurityError`` clause it would otherwise reach first: it carries its
-        own remedy, and it is not a fault in the bytes at all, so grading it as
-        an unreadable record would send the operator to inspect a file whose
-        problem is where it points.
+        ``PathEscapeError`` is named ahead of them all, because the
+        ``SecurityError`` clause it would otherwise reach first grades it as
+        unreadable bytes and sends the operator to inspect a file whose problem
+        is where it points. It is not re-raised whole either (#1176): its message
+        names no path, and its remedy is written for a path an author typed, not
+        for a link on disk -- :func:`_containment_cure` picks the cure.
 
         **Every message names the repository the file claims**, or says it could
         not be read. The path alone is a hash of provider and repository, so on a
@@ -517,18 +514,13 @@ class EvidenceReader:
         """
         try:
             raw = read_source_file(self._root, PurePosixPath(relative))
-        except SymlinkBudgetExceededError as exc:
-            # What a looping record leaf raises (#1176). Its own remedy says to
-            # shorten the chain, which does nothing for a link that points at
-            # itself, and names no path; levels 0-2 are `_listing_refusal`'s.
+        except PathEscapeError as exc:
             raise ReviewEvidenceError(
                 f"{bounded_quote(f'.theurian/review/{relative}')}, {UNNAMED_REPOSITORY}, "
-                f"was listed under the review directory and could not be followed: it "
-                f"loops, or chains through too many symbolic links.",
-                remedy=looping_link_cure(relative),
+                f"was listed under the review directory, and this build could not prove "
+                f"the route to it stays inside that directory.",
+                remedy=_containment_cure(relative, exc),
             ) from exc
-        except PathEscapeError:
-            raise
         except OSError as exc:
             raise ReviewEvidenceError(
                 f"`{relative}`, {UNNAMED_REPOSITORY}, was listed under the review "
@@ -543,9 +535,8 @@ class EvidenceReader:
                 remedy=UNREADABLE_CURE,
             ) from exc
         except TheurianError:
-            # A graded refusal that is not this store's, re-raised whole for the
-            # reason `PathEscapeError` above is: it carries its own remedy about
-            # something other than these bytes.
+            # A graded refusal that is not this store's, re-raised whole: it
+            # carries its own remedy about something other than these bytes.
             raise
         except Exception as exc:
             raise self._ungraded_read(relative, exc, None) from exc
@@ -617,6 +608,22 @@ def _below(root: Path, filename: object) -> str | None:
         return None
     parts = Path(filename).relative_to(root).parts
     return PurePosixPath(*parts).as_posix() if parts else None
+
+
+def _containment_cure(relative: str, exc: PathEscapeError) -> str:
+    """The cure for ``read_source_file``'s containment refusal of one record.
+
+    A listed record's path is three names off the disk, with no ``..`` and no
+    absolute prefix, so each member but ``PathDepthExceededError`` is about a
+    symbolic link on its route. Depth involves no link, and three segments never
+    reach it: only :meth:`EvidenceReader.record_at` with a key this build never
+    derives does -- a path this build does not write.
+    """
+    if isinstance(exc, SymlinkBudgetExceededError):
+        return looping_link_cure(relative)
+    if isinstance(exc, PathDepthExceededError):
+        return UNREADABLE_CURE
+    return escaping_link_cure(relative)
 
 
 def _fingerprint(leaf: Path) -> EvidenceFingerprint:
