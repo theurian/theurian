@@ -189,14 +189,12 @@ MAX_CONCURRENT_SEARCHES: Final = 4
 #: `AdmissionGate.acquire` waits on a `threading.Condition`, which releases the
 #: GIL while blocked, so a caller parked here never blocks the asyncio loop serving
 #: `/health` or any other tool. But the wait is not free: the token it holds
-#: is drawn from the same pool every other tool draws from -- `knowledge.get`,
-#: `knowledge.status`, `project.list`, `review.findings`, `review.search` and
-#: `system.capabilities`, which is all of them, because every registered tool
-#: on this server is a synchronous `def` and the SDK dispatches each through
-#: `anyio.to_thread.run_sync` (the anyio worker pool: 40 tokens, anyio 4.14.2,
-#: re-measured 2026-08-30; T-6 records it). The list is stated as the whole
-#: registered set rather than as three names, because a tool added later queues
-#: behind this wait whether or not anybody updates a comment.
+#: is drawn from the same pool every other tool draws from, because every
+#: registered tool on this server is a synchronous `def` and the SDK dispatches
+#: each through `anyio.to_thread.run_sync` (the anyio worker pool: 40 tokens,
+#: anyio 4.14.2, re-measured 2026-08-30; T-6 records it). No tool is named here,
+#: because a tool added later queues behind this wait whether or not anybody
+#: updates a comment.
 #:
 #: A parked waiter holds one pool token for at most `ADMISSION_WAIT_SECONDS`,
 #: but the queue behind it is not bounded by that constant: a freed token goes
