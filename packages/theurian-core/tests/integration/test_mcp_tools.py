@@ -1557,7 +1557,8 @@ async def test_the_substring_scan_reads_items_through_idx_items_status(
     steps 75 -> 325 -> 1575 across 0/50/300 withheld on the pre-#119 statement),
     reopening the O(retired)
     timing channel #158 closed. Delete `CREATE INDEX idx_items_status` and the
-    hinted statement raises `no such index` rather than silently scanning.
+    hinted statement raises `no such index` rather than silently seeking on
+    `project_id` alone.
 
     Named `USING INDEX`, not `COVERING`: these are `SELECT *` reads, so SQLite
     seeks the index and then fetches each matched row from the table -- the plan is
@@ -7577,8 +7578,8 @@ async def test_the_search_integrity_count_is_answered_by_a_covering_index(
 
     * the captured statement carries `INDEXED BY idx_migration_history_sequence`.
       Dropping the hint is RED here even though SQLite would pick the same index
-      on its own -- the hint is what makes a *lost* index fail loudly rather than
-      fall to a silent table scan (the store's own reasoning);
+      on its own -- the hint is what makes a *lost* index fail loudly (the store's
+      own reasoning);
     * SQLite *seeks* into that covering index. Dropping or renaming the index
       makes the hinted read raise `no such index`, so the store call below raises
       rather than reaching the assertion; reversing its declared columns to
@@ -7608,8 +7609,8 @@ async def test_the_search_integrity_count_is_answered_by_a_covering_index(
     )
     assert "INDEXED BY idx_migration_history_sequence" in captured["sql"], (
         "the migration COUNT dropped its INDEXED BY hint; without it a dropped or renamed index "
-        "falls to a silent table scan rather than failing loudly, and the O(migrations) bound "
-        f"stops being structural. Statement:\n{captured['sql']}"
+        "no longer fails loudly, and the O(migrations) bound rests on the planner's choice "
+        f"rather than on the statement. Statement:\n{captured['sql']}"
     )
     plan = _query_plan(db_path, captured["sql"], captured["params"])
 
@@ -7647,8 +7648,9 @@ async def test_the_surfaceable_integrity_count_is_answered_by_a_covering_index(
 
     * the captured statement carries `INDEXED BY idx_items_status`. Dropping the
       hint is RED here even though SQLite picks the same index unaided (the store's
-      own measurement, 133 -> 134 -> 134): the hint is what makes a lost or renamed
-      index fail loudly rather than fall to a scan that reads the retired rows;
+      own measurement, 133 -> 134 -> 134): the hint is what makes a dropped index
+      fail loudly rather than fall to a seek on `project_id` alone that reads the
+      retired rows;
     * SQLite *seeks* into that covering index. Dropping or renaming the index makes
       the hinted read raise `no such index`, so the store call below raises rather
       than reaching the assertion; reversing the declared columns to
@@ -7675,9 +7677,9 @@ async def test_the_surfaceable_integrity_count_is_answered_by_a_covering_index(
         "describe a query the tool never runs -- the capture watches the wrong reader"
     )
     assert "INDEXED BY idx_items_status" in captured["sql"], (
-        "the surfaceable COUNT dropped its INDEXED BY hint; without it a dropped or renamed index "
-        "falls to a scan that reads the retired rows rather than failing loudly, and the "
-        f"O(surfaceable) bound stops being structural. Statement:\n{captured['sql']}"
+        "the surfaceable COUNT dropped its INDEXED BY hint; without it a dropped index falls to "
+        "a seek on project_id alone that reads the retired rows rather than failing loudly, and "
+        f"the O(surfaceable) bound stops being structural. Statement:\n{captured['sql']}"
     )
     plan = _query_plan(db_path, captured["sql"], captured["params"])
 
@@ -7704,8 +7706,7 @@ def test_the_recorded_surfaceable_count_is_written_through_the_covering_index(
     The writer half of the pair the readers above pin. `migrate apply` records the
     surfaceable count with an `INSERT ... SELECT COUNT(*)`, and that `COUNT` runs
     over `idx_items_status` for the same reason the readers' does: the force is
-    structural, so a dropped or renamed index fails the build loudly rather than
-    silently counting through a scan.
+    structural, so a dropped or renamed index fails the build loudly.
 
     `record_expected_surfaceable_count` runs its statement straight on the
     connection, not through `_read_one`/`_read_all`, so the reader spies cannot see
@@ -7745,8 +7746,8 @@ def test_the_recorded_surfaceable_count_is_written_through_the_covering_index(
         plan = "\n".join(str(row[3]) for row in connection.execute("EXPLAIN QUERY PLAN " + insert))
 
     assert "INDEXED BY idx_items_status" in insert, (
-        "the recording COUNT dropped its INDEXED BY hint; a dropped or renamed index then counts "
-        f"through a scan at build time rather than failing loudly. Statement:\n{insert}"
+        "the recording COUNT dropped its INDEXED BY hint; a dropped index then counts through a "
+        f"seek on project_id alone at build time rather than failing loudly. Statement:\n{insert}"
     )
     for fragment in (
         "SEARCH",
