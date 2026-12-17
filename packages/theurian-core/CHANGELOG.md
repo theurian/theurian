@@ -144,10 +144,17 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   `security/json_loading.py::MAX_JSON_NESTING`, applied by `load_json` ahead of
   `json.loads`; the refusal is `JsonNestingError`, a `json.JSONDecodeError`. An
   AST guard over Core's `src`, `test_json_loading.py`'s
-  `test_no_json_parse_in_src_bypasses_the_nesting_ceiling`, fails on a `json`,
-  `_json` or pydantic decode that skips it, except five `json.loads` calls in
+  `test_no_json_parse_in_src_bypasses_the_nesting_ceiling`, fails on a
+  JSON-decoder reach other than `load_json`'s own, keyed on: an import naming a
+  `json.` submodule, `_json`, `pydantic` or `pydantic_core`; a `json` name other
+  than `dumps`, `JSONDecodeError` and `detect_encoding`, from-imported or read
+  off a name `import json` bound; any other use of such a name; and an
+  attribute named `json`, `model_validate_json`, `validate_json` or
+  `raw_decode`. It allows five `json.loads` calls in
   `infrastructure/sqlite/store.py`'s row readers, which read back JSON Core
-  wrote. The YAML parser is not behind it
+  wrote. Outside that key, and so not seen, are for example a module named by
+  a string and `json` re-bound by a from-import of another module's attribute.
+  The YAML parser is not behind the ceiling
   ([#1162](https://github.com/theurian/theurian/issues/1162)). Old shape: 0.6.0
   parsed any nesting up to the interpreter's limit (9,999 levels on CPython
   3.13.18, about 57,800 on 3.14.10's main thread) and raised `RecursionError`
@@ -158,9 +165,16 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   levels of nesting". What moved is the band from 257 levels up to the
   interpreter's limit, which parsed before: `ingest` over a JSON source nested
   301 levels exited 0 with it in `documents`, and now exits 4 with it in
-  `failures`. An OpenAPI source whose first character after JSON whitespace is
-  `{` or `[` is held to the ceiling, with no YAML fallback; any other source
-  the ceiling's scan refuses is parsed as YAML, as in 0.6.0.
+  `failures`. An OpenAPI source gets no YAML fallback only when the ceiling's
+  scan refuses it and its first character after JSON whitespace is `{` or `[`;
+  any other `JSONDecodeError` from the JSON parse, the scan's other refusals
+  included, sends the source to the YAML parser, as one did in 0.6.0. So a
+  flow-YAML source whose quotes the scan reads differently from YAML can carry
+  nesting past 256 into the YAML parser:
+  `{openapi: 3.1.0, paths: {}, d: a"b, x: …}` with `x` a list 300 deep is
+  accepted. That depth meets the YAML parser's own nesting refusal, which
+  [#1162](https://github.com/theurian/theurian/issues/1162) records as the
+  interpreter's recursion limit rather than a ceiling of Core's.
 
 - **On the paths below, a symbolic-link loop is now an error, not "not there",
   on every Python version**
