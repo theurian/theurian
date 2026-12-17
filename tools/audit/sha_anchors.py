@@ -526,7 +526,7 @@ CLASSIFIED: Final[tuple[tuple[str, str, int, str, str], ...]] = (
 
 
 #: What the key and the reachability test must do before any count is read, as
-#: ``(what it demonstrates, token, must it be reachable)``.
+#: ``(what it demonstrates, token, must it be reachable, must anchors() produce it)``.
 #:
 #: The first two are the #463 members named in unit B's Definition of Ready: two
 #: anchors in ADR-0008 written against a branch that was squashed away. If the key
