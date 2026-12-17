@@ -1504,11 +1504,12 @@ async def test_status_count_seeks_into_the_status_index(
     plan = _query_plan(db_path, captured["sql"], captured["params"])
 
     # Assert: SQLite *seeks* into the status index rather than walking the table.
-    # All four fragments are stable across SQLite versions for this shape, and
-    # each fails for a different regression: `SEARCH` for a plan that scans,
-    # `idx_items_status` for a dropped or renamed index, `(project_id=?` for an
-    # index whose leading column is no longer the project, `status=?` for a
-    # status filter that no longer takes part in the seek.
+    # All four fragments appear in `SEARCH knowledge_items USING INDEX
+    # idx_items_status (project_id=? AND status=?)`, measured on SQLite 3.47.1,
+    # 3.53.1 and 3.54.0, and each fails for a different regression: `SEARCH` for a
+    # plan that scans, `idx_items_status` for a dropped or renamed index,
+    # `(project_id=?` for an index whose leading column is no longer the project,
+    # `status=?` for a status filter that no longer takes part in the seek.
     for fragment in ("SEARCH", "INDEX idx_items_status", "(project_id=?", "status=?"):
         assert fragment in plan, (
             f"knowledge.status's count is no longer planned as a seek into "
@@ -1531,8 +1532,7 @@ async def test_status_count_seeks_into_the_status_index(
 # (...)` forced through `idx_items_status`), so the store never hands the scan a
 # withheld row. As with the `knowledge.status` siblings above, no response field
 # moves either way -- the response is byte-identical -- so only the plan and the
-# rows materialised can see the regression, and each of the three below fails on a
-# different mutation the others survive.
+# rows materialised can see the regression.
 
 
 @pytest.mark.asyncio
@@ -1634,14 +1634,17 @@ async def test_the_substring_scan_reads_items_through_idx_items_status(
     assert "USING INDEX idx_items_status" in plan, (
         "the substring scan's item read is no longer served by idx_items_status(project_id, "
         f"status) for a {expected_status_count}-status gate. SQLite planned:\n{plan}\nWithout the "
-        "hint the read seeks on project_id alone and reads every withheld row to post-filter "
-        "status, so the scan's response time carries the retired count again -- the O(retired) "
-        "channel T-17 closed and #158 must keep shut (SEC-13)."
+        "hint the read seeks on project_id alone and reads every row of the project withheld by "
+        "status, retired rows included, to post-filter status, so the scan's response time "
+        "carries the retired count again -- the O(retired) channel T-17 closed and #158 must "
+        "keep shut (SEC-13)."
     )
     assert "status=?" in plan, (
         "the substring scan's item read no longer seeks on status within idx_items_status("
         f"project_id, status) for a {expected_status_count}-status gate. SQLite planned:\n{plan}\n"
-        "Seeking on project_id alone reads every withheld row to post-filter status (SEC-13, #158)."
+        "Without the status seek SQLite reads every row of the project withheld by status, "
+        "retired rows included, to post-filter status, so the scan's response time carries the "
+        "retired count (SEC-13, #158)."
     )
 
 
@@ -7685,11 +7688,11 @@ async def test_the_surfaceable_integrity_count_is_answered_by_a_covering_index(
         "status=?",
     ):
         assert fragment in plan, (
-            f"count_surfaceable_items is no longer a seek into the covering index "
-            f"idx_items_status(project_id, status): {fragment!r} is missing. SQLite planned:\n"
+            f"count_surfaceable_items is no longer a seek on project_id and then status into the "
+            f"covering index idx_items_status: {fragment!r} is missing. SQLite planned:\n"
             f"{plan}\n"
-            "Without that seek the surfaceable count reads the project's retired rows, and the "
-            "search / get response time carries the retired count again (SEC-13, T-17, #158)."
+            "If the count now reads rows outside SURFACEABLE_STATUSES, the search / get response "
+            "time carries the retired count (SEC-13, T-17, #158)."
         )
 
 
