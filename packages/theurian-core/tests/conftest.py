@@ -7,7 +7,10 @@ test directories to the path automatically.
 
 from __future__ import annotations
 
+import os
+import shutil
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -34,3 +37,28 @@ def lazy_fetch_mode(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPa
         forced = {k: v for k, v in environment._FORCED.items() if k != "GIT_NO_LAZY_FETCH"}
         monkeypatch.setattr(environment, "_FORCED", forced)
     return str(request.param)
+
+
+SERVICE_MANAGERS = ("launchctl", "systemctl")
+STUB_MARKER = "theurian #1184: the test suite refuses real service managers"
+
+
+@pytest.fixture(scope="session", autouse=True)
+def service_manager_stubs(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    """Resolve launchctl/systemctl to refusing stubs for the session (#1184).
+
+    A test restarted the resident dogfood daemon through a real launchctl, from a
+    child process a per-test fake cannot reach; a child inheriting os.environ
+    resolves the stubs too. Only programs found on the starting PATH are stubbed,
+    so ``is_supported()`` answers as before.
+    """
+    stub_dir = tmp_path_factory.mktemp("service-manager-stubs")
+    for name in SERVICE_MANAGERS:
+        if shutil.which(name) is None:
+            continue
+        stub = stub_dir / name
+        stub.write_text(f"#!/bin/sh\necho '{STUB_MARKER}' >&2\nexit 1\n")
+        stub.chmod(0o755)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("PATH", f"{stub_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+        yield stub_dir

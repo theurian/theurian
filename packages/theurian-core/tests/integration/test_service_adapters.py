@@ -9,7 +9,11 @@ CI has no session bus to register it into.
 
 from __future__ import annotations
 
+import os
 import plistlib
+import shutil
+import subprocess
+import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -914,6 +918,36 @@ def test_a_hanging_command_is_cut_off() -> None:
 
     assert not result.ok
     assert "timed out" in result.output
+
+
+@pytest.mark.parametrize("program", ["launchctl", "systemctl"])
+def test_a_service_manager_resolves_to_the_suites_refusing_stub_or_is_absent(
+    program: str, service_manager_stubs: Path
+) -> None:
+    """A real launchctl once restarted the resident daemon from a test's child
+    process (#1184); the stub must be what both this process and a child find."""
+    from conftest import STUB_MARKER
+
+    child = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import shutil,sys; print(shutil.which(sys.argv[1]) or '')",
+            program,
+        ],
+        env=dict(os.environ),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    in_process = shutil.which(program)
+
+    for found in (in_process, child.stdout.strip() or None):
+        assert found is None or Path(found).parent == service_manager_stubs
+    if in_process is not None:
+        result = SubprocessRunner().run([program, "theurian-1184-probe"])
+        assert not result.ok
+        assert STUB_MARKER in result.output
 
 
 _AGENTS = "Library/LaunchAgents"
