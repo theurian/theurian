@@ -16,10 +16,13 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Final
 
 import pytest
+from fakes import CannedReviewProvider
+from migration_fixtures import body_pin
 from typer.testing import CliRunner
 
-from theurian.application.project_service import ProjectPaths
+from theurian.application.project_service import REVIEW_SEARCH_STORE_ID, ProjectPaths
 from theurian.cli import review_commands
+from theurian.cli.context import resolve_context
 from theurian.cli.main import app
 from theurian.domain.identifiers import ProjectId
 from theurian.domain.knowledge import SourceAnchor
@@ -67,6 +70,31 @@ def _record(number: int) -> EvidenceRecord:
         anchor=SourceAnchor(provider="github", source_uri=url, repository=REPOSITORY),
         payload=event,
     )
+
+
+def _project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A project carrying three records, with the process standing in it."""
+    root = tmp_path / "demo"
+    root.mkdir()
+    subprocess.run(
+        ["git", "init", "-q", "-b", "main"],  # noqa: S607
+        cwd=root,
+        check=True,
+        env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull},
+    )
+    (root / ".theurian").mkdir()
+    (root / ".theurian" / "config.yaml").write_text(
+        "apiVersion: theurian.dev/v1\nproviders:\n  review:\n    repositories:\n"
+        f"      - {REPOSITORY}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("THEURIAN_DATA_DIR", str(tmp_path / "datadir"))
+    monkeypatch.chdir(root)
+    ReviewEvidenceStore(ProjectPaths.of(root).review).write(
+        [_record(n) for n in (1, 2, 3)],
+        run=IngestionRun("01K1AAAAAA01234567890ABCDE", datetime(2026, 9, 11, 9, 0, tzinfo=UTC)),
+    )
+    return root
 
 
 def _loop_at_the_root(review: Path) -> str:
@@ -130,27 +158,7 @@ def test_ingest_refuses_an_unlistable_review_directory_as_build_does_without_fet
     ``looping-record-on-level-3`` refused naming no path, with the chain cure, and
     at 071f4ef1 ``escaping-record-on-level-3`` refused naming no path.
     """
-    root = tmp_path / "demo"
-    root.mkdir()
-    subprocess.run(
-        ["git", "init", "-q", "-b", "main"],  # noqa: S607
-        cwd=root,
-        check=True,
-        env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull},
-    )
-    (root / ".theurian").mkdir()
-    (root / ".theurian" / "config.yaml").write_text(
-        "apiVersion: theurian.dev/v1\nproviders:\n  review:\n    repositories:\n"
-        f"      - {REPOSITORY}\n",
-        encoding="utf-8",
-    )
-    monkeypatch.setenv("THEURIAN_DATA_DIR", str(tmp_path / "datadir"))
-    monkeypatch.chdir(root)
-    review = ProjectPaths.of(root).review
-    ReviewEvidenceStore(review).write(
-        [_record(n) for n in (1, 2, 3)],
-        run=IngestionRun("01K1AAAAAA01234567890ABCDE", datetime(2026, 9, 11, 9, 0, tzinfo=UTC)),
-    )
+    review = ProjectPaths.of(_project(tmp_path, monkeypatch)).review
     before = sorted((str(p.relative_to(review)), p.stat().st_size) for p in review.rglob("*.json"))
     monkeypatch.setattr(
         review_commands, "GitHubReviewProvider", lambda **_kwargs: _NeverCalledProvider()
@@ -183,6 +191,127 @@ def test_ingest_refuses_an_unlistable_review_directory_as_build_does_without_fet
     )
 
 
+_BODY: Final = "# Retry policy\n\nRetry three times.\n"
+_MIGRATION: Final = "01K1AAAAAA01234567890ABCDE-retry-policy.yaml"
+
+
+def _with_a_migration(root: Path) -> None:
+    knowledge = root / ".theurian" / "knowledge"
+    knowledge.mkdir()
+    (knowledge / "retry-policy.md").write_text(_BODY, encoding="utf-8")
+    (root / ".theurian" / "migrations").mkdir()
+    (root / ".theurian" / "migrations" / _MIGRATION).write_text(
+        f"""apiVersion: theurian.dev/v1
+id: 01K1AAAAAA01234567890ABCDE
+createdAt: 2026-08-02T10:00:00+09:00
+author: engineer@example.com
+operations:
+  - op: createItem
+    itemId: architecture.retry-policy
+    kind: architecture
+    namespace: backend
+    owner: platform-team
+  - op: upsertRevision
+    itemId: architecture.retry-policy
+    revisionId: 01K1AAAREV01234567890ABCDE
+    contentFile: ../knowledge/retry-policy.md
+    contentSha256: {body_pin(_BODY)}
+    metadata:
+      title: Retry policy
+      contentType: text/markdown
+      kind: architecture
+      namespace: backend
+      status: approved
+      owner: platform-team
+      trustLevel: reviewed
+      sourceAnchors:
+        - provider: git
+          sourceUri: git://demo/retry-policy.md
+""",
+        encoding="utf-8",
+    )
+
+
+def _linked_out(root: Path, path: Path) -> None:
+    """Leave a link at ``path`` to a name beside the working tree."""
+    outside = root.parent / path.name
+    if path.exists():
+        path.rename(outside)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.symlink_to(outside)
+
+
+def _migration_file_out(root: Path) -> str:
+    _linked_out(root, root / ".theurian" / "migrations" / _MIGRATION)
+    return _MIGRATION
+
+
+def _state_database_out(root: Path) -> str:
+    context = resolve_context(root)
+    database = context.paths.database_for(context.state_hash)
+    _linked_out(root, database)
+    return database.name
+
+
+def _body_edited(root: Path) -> str:
+    (root / ".theurian" / "knowledge" / "retry-policy.md").write_text("edited\n", encoding="utf-8")
+    return "but the migration pins"
+
+
+def _record_out(root: Path) -> str:
+    return _escaping_record(ProjectPaths.of(root).review)
+
+
+def _store_file_out(root: Path) -> str:
+    store = ProjectPaths.of(root).review_search_for(REVIEW_SEARCH_STORE_ID)
+    _linked_out(root, store)
+    return repr(store.name)
+
+
+@pytest.mark.parametrize("command", ["build", "ingest"])
+@pytest.mark.parametrize(
+    ("plant", "code"),
+    [
+        (_migration_file_out, 4),
+        (_state_database_out, 4),
+        (_body_edited, 4),
+        (_record_out, 1),
+        (_store_file_out, 1),
+    ],
+    ids=[
+        "migration-file-out-exits-4",
+        "state-database-out-exits-4",
+        "content-sha256-mismatch-exits-4",
+        "record-out-exits-1",
+        "search-store-file-out-exits-1",
+    ],
+)
+def test_the_exit_four_sentence_holds_on_each_side_of_its_carve_out(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    command: str,
+    plant: Callable[[Path], str],
+    code: int,
+) -> None:
+    """At 9b1158d9 the help's exit-4 sentence named five paths; the first three exit 4 too.
+
+    The last two are its carve-out: an entry below ``.theurian/review/`` and the
+    search store file exit 1. Ingest lands nothing and so reaches the rebuild.
+    """
+    root = _project(tmp_path, monkeypatch)
+    _with_a_migration(root)
+    monkeypatch.setattr(
+        review_commands, "GitHubReviewProvider", lambda **_kwargs: CannedReviewProvider(())
+    )
+    named = plant(root)
+
+    argv = ["review", "build"] if command == "build" else ["review", "ingest", REPOSITORY]
+    result = runner.invoke(app, [*argv, "--json"], catch_exceptions=False)
+
+    assert result.exit_code == code, result.stderr
+    assert named in json.loads(result.stderr)["error"]
+
+
 @pytest.mark.parametrize(
     ("command", "phrases"),
     [
@@ -191,9 +320,11 @@ def test_ingest_refuses_an_unlistable_review_directory_as_build_does_without_fet
             (
                 "cannot be read or written or sits behind a link this command will not follow",
                 "something other than a directory stands at `.theurian/review`",
-                "4 when `.theurian/`, its `migrations/`, `review/`, `state/` or `runtime/` "
-                "directory, the write lock in `runtime/`, or `.theurian/config.yaml` could "
-                "not be proved",
+                "4 when a migration under `.theurian/migrations/` does not load, or its "
+                "content file no longer matches the `contentSha256` it pins; an applied "
+                "migration was since edited or removed",
+                "or a path under `.theurian/`, other than an entry below `.theurian/review/` "
+                "or the search store file in `.theurian/state/`, could not be proved",
             ),
         ),
         (
@@ -203,22 +334,24 @@ def test_ingest_refuses_an_unlistable_review_directory_as_build_does_without_fet
                 "follow (the message names the file)",
                 "something other than a directory standing at .theurian/review",
                 "a search store file there that resolves outside .theurian/state/",
-                "4 when .theurian/, its migrations/, review/, state/ or runtime/ directory, "
-                "or the write lock in runtime/, could not be proved",
+                "4 when a migration under .theurian/migrations/ does not load, or its "
+                "content file no longer matches the contentSha256 it pins; an applied "
+                "migration was since edited or removed",
+                "or a path under .theurian/, other than an entry below .theurian/review/ "
+                "or the search store file in .theurian/state/, could not be proved",
             ),
         ),
     ],
     ids=["ingest", "build"],
 )
-def test_the_help_names_the_exit_one_refusals_and_only_the_paths_that_exit_four(
+def test_the_help_names_the_exit_one_refusals_and_the_exit_four_causes(
     command: str, phrases: tuple[str, ...]
 ) -> None:
-    """#1176: both helps omitted two exit-1 refusals and over-claimed exit 4.
+    """#1176: both helps omitted two exit-1 refusals, and misstated exit 4.
 
     Each exit-1 list omitted a record behind a link it will not follow and a review
-    root that is not a directory. Each exit-4 sentence claimed every path under
-    ``.theurian/``, while a record link that leaves the tree, and build's store
-    file, exit 1.
+    root that is not a directory. At 28caca29 each exit-4 sentence claimed every
+    path under ``.theurian/``; at 9b1158d9 it named five, and no migration cause.
     """
     result = runner.invoke(app, ["review", command, "--help"], catch_exceptions=False)
 

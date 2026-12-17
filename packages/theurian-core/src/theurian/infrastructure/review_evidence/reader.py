@@ -516,9 +516,9 @@ class EvidenceReader:
             raw = read_source_file(self._root, PurePosixPath(relative))
         except PathEscapeError as exc:
             raise ReviewEvidenceError(
-                f"{bounded_quote(f'.theurian/review/{relative}')}, {UNNAMED_REPOSITORY}, "
-                f"was listed under the review directory, and this build could not prove "
-                f"the route to it stays inside that directory.",
+                f"{bounded_quote(f'.theurian/review/{relative}')} was listed under the "
+                f"review directory, and this build could not prove the route to it stays "
+                f"inside that directory.",
                 remedy=_containment_cure(relative, exc),
             ) from exc
         except OSError as exc:

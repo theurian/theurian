@@ -454,11 +454,14 @@ def review_ingest(
     `.theurian/review`; and **both** when the records landed and the
     rebuild that follows them did not. The `{error, remedy}` shape carries no
     `clean` field at all, so a caller scripting `--json | jq .clean` has to allow
-    for a run that published nothing on stdout. 4 when `.theurian/`, its
-    `migrations/`, `review/`, `state/` or `runtime/` directory, the write lock in
-    `runtime/`, or `.theurian/config.yaml` could not be proved to stay inside the
-    working tree -- carrying the run document too, if the escape was met by the
-    rebuild rather than before the fetch.
+    for a run that published nothing on stdout. 4 when a migration under
+    `.theurian/migrations/` does not load, or its content file no longer matches
+    the `contentSha256` it pins; an applied migration was since edited or removed,
+    or the state database recording what was applied could not be read to check
+    that; or a path under `.theurian/`, other than an entry below
+    `.theurian/review/` or the search store file in `.theurian/state/`, could not
+    be proved to stay inside the working tree -- carrying the run document too, if
+    the escape was met by the rebuild rather than before the fetch.
 
     A pull request this run skipped gets no `remedy` on stderr, because the run
     did not end on it: `skipped` names the pull request and the grade, and
@@ -637,9 +640,12 @@ def review_build(as_json: JsonOption = False) -> None:
     this one), an unwritable .theurian/state, a search store file there that
     resolves outside .theurian/state/, another process holding the write lock
     past the timeout, or a provenance record this installation could not write. 4
-    when .theurian/, its migrations/, review/, state/ or runtime/ directory, or
-    the write lock in runtime/, could not be proved to stay inside the working
-    tree.
+    when a migration under .theurian/migrations/ does not load, or its content
+    file no longer matches the contentSha256 it pins; an applied migration was
+    since edited or removed, or the state database recording what was applied
+    could not be read to check that; or a path under .theurian/, other than an
+    entry below .theurian/review/ or the search store file in .theurian/state/,
+    could not be proved to stay inside the working tree.
     """
     from theurian.cli.commands import (  # noqa: PLC0415 - cycle
         _emit,
