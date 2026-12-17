@@ -1074,10 +1074,10 @@ def _integrity_signal(
     Neither count is a checksum: two damaged cells that cancel out are invisible,
     as is a `title` or `body` a caller reads directly.
 
-    **Neither count carries anything a caller may not read.** Both sides of the
-    surfaceable comparison count `SURFACEABLE_STATUSES` alone, over the same
-    predicate at build time and at read time, so a rejected, deprecated or
-    superseded row is absent from both and cannot move the signal (SEC-13, T-17).
+    Both sides of the surfaceable comparison count `SURFACEABLE_STATUSES` alone,
+    over the same predicate at build time and at read time, so a rejected,
+    deprecated or superseded row is absent from both and cannot move the signal
+    (SEC-13, T-17), while a surfaceable row above the ceiling is on both.
     Nothing about the request reaches either number.
     """
     if expected_surfaceable is None:

@@ -4922,24 +4922,32 @@ caller cannot read off *which* record the state disagrees with, and a damaged
 database answers the id question no more precisely than a healthy one does.
 
 **The detector's second comparison (PR2): what the writer recorded, against what
-a reader can still see.** `expected` is `project_integrity.expected_surfaceable_count`
+the database still holds.** `expected` is `project_integrity.expected_surfaceable_count`
 — one row per project, written by `theurian migrate apply` inside its own write
 transaction and counted over the rows that transaction had just written. `live` is
-a `status IN (SURFACEABLE_STATUSES)` count over `idx_items_status`:
-`count_surfaceable_items` for `knowledge.search` and `knowledge.get`, and for
-`knowledge.status` the sum of the breakdown it has already read — the same
-predicate over the same rows, one query fewer. Damage is `!=` again — a surfeit
+a `status IN (SURFACEABLE_STATUSES)` count over `idx_items_status`,
+`count_surfaceable_items`, which all three tools read through `_measure_integrity`.
+Neither side is narrowed by the deployment's ceiling, so `knowledge.status` reads
+this count rather than reusing its own ceiling-narrowed breakdown, a query bought
+back in #119 phase 6 (`infrastructure/sqlite/store.py:891-897`).
+Damage is `!=` again — a surfeit
 or a shortfall in the *number* of surfaceable rows, a row entering or leaving the
 surfaceable scope, in either magnitude direction. What it does not measure is
 *which* surfaceable status a row holds: both sides count `status IN
 (SURFACEABLE_STATUSES)`, so a row moved from one surfaceable value to another
 leaves both counts equal and fires nothing — a recorded residual below, in the
-same family as the `item_id` pointer face, and not a disclosure, since the moved
-row is caller-readable at either status. Nothing on a query path computes the
+same family as the `item_id` pointer face. Nothing on a query path computes the
 expectation, which is what keeps the check from being answered by the state it
 exists to check.
 `test_a_lost_surfaceable_item_is_damage_on_every_read_tool` holds the firing side
 across all three tools.
+
+**Corrected in place.** This paragraph compared against "what a reader can still
+see", took `knowledge.status`'s `live` from "the sum of the breakdown it has
+already read", and called the moved row "caller-readable at either status". Both
+counts include surfaceable rows above the deployment's ceiling, which the caller
+may not read, and `knowledge.status` stopped passing that sum in #119 phase 6
+([#1017](https://github.com/theurian/theurian/issues/1017)).
 
 **A schema bump is what lets "no record" mean damage.** `SCHEMA_VERSION` went 2 →
 3 for this table, and `is_supported` is exact-match (ADR-0017: state databases are
@@ -4967,10 +4975,12 @@ new state hash `2e8880bf25be…` under a new filename, `schemaVersion: 3`, and n
 `integrity` key from any tool). `SCHEMA_VERSION` is 4 now (above); the same
 sequence against today's build lands on `schemaVersion: 4` instead of `3`.
 
-**Neither side of the new comparison counts a row the caller may not read.** Both
+**Both sides of the new comparison filter on status, and neither on the
+deployment's ceiling.** Both
 count `SURFACEABLE_STATUSES` — at build time in the `INSERT … SELECT`, at read
 time in the `COUNT` — so a `rejected`, `deprecated` or `superseded` row is absent
-from both and cannot move the key.
+from both and cannot move the key, while a surfaceable row above the
+deployment's ceiling is on both (`infrastructure/sqlite/store.py:883-889`).
 `test_the_integrity_signal_is_identical_across_a_withheld_only_difference` holds
 what it always held, now over both comparisons: whether the key appears is
 identical across two corpora differing only in twenty-five `rejected` items.
@@ -4983,12 +4993,17 @@ and both sides count its size; the default `knowledge.search` answer can still
 shrink, since it surfaces only a subset of the surfaceable statuses (a `draft` is
 surfaceable even though the default answer omits it), so this is a recorded
 integrity residual — the count measures the *size* of the surfaceable set, not
-its composition — and not a disclosure, since the row is caller-readable both
-before and after the move. The read cost
+its composition. The read cost
 has PR1's shape: one covering-index `COUNT` over `idx_items_status`,
 `O(surfaceable)` and not `O(total)`, so it reopens neither timing channel #19 and
-#158 closed — and `knowledge.status` spends no query at all on it, summing the
-breakdown it had already read.
+#158 closed.
+
+**Corrected in place.** This paragraph's lead said "Neither side of the new
+comparison counts a row the caller may not read", it called the moved row
+"caller-readable both before and after the move", and it said `knowledge.status`
+"spends no query at all on it, summing the breakdown it had already read"; the
+note under the second comparison, above, says why each is false
+([#1017](https://github.com/theurian/theurian/issues/1017)).
 
 **One apply re-records and another deliberately does not; the residual is the
 honest half of that choice.** `migrate apply` records only when it created the

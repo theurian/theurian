@@ -298,8 +298,28 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   found nothing". The pull request has no comments or reviews and mentions the
   field only in a wire table, and no work log records why it moved. The entry
   stands as the record of that release; the source and test docstrings no
-  longer state either history. The schema description still does, and moves
-  with [#1017](https://github.com/theurian/theurian/issues/1017).
+  longer state either history, and the schema description no longer does
+  either (next entry).
+
+- **The `integrity` and `embeddingModel` descriptions are corrected**
+  ([#1017](https://github.com/theurian/theurian/issues/1017),
+  [#1019](https://github.com/theurian/theurian/issues/1019)). This is a claim
+  correction, not a contract change: only `description` annotations changed, no
+  key, type or bound moved, and `protocolVersion` stays `theurian/v1`.
+  - `knowledge.search`'s `integrity` said "neither counts a row a caller may not
+    read". Its second comparison is ceiling-blind at both ends and counts
+    surfaceable rows above the deployment's ceiling, and it now says so. It
+    drops the reason it gave for a row moved between surfaceable statuses
+    setting no key, "since the row is caller-readable at either status", and
+    the clause "so they reopen none of the timing channels the search paths
+    close": T-22 records this count's cost growing by 4.0 SQLite VM steps per
+    above-ceiling row on every request.
+  - `knowledge.status`'s `integrity` drops the same reason, and no longer names
+    the compared count "`itemCount`, the sum of the `itemsByStatus` breakdown
+    above": it is read separately, because `itemCount` is narrowed by the
+    ceiling and the recorded count is not.
+  - `retrieval.embeddingModel` drops its account of an earlier version (entry
+    above), and names the unranked scan among the reasons it is `""`.
 
 ### Fixed
 

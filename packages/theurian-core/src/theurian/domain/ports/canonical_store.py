@@ -288,14 +288,13 @@ class CanonicalStore(Protocol):
         ...
 
     def count_surfaceable_items(self, context: RequestContext) -> int:
-        """How many items in scope a caller may see, totalled in SQL.
+        """How many items in scope hold a surfaceable status, ceiling-blind, totalled in SQL.
 
         The same **status** population :meth:`count_surfaceable_by_status`
         groups, without the breakdown and **without that method's disclosure
-        axis**. It exists because ``knowledge.search`` and ``knowledge.get`` need
-        the total and publish no breakdown: it is the live half of the ``#30``
-        integrity comparison, checked against :meth:`expected_surfaceable_count`
-        on every request.
+        axis**. It is the live half of the ``#30`` integrity comparison, which
+        ``knowledge.search``, ``knowledge.get`` and ``knowledge.status`` each check
+        against :meth:`expected_surfaceable_count` on every request.
 
         **It takes no grant, and that is the decision rather than an omission**
         (#119 phase 6). Its number is never published; it is compared against a
@@ -308,9 +307,8 @@ class CanonicalStore(Protocol):
         ceiling narrows :meth:`count_surfaceable_by_status`, which is the half a
         caller reads.
 
-        Retired rows -- deprecated, superseded, rejected -- are not counted, so
-        neither this number nor its comparison carries anything about content the
-        caller may not read (SEC-13, T-17). Its cost is ``O(surfaceable)`` over
+        Retired rows -- deprecated, superseded, rejected -- are not counted
+        (SEC-13, T-17). Its cost is ``O(surfaceable)`` over
         the covering index, never ``O(total)``, so calling it per request reopens
         none of the timing channels #158 and #19 closed.
         """

@@ -67,7 +67,7 @@
     },
     "embeddingModel": {
       "type": "string",
-      "description": "The embedding model behind the dense retriever when it ran; empty when it did not — because the caller did not pass `useDense`, because no embedder is configured, or because the index was embedded by a different model.\n\nA property of the index and of the caller's parameters. It must never depend on what a query matched: an earlier version reported it empty when the dense retriever *found nothing*, so it flipped on a withheld dense hit — one bit per query, no flag required to read it."
+      "description": "The embedding model behind the dense retriever when it ran; empty when it did not — because the caller did not pass `useDense`, because no embedder is configured, because the index was embedded by a different model, or because no index answered and this is the unranked scan of the canonical store.\n\nA property of the index and of the caller's parameters. It must never depend on what a query matched."
     },
     "fallbackReason": {
       "description": "Why the ranked path stood aside, machine-readable so a client can act without parsing `note`. Null when a published index answered. Two reasons share `index-project-mismatch` because a client's next action is the same for both; the `note` distinguishes them for a person reading the transcript.",

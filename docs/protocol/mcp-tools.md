@@ -362,8 +362,7 @@ is a change in *how many* surfaceable rows there are, not in *which* surfaceable
 status a row holds: both counts include `approved`, `draft` and `proposed` alike,
 so a row moved from one of them to another leaves the counts equal and sets no
 key, even though the default answer surfaces only a subset of those statuses and
-can shrink — a recorded integrity residual, not a disclosure, since the row is
-caller-readable at either status. A
+can shrink — a recorded integrity residual. A
 *missing* `project_integrity` row is damage too rather than "not recorded": every
 database this build opens declares schema version 4 or is refused unread, and
 every apply that creates a database or applies a migration records the count, so a
