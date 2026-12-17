@@ -1450,10 +1450,7 @@ async def test_status_count_seeks_into_the_status_index(
     stay byte-identical.
 
     So this pins the mechanism the row meter only proxies: the count *seeks* into
-    the status index and never reads a retired row. Deleting or renaming the
-    index, or changing the predicate so the seek is no longer available, drops
-    the plan to a scan and turns this RED where the row-count pin above stays
-    green -- the two catch different regressions, so both are kept.
+    the status index and never reads a retired row.
 
     **The seek form is asserted, not merely the index name.** The index name
     appears in a ``SCAN`` line too, so that substring alone was satisfied by a
@@ -1483,7 +1480,7 @@ async def test_status_count_seeks_into_the_status_index(
     corpora = read_cost_corpora
 
     # Arrange: the same heavy store the row-count pin measures, so the plan is
-    # read over a corpus that really holds withheld rows the covering index must
+    # read over a corpus that really holds withheld rows the index must
     # not read -- built by the real CLI, so it is the shipped schema under test.
     paths = ProjectPaths.of(Path(corpora.registry.load()[READ_COST_HEAVY_ID]["rootPath"]))
     active = read_active_state(paths)
@@ -1554,14 +1551,14 @@ async def test_the_substring_scan_reads_items_through_idx_items_status(
     rows. Drop the hint and SQLite prefers the primary-key autoindex
     -- `ORDER BY item_id` is satisfied there with no temp b-tree -- then reads
     every withheld row to apply `status` as a post-filter (the reviewer measured VM
-    steps 75 -> 325 -> 1575 across 0/50/300 withheld), reopening the O(retired)
+    steps 75 -> 325 -> 1575 across 0/50/300 withheld on the pre-#119 statement),
+    reopening the O(retired)
     timing channel #158 closed. Delete `CREATE INDEX idx_items_status` and the
     hinted statement raises `no such index` rather than silently scanning.
 
     Named `USING INDEX`, not `COVERING`: these are `SELECT *` reads, so SQLite
     seeks the index and then fetches each matched row from the table -- the plan is
-    `SEARCH ... USING INDEX idx_items_status`, never the `USING COVERING INDEX` that
-    `knowledge.status`'s aggregate earns.
+    `SEARCH ... USING INDEX idx_items_status`, never `USING COVERING INDEX`.
 
     Both gate widths are pinned. `includeUnapproved` unset resolves a one-status
     set (`approved`) and the widened gate resolves three (`approved`, `draft`,
@@ -1572,10 +1569,7 @@ async def test_the_substring_scan_reads_items_through_idx_items_status(
     The row-cost pin below proves the scan no longer materialises the retired
     rows, but only against the `list_items` path it replaced. This pins the
     mechanism that pin only proxies: the read is *planned* through
-    `idx_items_status`, so it can never touch a retired row. Dropping or renaming
-    the index turns this RED where the row-cost pin could still pass on a plan that
-    happened to read the same rows, so the two catch different regressions and both
-    are kept.
+    `idx_items_status`, so it can never touch a retired row.
     """
     corpora = read_cost_corpora
 
@@ -7564,7 +7558,7 @@ async def test_the_search_integrity_count_is_answered_by_a_covering_index(
     scan of one project's migration rows -- O(migrations), never a table scan and
     never `knowledge_items`, so it cannot carry the withheld count the way the
     ranked and scan reads once did (#158, #19). Mirrors
-    `test_status_count_is_answered_by_a_covering_index`.
+    `test_status_count_seeks_into_the_status_index`.
 
     Two halves, because two mutations must each turn it RED:
 
@@ -7628,11 +7622,13 @@ async def test_the_surfaceable_integrity_count_is_answered_by_a_covering_index(
 
     `knowledge.search` and `knowledge.get` compare a live surfaceable-item count
     against `project_integrity` on every request (#30 PR2), and that count is read
-    by `count_surfaceable_items` -- the one integrity reader the two covering-index
-    tests above do not cover. Its cost must stay off the retired rows: forced
+    by `count_surfaceable_items` -- the one integrity reader that
+    `test_status_count_seeks_into_the_status_index` and
+    `test_the_search_integrity_count_is_answered_by_a_covering_index` above do not
+    cover. Its cost must stay off the retired rows: forced
     through `idx_items_status(project_id, status)` as a covering-index *seek*, so a
     retired row is never read (#158, #19). Mirrors
-    `test_status_count_is_answered_by_a_covering_index`.
+    `test_status_count_seeks_into_the_status_index`.
 
     Two halves, each RED on its own mutation:
 

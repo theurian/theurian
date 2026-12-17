@@ -702,10 +702,11 @@ class SqliteCanonicalStore:
         # key, because it satisfies the sort with no temp b-tree. Preferring it
         # means seeking on `project_id` alone and reading every row of the project,
         # the discarded ones included, to apply `status` as a post-filter: measured
-        # VM steps then grew 75 -> 325 -> 1575 across 0/50/300 filtered-out rows,
-        # which is the O(retired) channel this read exists to close (T-17, SEC-13,
-        # #158). Forcing `idx_items_status` seeks straight to the in-set rows and
-        # sorts only those in a bounded temp b-tree: 118 -> 119 -> 119, flat. The
+        # on the pre-#119 statement, VM steps then grew 75 -> 325 -> 1575 across
+        # 0/50/300 filtered-out rows, which is the O(retired) channel this read
+        # exists to close (T-17, SEC-13, #158). Forcing `idx_items_status` seeks
+        # straight to the in-set rows and sorts only those in a bounded temp b-tree:
+        # 118 -> 119 -> 119 on that same statement, flat. The
         # force is also structural, not advisory -- drop or rename the index and the
         # query fails loudly rather than silently falling back to the scan that
         # reopens the channel.
@@ -778,8 +779,8 @@ class SqliteCanonicalStore:
     def count_surfaceable_by_status(
         self, context: RequestContext, *, sensitivities: frozenset[Sensitivity]
     ) -> dict[str, int]:
-        # Count in SQL so `knowledge.status` spends work proportional to what it
-        # publishes, not to the retired rows it withholds. Filtering `list_items`
+        # Count in SQL so this read's work does not scale with the retired rows
+        # `knowledge.status` withholds. Filtering `list_items`
         # in Python read every row, which made the tool's response time scale
         # with the withheld count -- subtracting the published `itemCount`
         # recovered it (T-17; #158 owns the `search._scan` sibling). The `IN`
@@ -787,7 +788,7 @@ class SqliteCanonicalStore:
         # set reaches the query with no second edit here. `sorted()` only fixes
         # the bind order and is defensive: the statement text is `?, ?, ?`
         # regardless of the values, and the result order comes from the SQL
-        # `ORDER BY status`. `GROUP BY` returns no row for a status with no
+        # `ORDER BY status, sensitivity`. `GROUP BY` returns no row for a status with no
         # items, which keeps the mapping identical to the old first-appearance
         # loop. The seek on `idx_items_status(project_id, status)` still skips
         # every retired row, but this is no longer a *covering* scan -- the
@@ -906,7 +907,8 @@ class SqliteCanonicalStore:
         # `list_items_by_status` is where leaving the choice open was measured to
         # go wrong -- its `ORDER BY item_id` made the primary key look cheaper, so
         # the planner seeked on `project_id` alone and post-filtered `status`,
-        # reading every withheld row (75 -> 325 -> 1575). This query has no such
+        # reading every withheld row (75 -> 325 -> 1575, measured on the pre-#119
+        # statement). This query has no such
         # pull today. The force is what keeps that a property of the statement
         # rather than of a cost estimate: drop or rename the index and this fails
         # loudly instead of quietly reopening the channel (SEC-13, #158).

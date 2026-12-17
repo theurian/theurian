@@ -1061,13 +1061,14 @@ published `count` recovered the withheld count: the same disclosure oracle T-17
 exists to close, one level down from `knowledge.status`. `knowledge.status` shed
 that shape under Milestone 6's T-17 timing fix
 ([#19](https://github.com/theurian/theurian/issues/19)), which replaced its
-`list_items` call with `count_surfaceable_by_status`, a SQL `COUNT … GROUP BY
-status` over the `idx_items_status` covering index that reads neither the retired
-rows nor the whole store. #158 closes the `search._scan` sibling the same way:
+`list_items` call with `count_surfaceable_by_status`, a SQL `COUNT` that reads
+neither the retired rows nor the whole store. #158 closes the `search._scan`
+sibling the same way:
 `_scan` now reads through `list_items_by_status`, whose `status IN (...)` is forced
 through `idx_items_status`, so the store never hands the scan a withheld row.
-Measured: SQLite VM steps stay flat at 119–120 as the count of rows withheld by status grows across
-0/50/300/1,000, where the old `list_items` scan went 63 → 913 → 5,163; the result
+Measured on the pre-#119 statement: SQLite VM steps stayed flat at 119–120 as the
+count of rows withheld by status grew across 0/50/300/1,000, where the old
+`list_items` scan went 63 → 913 → 5,163; the result
 set is byte-identical either way. Pinned by
 `test_the_substring_scan_reads_items_through_idx_items_status` (the read is planned
 through `idx_items_status` at both gate widths) and
@@ -4764,10 +4765,10 @@ measured at 97.5% single-call classification with fifty withheld rows — the sa
 order of oracle T-17 exists to close. The fix
 ([#19](https://github.com/theurian/theurian/issues/19), commit `2793d7b`) counts
 the surfaceable statuses in SQL — `CanonicalStore.count_surfaceable_by_status`, a
-`status IN (SURFACEABLE_STATUSES) GROUP BY status` over the
-`idx_items_status(project_id, status)` covering index — so the query never reads a
-retired row. SQLite VM steps stay
-flat at 103 as the retired count grows from 50 to 300, where the old scan went
+seek into the `idx_items_status(project_id, status)` index on the project and
+`status IN (SURFACEABLE_STATUSES)` — so the query never reads a retired row.
+Measured on the pre-#119 statement, SQLite VM steps stayed flat at 103 as the
+retired count grew from 50 to 300, where the old scan went
 1,130 to 5,380. The response dict is byte-identical on both paths; only the path
 that produces it changes.
 `tests/integration/test_mcp_tools.py::test_status_materializes_the_same_rows_however_many_are_withheld`
@@ -4776,15 +4777,16 @@ the store fetch the twenty-five extra rows a store of twenty-five withheld items
 holds — so it goes RED deterministically while every response-value test stays
 green through the same regression.
 
-**One residual closes and one stays open — do not read this as the whole
+**A residual closes — do not read this as the whole
 observable surface of the search fallback closing.** The read-cost fix #19 made is
 for `knowledge.status`; its sibling channel on the search fallback —
 `mcp/search.py::_scan`, whose read used to carry the same withheld-count-shaped
 cost — is now closed the same way by
 [#158](https://github.com/theurian/theurian/issues/158) this milestone. `_scan`
 reads through `list_items_by_status` (`status IN (...)` forced through
-`idx_items_status`), so the store never hands it a withheld row and its SQLite VM
-steps stay flat at 119–120 across 0/50/300/1,000 rows withheld by status where the old
+`idx_items_status`), so the store never hands it a withheld row and, measured on
+the pre-#119 statement, its SQLite VM steps stayed flat at 119–120 across
+0/50/300/1,000 rows withheld by status where the old
 `list_items` scan went 63 → 913 → 5,163
 (`test_the_substring_scan_materializes_the_same_rows_however_many_are_withheld`,
 `test_the_substring_scan_reads_items_through_idx_items_status`). That closes the
@@ -5081,7 +5083,7 @@ table scan whose cost the corpus can move.
 
 **Both plan assertions now pin the *seek*, not the index name.** This one and the
 `idx_items_status` assertion #19 left behind
-(`test_status_count_is_answered_by_a_covering_index`) each read a substring naming
+(`test_status_count_seeks_into_the_status_index`) each read a substring naming
 their index, which a reversed column order survives — `USING COVERING INDEX <name>`
 appears on a `SCAN` line too. Measured on the migration index: declaring it
 `(sequence, project_id)` keeps the name and the `INDEXED BY` hint, plans
