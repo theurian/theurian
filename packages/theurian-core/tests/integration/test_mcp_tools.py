@@ -1450,10 +1450,7 @@ async def test_status_count_seeks_into_the_status_index(
     stay byte-identical.
 
     So this pins the mechanism the row meter only proxies: the count *seeks* into
-    the status index and never reads a retired row. Deleting or renaming the
-    index, or changing the predicate so the seek is no longer available, drops
-    the plan to a scan and turns this RED where the row-count pin above stays
-    green -- the two catch different regressions, so both are kept.
+    the status index and never reads a retired row.
 
     **The seek form is asserted, not merely the index name.** The index name
     appears in a ``SCAN`` line too, so that substring alone was satisfied by a
