@@ -29,6 +29,7 @@ import yaml
 from theurian.domain.knowledge import SourceAnchor
 from theurian.domain.ports import NormalizedDocument
 from theurian.domain.values import ContentHash, MediaType
+from theurian.security.json_loading import JsonNestingError, load_json
 from theurian.security.yaml_loading import load_yaml
 
 #: HTTP methods OpenAPI defines as operations. A path item also carries
@@ -208,24 +209,24 @@ def _load(text: str, anchor: SourceAnchor) -> dict[str, Any]:
 
     OpenAPI is defined for both, and a file's extension does not reliably say
     which -- `.yaml` files containing JSON are common, because JSON is valid
-    YAML. Trying JSON first is cheap and unambiguous.
+    YAML.
     """
     try:
-        loaded: Any = json.loads(text)
-    except json.JSONDecodeError:
+        loaded: Any = load_json(text)
+    except json.JSONDecodeError as exc:
+        # A document the ceiling refuses that opens as JSON is refused, not
+        # reparsed as YAML: PyYAML parsed the 257-level mapping the ceiling
+        # refuses (3.13.18, 3.14.10, 2026-12-17). Any other goes to YAML as before
+        # the ceiling, since the pre-scan counts brackets YAML holds as text, in
+        # comments and scalars.
+        if isinstance(exc, JsonNestingError) and text.lstrip(" \t\n\r")[:1] in ("{", "["):
+            msg = f"{anchor.source_uri} is nested too deeply to parse: {exc}"
+            raise ValueError(msg) from exc
         try:
             loaded = load_yaml(text)
         except yaml.YAMLError as exc:
             msg = f"{anchor.source_uri} is neither valid JSON nor valid YAML: {exc}"
             raise ValueError(msg) from exc
-    except RecursionError as exc:
-        # Mirrors `structured.py::JsonParser.parse`'s identical guard around
-        # the identical call: a JSON document nested deep enough blows the
-        # decoder's own recursion limit, and `RecursionError` is not a
-        # `json.JSONDecodeError`, so it sailed past the `except` above and out
-        # of this function uncaught (measured: 20,000 nested arrays).
-        msg = f"{anchor.source_uri} is nested too deeply to parse"
-        raise ValueError(msg) from exc
 
     if not isinstance(loaded, dict):
         msg = (

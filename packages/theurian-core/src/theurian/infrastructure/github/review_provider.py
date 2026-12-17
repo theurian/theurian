@@ -61,7 +61,6 @@ mean.
 
 from __future__ import annotations
 
-import json
 from collections.abc import AsyncIterator, Mapping
 from pathlib import Path
 from typing import Any, Final, NamedTuple, final
@@ -95,6 +94,7 @@ from theurian.infrastructure.github.limits import (
 )
 from theurian.infrastructure.github.response import PROVIDER_ID
 from theurian.infrastructure.github.transport_guard import refuse_transport_overrides
+from theurian.security.json_loading import load_json
 from theurian.security.review_allowlist import allowlisted_repository
 
 
@@ -436,7 +436,7 @@ class GitHubReviewProvider:
                 detail=outcome.stderr,
             )
         try:
-            payload = json.loads(outcome.stdout.decode("utf-8"))
+            payload = load_json(outcome.stdout.decode("utf-8"))
         except (UnicodeDecodeError, ValueError) as exc:
             raise ReviewIngestRefusedError(
                 RefusalGrade.TOOL_FAILED,

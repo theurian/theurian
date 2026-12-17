@@ -35,6 +35,7 @@ from theurian.domain.project import (
 )
 from theurian.domain.state import ActiveState, StateHash, compute_state_hash, state_inputs_from
 from theurian.security.existence import exists
+from theurian.security.json_loading import load_json
 from theurian.security.no_follow import (
     is_a_symbolic_link_refusal,
     open_for_reading_without_following_a_link,
@@ -2680,7 +2681,7 @@ def read_active_state(paths: ProjectPaths) -> ActiveState | None:
     try:
         if not exists(pointer):
             return None
-        loaded = json.loads(read_text_from_a_regular_file(pointer))
+        loaded = load_json(read_text_from_a_regular_file(pointer))
         if not isinstance(loaded, dict):
             # `raise ... from None` is not used: the `except` below re-raises with
             # the message and the remedy every other failure here carries, so the
@@ -2828,7 +2829,7 @@ def read_active_index_pointer(paths: ProjectPaths) -> ActiveIndexPointer:
     try:
         if not exists(pointer):
             return ActiveIndexPointer()
-        loaded = json.loads(read_text_from_a_regular_file(pointer))
+        loaded = load_json(read_text_from_a_regular_file(pointer))
     except (json.JSONDecodeError, OSError, UnicodeDecodeError):
         # `UnicodeDecodeError` is a `ValueError`, not an `OSError`, and
         # `JSONDecodeError` is not its parent: a pointer holding arbitrary bytes
@@ -3131,7 +3132,7 @@ class ProjectRegistry:
         if not present:
             return {}
         try:
-            loaded = json.loads(self.path.read_text(encoding="utf-8"))
+            loaded = load_json(self.path.read_text(encoding="utf-8"))
         except OSError as exc:
             raise ProjectError(
                 f"{self.path} cannot be opened: {exc}",
@@ -3666,7 +3667,7 @@ class BuildProvenance:
         try:
             if not exists(self.path):
                 return {}
-            loaded = json.loads(self.path.read_text(encoding="utf-8"))
+            loaded = load_json(self.path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError, UnicodeDecodeError):
             return {}
         return loaded if isinstance(loaded, dict) else {}

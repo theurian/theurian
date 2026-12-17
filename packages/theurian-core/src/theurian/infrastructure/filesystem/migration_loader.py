@@ -74,6 +74,7 @@ from theurian.domain.migration import (
 )
 from theurian.domain.values import ContentHash, MediaType
 from theurian.security.existence import is_symlink
+from theurian.security.json_loading import load_json
 from theurian.security.paths import (
     assert_no_symlink_escape,
     read_source_file,
@@ -118,7 +119,7 @@ MAX_MIGRATIONS: Final = 10_000
 #: instance path it permits -- so 64 refuses nothing an author can legitimately
 #: write. It is not, however, "two orders of magnitude below the rendering
 #: budget": that budget moves with the ambient call stack. From a shallow stack
-#: `repr` renders ~9,997 levels, but with ~2,400 C-frames already spent the
+#: `repr` rendered ~9,997 levels on CPython 3.13, but with ~2,400 C-frames spent the
 #: mistranslation onset was measured near depth 6,000 -- and 64x100 is 6,400,
 #: *above* that. 64 is chosen to sit far below even the ambient-reduced budget,
 #: which is what the guard needs; the earlier "two orders below ~8,000" framing
@@ -277,20 +278,13 @@ def _validator(schema_root: Path) -> Draft202012Validator:
        the wrong document entirely (`Draft202012Validator({"required":
        "not-a-list"}).validate(...)` raises `'n' is a required property`,
        misattributed to whichever migration validated first).
-    4. **The schema, or the JSON encoding it, nests past Python's recursion
-       limit (round four).** `json.loads` and `Draft202012Validator.
-       check_schema` both recurse into nested structure -- a document, or a
-       schema's own nested keywords, deep enough exhausts the interpreter
-       stack the identical way an attacker-controlled *migration* document
-       already does (`security/yaml_loading.py`'s `RecursionError` ->
-       `ValueError` translation, and `parsers/structured.py`'s `JsonParser`).
-       `check_schema`'s own recursion is a regression this round's own call
-       introduced: it did not exist before item 3 above added that call, and
-       is measured directly at 400 levels of nested `not` keywords. Neither
-       call's `RecursionError` is caught by any `except` clause above it, so
-       it used to escape `_validator` raw -- crashing every `--json` command
-       that resolves a project, the identical CP-2 escape every other member
-       of this class was closed for.
+    4. **The schema, or the JSON encoding it, nests too deeply (round four,
+       #1042).** `load_json` refuses the JSON past `MAX_JSON_NESTING` onto the
+       `JSONDecodeError` arm. `check_schema` recurses far sooner -- 123 nested
+       `not`s raised `RecursionError` on 3.13.18 and 3.14.10 (jsonschema
+       4.26.0, 2026-12-17) -- so it keeps its own arm. Either `RecursionError`
+       once escaped `_validator` raw, a CP-2 traceback on every `--json`
+       command that resolves a project.
 
     `{}` remains accepted -- a valid, if vacuous, JSON Schema that matches
     every instance, and deliberately not a third refusal alongside item 3's
@@ -342,16 +336,13 @@ def _validator(schema_root: Path) -> Draft202012Validator:
     schema_path = schema_root / _SCHEMA_RELATIVE
     try:
         text = schema_path.read_text(encoding="utf-8")
-        schema = json.loads(text)
+        schema = load_json(text)
     except OSError as exc:
         raise SchemaUnreadableError(str(schema_path), exc.strerror or str(exc)) from exc
     except UnicodeDecodeError as exc:
         raise SchemaUnreadableError(str(schema_path), str(exc)) from exc
     except json.JSONDecodeError as exc:
         raise SchemaUnreadableError(str(schema_path), str(exc)) from exc
-    except RecursionError as exc:
-        reason = "the JSON document nests past the parser's safe recursion depth"
-        raise SchemaUnreadableError(str(schema_path), reason) from exc
 
     if not isinstance(schema, dict):
         reason = f"parsed to a {type(schema).__name__}, not an object"
@@ -614,10 +605,12 @@ def _validate_document(
       exception says so verbatim: "maximum recursion depth exceeded while
       getting the repr of an object". It is instance-driven, so no amount of
       schema inspection at build time detects it.
-    * The budget is CPython's C recursion limit, not `sys.getrecursionlimit()`:
-      `repr` of a 9,000-level chain renders identically at Python limits of
-      100, 1,000, 10,000 and 100,000, and the deepest chain that renders at all
-      from a shallow stack is 9,997.
+    * The budget was CPython 3.13's C recursion limit, not
+      `sys.getrecursionlimit()`: `repr` of a 9,000-level chain rendered
+      identically at Python limits of 100, 1,000, 10,000 and 100,000, and the
+      deepest chain that rendered at all from a shallow stack was 9,997. On
+      3.14.10 the budget is the thread's stack instead: 34,704 levels on the
+      8 MiB main thread (measured 2026-12-16).
     * That budget is shared with the ambient call stack, so **the same document
       got different answers depending on who called**: depth 8,000 answered
       `MigrationError` from a direct call and `SchemaUnreadableError` from a
@@ -635,7 +628,8 @@ def _validate_document(
     document is shallow (past `MAX_DOCUMENT_NESTING` it was refused, not
     validated) *and* the ambient call stack the guard ran on is not itself near
     the C-recursion budget. `MAX_DOCUMENT_NESTING` is 64 and the shallow-stack
-    budget is ~9,997, so an ordinary caller leaves ample headroom; a caller that
+    budget measured ~9,997 on 3.13 and 34,704 on 3.14's main thread, so an
+    ordinary caller leaves ample headroom; a caller that
     had already spent most of the budget before reaching here could in principle
     make even a 64-level document recurse, which is why the premise is stated
     rather than claimed unconditionally. Within it, a `RecursionError` from a

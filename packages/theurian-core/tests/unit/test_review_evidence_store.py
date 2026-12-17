@@ -72,6 +72,7 @@ from theurian.infrastructure.review_evidence.layout import (
     _HASHED_PREFIX,
     EVIDENCE_SUFFIX,
 )
+from theurian.security.json_loading import MAX_JSON_NESTING
 from theurian.security.paths import MAX_SOURCE_FILE_BYTES
 
 pytestmark = pytest.mark.unit
@@ -1396,34 +1397,35 @@ def test_a_file_too_broken_to_name_its_repository_says_so_rather_than_guessing(
     assert "repository could not be read" in str(raised.value)
 
 
-def test_a_landed_file_nested_past_the_decoder_is_graded_and_names_the_file(
+def test_a_landed_file_nested_past_the_ceiling_is_graded_and_names_the_file(
     tmp_path: Path,
 ) -> None:
     """RED means one landed file ends every repository's ingest with no document.
 
-    ``json.loads`` answers a document nested past the decoder's own limit with
-    ``RecursionError`` -- a ``RuntimeError`` subclass, so outside ``_read_one``'s
-    ``(ValueError, DomainError)`` **and** outside the ``except TheurianError``
-    ``review ingest`` publishes through. Measured before the fix: this plant left
-    ``read_all`` as a bare ``RecursionError``.
+    A document past the decoder's own limit once came out of ``json.loads`` as
+    ``RecursionError`` -- outside ``_read_one``'s ``(ValueError, DomainError)``
+    **and** outside the ``except TheurianError`` ``review ingest`` publishes
+    through -- and that limit is the interpreter's. ``MAX_JSON_NESTING`` is
+    Core's, and its refusal is a ``ValueError``.
 
-    The second half is what a fix at ``_stored`` alone does not buy.
+    The second half is what a fix at ``_stored`` alone did not buy.
     ``repository_named_in`` re-parses the same bytes to say which repository the
-    file claims, from **inside** the arm composing this refusal, so it met the
-    identical limit a second time. Asserting the refusal carries the
+    file claims, from **inside** the arm composing this refusal, so it meets the
+    same refusal a second time. Asserting the refusal carries the
     could-not-be-read clause is what drives that: an ungraded escape there never
     reaches this line.
     """
     store = _store(tmp_path)
     (landed,) = store.write([_event(number=42)], run=RUN_ONE)
-    (_review_root(tmp_path) / landed).write_text("[" * 20_000 + "]" * 20_000, encoding="utf-8")
+    depth = MAX_JSON_NESTING + 1
+    (_review_root(tmp_path) / landed).write_text("[" * depth + "]" * depth, encoding="utf-8")
 
     with pytest.raises(ReviewEvidenceError) as raised:
         store.read_all()
 
     assert landed in str(raised.value)
-    assert "nested too deeply" in str(raised.value), (
-        f"the refusal names the fault by class rather than by cause: {raised.value}"
+    assert f"more than {MAX_JSON_NESTING} levels of nesting" in str(raised.value), (
+        f"the refusal does not name the ceiling the file crossed: {raised.value}"
     )
     assert "repository could not be read" in str(raised.value), (
         "the repository clause is missing, so composing it raised rather than "

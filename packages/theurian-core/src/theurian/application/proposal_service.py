@@ -159,6 +159,7 @@ from theurian.domain.proposal import (
 from theurian.domain.values import ContentHash, MediaType
 from theurian.security.content_secrets import MAX_FINDINGS, SecretFinding, scan_text
 from theurian.security.existence import exists, is_dir, is_file, is_symlink
+from theurian.security.json_loading import JsonNestingError, load_json
 from theurian.security.paths import (
     MAX_SOURCE_FILE_BYTES,
     assert_no_symlink_escape,
@@ -2669,10 +2670,10 @@ class ProposalService:
         evidence, then the migration, so an interruption can leave no evidence at
         all -- the absent case is real.
 
-        Every failure ``_read_within_project`` and ``json.loads`` can raise is
+        Every failure ``_read_within_project`` and ``load_json`` can raise is
         caught and turned into indeterminate: an ``OSError`` (a directory named
         ``evidence.json``, an unreadable one), a decode or JSON error, a
-        ``RecursionError`` from a deeply nested document, and the ``TheurianError``
+        document nested past ``MAX_JSON_NESTING``, and the ``TheurianError``
         family the security layer raises -- a symlinked ``evidence.json`` (T-5),
         one over SEC-8's size cap, one whose path escapes the root, and one that
         is not a regular file at all: a FIFO, a socket or a device, whose
@@ -2686,8 +2687,8 @@ class ProposalService:
         if not exists(evidence, follow_symlinks=False):
             return None
         try:
-            document = json.loads(self._read_within_project(evidence))
-        except (OSError, UnicodeDecodeError, ValueError, RecursionError, TheurianError) as exc:
+            document = load_json(self._read_within_project(evidence))
+        except (OSError, UnicodeDecodeError, ValueError, TheurianError) as exc:
             raise self._evidence_indeterminate(proposal_id, location, exc) from exc
         if isinstance(document, Mapping):
             return document
@@ -4303,10 +4304,12 @@ def _migration_item_ids(migration: Migration) -> frozenset[str]:
 #: (a home-directory leak) and a decode error's echoes bytes the file chose, so a
 #: fixed phrase per class leaks neither. ``UnicodeDecodeError`` precedes
 #: ``ValueError`` because it is one -- and it is reachable, not dead:
-#: ``_read_within_project`` returns *bytes*, and ``json.loads`` on non-UTF-8
+#: ``_read_within_project`` returns *bytes*, and ``load_json`` on non-UTF-8
 #: bytes raises ``UnicodeDecodeError`` before it reaches JSON syntax, so it must
 #: come first to be reported as UTF-8 rather than as JSON (pinned by
 #: ``test_a_non_utf8_evidence_file_is_indeterminate_as_bad_utf8``).
+#: ``JsonNestingError`` precedes ``ValueError`` too: a document nested past the
+#: ceiling may be valid JSON.
 #: ``InputTooLargeError``/``PathEscapeError`` precede ``ProposalError`` because
 #: ``TheurianError`` is their common base but only the symlink refusal is a plain
 #: ``ProposalError``.
@@ -4326,7 +4329,7 @@ _EVIDENCE_FAILURE_REASONS: Final = (
     (IrregularSourceFileError, "it is not a regular file"),
     (PathEscapeError, "its path escapes the project"),
     (ProposalError, "it is, or is reached through, a symlink"),
-    (RecursionError, "it is nested too deeply to parse"),
+    (JsonNestingError, "it is nested too deeply to parse"),
     (UnicodeDecodeError, "it is not valid UTF-8"),
     (ValueError, "it is not valid JSON"),
 )

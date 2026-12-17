@@ -71,6 +71,7 @@ from theurian.infrastructure.filesystem.migration_loader import (
     load_migrations,
     validate_migration_document,
 )
+from theurian.security.json_loading import MAX_JSON_NESTING, JsonNestingError
 from theurian.security.paths import MAX_SOURCE_FILE_BYTES
 from theurian.security.yaml_loading import load_yaml_mapping
 
@@ -2985,21 +2986,23 @@ def test_a_present_but_unreadable_evidence_file_is_indeterminate(
 def test_a_deeply_nested_evidence_file_is_indeterminate_not_a_crash(
     service: ProposalService,
 ) -> None:
-    """A ``RecursionError`` from ``json.loads`` is a read failure, not a traceback.
+    """A document past ``MAX_JSON_NESTING`` is a read failure, not a traceback.
 
-    Reproduced: deeply nested JSON raised ``RecursionError`` (a ``RuntimeError``,
-    uncaught) -- a raw traceback, exit 1, and no ``--json`` document (CP-2). It is
-    caught and answered indeterminate.
+    Deeply nested JSON once raised ``RecursionError`` (a ``RuntimeError``,
+    uncaught) -- a raw traceback, exit 1, and no ``--json`` document (CP-2). The
+    ceiling refuses it before the decoder recurses, and it is answered
+    indeterminate with its own reason, never "not valid JSON": it may be valid.
     """
     drafted = service.draft(_request())
     drafted.migration_file.unlink()
-    drafted.evidence_file.write_text("[" * 20000 + "]" * 20000, encoding="utf-8")
+    depth = MAX_JSON_NESTING + 1
+    drafted.evidence_file.write_text("[" * depth + "]" * depth, encoding="utf-8")
 
     with pytest.raises(ProposalError, match="could not be examined") as caught:
         service.accept(drafted.proposal_id)
 
     assert not isinstance(caught.value, ProposalAlreadyAcceptedError)
-    assert "nested too deeply" in str(caught.value)
+    assert "(it is nested too deeply to parse)" in str(caught.value)
 
 
 def test_an_oversized_evidence_file_is_indeterminate_and_names_evidence_json(
@@ -3147,6 +3150,9 @@ def test_every_read_failure_the_evidence_read_can_raise_has_its_own_reason() -> 
     assert reason(IrregularSourceFileError("a socket")) == "it is not a regular file"
     assert reason(InputTooLargeError("source file size", 1, 2)) == "it is larger than the size cap"
     assert reason(PathEscapeError("x", "/root")) == "its path escapes the project"
+    assert reason(JsonNestingError("deep", "[[", 1)) == "it is nested too deeply to parse", (
+        "a JSONDecodeError, so without its own row ahead of ValueError's it reads as invalid JSON"
+    )
     assert reason(FileNotFoundError(errno.ENOENT, "No such file")) == "no such file", (
         "an OSError still answers with its own strerror, and is not in the table"
     )

@@ -43,6 +43,7 @@ from theurian.infrastructure.filesystem.parsers.registry import (
     detect_media_type,
 )
 from theurian.infrastructure.filesystem.parsers.structured import JsonParser, YamlParser
+from theurian.security.json_loading import MAX_JSON_NESTING
 
 ANCHOR = SourceAnchor(provider="git", source_uri="git://demo/a", file_path="doc.md")
 
@@ -54,6 +55,10 @@ ANCHOR = SourceAnchor(provider="git", source_uri="git://demo/a", file_path="doc.
 
 def _markdown(text: str) -> NormalizedDocument:
     return MarkdownParser().parse(text.encode("utf-8"), media_type=MARKDOWN, anchor=ANCHOR)
+
+
+def _nested_json(depth: int) -> str:
+    return "[" * depth + "]" * depth
 
 
 def _structured(document: NormalizedDocument) -> dict[str, Any]:
@@ -540,29 +545,19 @@ def test_yaml_parser_names_the_source_uri_for_a_document_nested_past_the_recursi
     assert ANCHOR.source_uri in str(excinfo.value)
 
 
-def test_json_parser_names_the_source_uri_for_a_document_nested_past_the_recursion_limit() -> None:
-    """Round-four mutation-adversarial (mutation n17 SURVIVED): ``JsonParser.
-    parse``'s own ``except RecursionError as exc: raise ValueError(f"{anchor.
-    source_uri} is nested too deeply to parse") from exc`` (``structured.py``)
-    is the *reference implementation* two siblings already copy and cite by
-    name -- ``OpenApiParser._load``'s identical guard says "Mirrors
-    ``structured.py::JsonParser.parse``'s identical guard around the
-    identical call" (``openapi.py``), and this file already pins that mirror
-    at
-    :func:`test_openapi_reports_the_source_uri_for_json_nested_past_the_recursion_limit`
-    below -- but nothing in this file ever drove the original guard it
-    mirrors. A mutation deleting the ``except RecursionError`` clause here
-    entirely, or one that dropped ``anchor.source_uri`` from its message,
-    would have passed every existing test in this file: the malformed-JSON
-    parametrization above drives only ``json.JSONDecodeError``, a different
-    branch of the same ``try``.
-    """
-    deep = ("[" * 20000 + "]" * 20000).encode("utf-8")
+def test_json_parser_names_the_source_uri_for_a_document_nested_past_the_ceiling() -> None:
+    """Without its own arm ahead of ``JSONDecodeError``'s, the refusal says "is not
+    valid JSON", false of a valid document that is merely deep (round four's
+    mutation n17 survived on this arm's ``RecursionError`` predecessor)."""
+    deep = _nested_json(MAX_JSON_NESTING + 1).encode("utf-8")
 
-    with pytest.raises(ValueError, match="nested") as excinfo:
+    with pytest.raises(ValueError) as excinfo:
         JsonParser().parse(deep, media_type=JSON, anchor=ANCHOR)
 
-    assert ANCHOR.source_uri in str(excinfo.value)
+    assert str(excinfo.value).startswith(
+        f"{ANCHOR.source_uri} is nested too deeply to parse: "
+        f"more than {MAX_JSON_NESTING} levels of nesting"
+    )
 
 
 # ==========================================================================
@@ -934,26 +929,55 @@ def test_a_non_mapping_api_document_is_refused() -> None:
         OpenApiParser().parse(b"[1, 2, 3]", media_type=OPENAPI, anchor=ANCHOR)
 
 
-def test_openapi_reports_the_source_uri_for_json_nested_past_the_recursion_limit() -> None:
-    """Round-three RED (orchestrator-reproduced): ``_load``'s JSON leg
-    (``openapi.py``) tries ``json.loads(text)`` and catches only
-    ``json.JSONDecodeError`` before falling back to YAML -- a document nested
-    deep enough to blow the decoder's recursion limit raises
-    ``RecursionError`` instead, which is not a ``JSONDecodeError``, so it
-    sails past that ``except`` uncaught and out of ``OpenApiParser.parse``.
-    ``structured.py``'s ``JsonParser.parse`` already guards the identical
-    failure with ``except RecursionError as exc: raise ValueError(f"{anchor.
-    source_uri} is nested too deeply to parse") from exc`` -- this pins that
-    ``OpenApiParser`` gets the same translation, carrying the same
-    ``anchor.source_uri``, not a raw ``RecursionError`` escaping to the
-    caller under ``--json``.
-    """
-    deep = ("[" * 20000 + "]" * 20000).encode("utf-8")
+def test_openapi_reports_the_source_uri_for_json_nested_past_the_ceiling() -> None:
+    """``OpenApiParser`` refuses with ``JsonParser``'s words and the same URI.
 
-    with pytest.raises(ValueError, match="nested") as excinfo:
+    Round three found its ``RecursionError`` sailing past ``_load``'s
+    ``JSONDecodeError`` arm and out under ``--json``.
+    """
+    deep = _nested_json(MAX_JSON_NESTING + 1).encode("utf-8")
+
+    with pytest.raises(ValueError) as excinfo:
         OpenApiParser().parse(deep, media_type=OPENAPI, anchor=ANCHOR)
 
-    assert ANCHOR.source_uri in str(excinfo.value)
+    assert str(excinfo.value).startswith(
+        f"{ANCHOR.source_uri} is nested too deeply to parse: "
+        f"more than {MAX_JSON_NESTING} levels of nesting"
+    )
+
+
+def test_an_openapi_json_document_past_the_ceiling_is_not_reparsed_as_yaml() -> None:
+    """``_load``'s ``JSONDecodeError`` arm falls back to YAML, and JSON is YAML: with
+    the nesting arm behind it, PyYAML parsed this mapping and it was accepted."""
+    deep = f'{{"openapi": "3.1.0", "paths": {{}}, "x": {_nested_json(MAX_JSON_NESTING)}}}'
+
+    with pytest.raises(ValueError) as excinfo:
+        OpenApiParser().parse(deep.encode("utf-8"), media_type=OPENAPI, anchor=ANCHOR)
+
+    assert str(excinfo.value).startswith(
+        f"{ANCHOR.source_uri} is nested too deeply to parse: "
+        f"more than {MAX_JSON_NESTING} levels of nesting"
+    )
+
+
+@pytest.mark.parametrize(
+    "brackets",
+    [
+        "# " + "[" * (MAX_JSON_NESTING + 1),
+        "x-note: '" + "{" * (MAX_JSON_NESTING + 1) + "'",
+        "".join(f"x-p{n}: '[^[]'\n" for n in range(MAX_JSON_NESTING + 1)),
+    ],
+    ids=["comment", "single-quoted", "regex-classes"],
+)
+def test_a_yaml_openapi_source_is_not_refused_for_brackets_yaml_reads_as_text(
+    brackets: str,
+) -> None:
+    """The JSON pre-scan counts these as nesting; 0.6.0 parsed each as YAML."""
+    text = f'openapi: 3.1.0\ninfo: {{title: t, version: "1"}}\npaths: {{}}\n{brackets}'
+
+    document = OpenApiParser().parse(text.encode("utf-8"), media_type=OPENAPI, anchor=ANCHOR)
+
+    assert _structured(document)["_index"]["specVersion"] == "3.1.0"
 
 
 # ==========================================================================

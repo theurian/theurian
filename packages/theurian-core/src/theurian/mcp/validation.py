@@ -47,6 +47,7 @@ from referencing import Registry, Resource
 from referencing.exceptions import CannotDetermineSpecification, Unresolvable
 
 from theurian.domain.errors import TheurianError
+from theurian.security.json_loading import JsonNestingError, load_json
 
 #: The contents type a schema resource carries, spelled the way `jsonschema`'s
 #: stubs spell it (JSON Schema admits a bare ``true``/``false`` as a whole
@@ -99,10 +100,11 @@ _CUT_MARKER: Final = "… (cut)"
 #: 2026-09-13 against ``jsonschema==4.26.0`` on CPython 3.13, arguments carrying
 #: a 20,000-level nested array raised ``RecursionError`` -- *"maximum recursion
 #: depth exceeded while getting the repr of an object"* -- out of
-#: ``iter_errors``, while 5,000 levels still validated. That budget is CPython's
-#: C recursion limit and is shared with the ambient call stack (the mechanism is
-#: recorded on ``migration_loader._validate_document``), so the bound sits far
-#: below the measured onset rather than just under it. A real call nests a
+#: ``iter_errors``, while 5,000 levels still validated. That budget is CPython
+#: 3.13's C recursion limit -- on 3.14 it is the thread's stack -- and is shared
+#: with the ambient call stack (the mechanism is recorded on
+#: ``migration_loader._validate_document``), so the bound sits far below the
+#: measured onset rather than just under it. A real call nests a
 #: handful of levels: an arguments object holding a list of strings is 3.
 MAX_PARAMS_NESTING: Final = 32
 
@@ -730,15 +732,15 @@ def _read_document(path: Path) -> dict[str, object]:
     """
     remedy = "Reinstall theurian to restore the published schemas."
     try:
-        document: object = json.loads(path.read_text(encoding="utf-8"))
+        document: object = load_json(path.read_text(encoding="utf-8"))
     except OSError as exc:
         raise InputSchemaError(path, f"could not be read ({exc.strerror or exc})", remedy) from exc
     except UnicodeDecodeError as exc:
         raise InputSchemaError(path, f"is not valid UTF-8 ({exc})", remedy) from exc
+    except JsonNestingError as exc:
+        raise InputSchemaError(path, f"is nested too deeply to parse ({exc})", remedy) from exc
     except json.JSONDecodeError as exc:
         raise InputSchemaError(path, f"is not valid JSON ({exc})", remedy) from exc
-    except RecursionError as exc:
-        raise InputSchemaError(path, "nests past the JSON parser's limit", remedy) from exc
     if not isinstance(document, dict):
         reason = f"parsed to a {type(document).__name__}, not a JSON object"
         raise InputSchemaError(path, reason, remedy)

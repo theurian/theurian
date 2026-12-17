@@ -117,6 +117,7 @@ from theurian.infrastructure.sqlite.index_store import SqliteIndexStore
 from theurian.infrastructure.sqlite.schema import SCHEMA_VERSION
 from theurian.infrastructure.sqlite.store import SqliteCanonicalStore, SqliteWriter
 from theurian.security.existence import exists
+from theurian.security.json_loading import load_json
 from theurian.security.no_follow import (
     is_a_symbolic_link_refusal,
     symbolic_link_remedy,
@@ -3469,7 +3470,7 @@ def ingest_command(as_json: JsonOption = False) -> None:
             # empty. The refusal is an `OSError`, so it lands on the arm below
             # and costs a full reparse, which is what this comment already says
             # a corrupt manifest costs.
-            previous = json.loads(read_text_from_a_regular_file(manifest_path))
+            previous = load_json(read_text_from_a_regular_file(manifest_path))
         except (json.JSONDecodeError, OSError, UnicodeDecodeError):
             # The manifest is a derived cache. A corrupt one costs a full
             # reparse, which is the correct price -- refusing to run would make

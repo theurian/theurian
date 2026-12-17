@@ -138,6 +138,49 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   files must be real whatever order its operations are in. A proposal whose
   operations name real copies of the same bytes is accepted, as before.
 
+- **BREAKING — Core refuses a JSON document nested more than 256 levels deep
+  before parsing it, on Python 3.13 and 3.14**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). The ceiling is
+  `security/json_loading.py::MAX_JSON_NESTING`, applied by `load_json` ahead of
+  `json.loads`; the refusal is `JsonNestingError`, a `json.JSONDecodeError`. An
+  AST guard over Core's `src`, `test_json_loading.py`'s
+  `test_no_json_parse_in_src_bypasses_the_nesting_ceiling`, fails on a
+  JSON-decoder reach other than `load_json`'s own, keyed on: an import naming a
+  `json.` submodule, `_json`, `pydantic` or `pydantic_core`; a `json` name other
+  than `dumps`, `JSONDecodeError` and `detect_encoding`, from-imported or read
+  off a name `import json` bound; any other use of such a name; and an
+  attribute named `json`, `model_validate_json`, `validate_json` or
+  `raw_decode`. It allows five `json.loads` calls in
+  `infrastructure/sqlite/store.py`'s row readers, which read back JSON Core
+  wrote. Outside that key, and so not seen, are for example a module named by
+  a string and `json` re-bound by a from-import of another module's attribute.
+  The YAML parser is not behind the ceiling
+  ([#1162](https://github.com/theurian/theurian/issues/1162)). Old shape: 0.6.0
+  parsed any nesting up to the interpreter's limit (9,999 levels on CPython
+  3.13.18, about 57,800 on 3.14.10's main thread) and raised `RecursionError`
+  past it, which seven parse sites caught; `project status` over a
+  `.theurian/state/active.json` nested 20,000 deep exited 1 with that traceback
+  on 3.13. New shape: the parse refuses from 257 levels, and that
+  `project status` exits 0, reporting the file "unreadable: more than 256
+  levels of nesting". The band from 257 levels up to the interpreter's limit,
+  which parsed before, moved: `ingest` over a JSON source nested 301 levels
+  exited 0 with it in `documents`, and now exits 4 with it in `failures`. An
+  OpenAPI source gets no YAML fallback only when the ceiling's scan refuses it
+  and its first character after JSON whitespace is `{` or `[`; any other
+  `JSONDecodeError` from the JSON parse, the scan's other refusals included,
+  sends the source to the YAML parser, as one did in 0.6.0. That rule also
+  refuses a source 0.6.0 parsed as YAML: one opening with `{` or `[` whose
+  comments or single-quoted scalars hold enough unclosed `[` or `{` to carry
+  the scan's count past 256, however shallow its real nesting.
+  `{"openapi": "3.1.0", "paths": {}}` followed by a comment line of 300 `[`
+  nests two levels and is refused as "nested too deeply to parse". In the other
+  direction, a flow-YAML source whose quotes the scan reads differently from
+  YAML can carry nesting past 256 into the YAML parser:
+  `{openapi: 3.1.0, paths: {}, d: a"b, x: …}` with `x` a list 300 deep is
+  accepted. That depth meets the YAML parser's own nesting refusal, which
+  [#1162](https://github.com/theurian/theurian/issues/1162) records as the
+  interpreter's recursion limit rather than a ceiling of Core's.
+
 - **On the paths below, a symbolic-link loop is now an error, not "not there",
   on every Python version**
   ([#1042](https://github.com/theurian/theurian/issues/1042)). The paths are the

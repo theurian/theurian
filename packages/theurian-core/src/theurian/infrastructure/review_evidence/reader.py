@@ -11,7 +11,6 @@ delegates here, so a caller still has both halves on one class.
 from __future__ import annotations
 
 import errno
-import json
 import stat
 from collections.abc import Mapping
 from datetime import datetime
@@ -57,6 +56,7 @@ from theurian.infrastructure.review_evidence.records import (
 from theurian.infrastructure.review_evidence.run import IngestionRun
 from theurian.infrastructure.review_evidence.spellings import first_differing_component
 from theurian.security.existence import exists, is_dir
+from theurian.security.json_loading import load_json
 from theurian.security.paths import read_source_file
 
 #: The directory names :meth:`EvidenceReader.fingerprints` walks, derived from
@@ -205,7 +205,7 @@ class EvidenceReader:
                 or one that is not a regular file, or a file the filesystem
                 refuses to hand over, a file whose route the containment walk
                 cannot prove stays inside the review directory, a document nested
-                past the decoder's own recursion limit, **or a fault this build
+                past ``MAX_JSON_NESTING``, **or a fault this build
                 does not recognise at all** -- the last named by class rather than
                 by message, since nothing graded it and so nothing bounded its
                 text. Refused rather than skipped -- a run that ignored a file it
@@ -576,8 +576,8 @@ class EvidenceReader:
         be that population. The measured member was a ``RecursionError`` out of
         ``json.loads`` -- a ``RuntimeError``, outside both ``ValueError`` and
         ``TheurianError`` -- but the arm is deliberately not written for it:
-        :func:`_stored` catches that one at its own call for the *cure*, and this
-        stays the key.
+        :func:`_stored`'s parse now refuses that document as a ``ValueError``
+        before the decoder recurses, and this stays the key.
 
         **The class name and never the exception's own text**, exactly as
         :meth:`ReviewEvidenceStore._landing_refusal` argues: what reaches here was
@@ -706,24 +706,12 @@ def _stored(text: str, relative: str) -> StoredRecord:
         _FoldedPathError: If the two paths differ by case alone. A ``ValueError``,
             so a caller that does not distinguish it still grades it.
         ValueError: For every other way the document can be the wrong shape,
-            **including a document nested past the decoder's own recursion
-            limit**. The caller turns these into a refusal naming the file, so no
-            message here repeats the path.
+            **including a document nested past ``MAX_JSON_NESTING``**, which
+            :func:`load_json` refuses as a ``JSONDecodeError`` before the decoder
+            recurses. The caller turns these into a refusal naming the file, so
+            no message here repeats the path.
     """
-    try:
-        parsed = json.loads(text)
-    except RecursionError as exc:
-        # `RecursionError` is a `RuntimeError` and so outside both `ValueError`
-        # and `TheurianError`: a landed file of 20,000 nested arrays left
-        # `read_all` uncaught and ended `review ingest` with a traceback and no
-        # document at all (measured). Raised as the `ValueError` every other
-        # shape fault here already is, which is the shape
-        # `security/yaml_loading.py` and `parsers/openapi.py` already chose for
-        # the identical call -- the caller's own key is the complement of
-        # `TheurianError` now, so this arm buys the *cure* rather than the
-        # grading: without it the refusal names a class instead of saying the
-        # document is unreadably deep.
-        raise ValueError("the document is nested too deeply to parse") from exc
+    parsed = load_json(text)
     if not isinstance(parsed, dict):
         raise ValueError(f"the document is a {type(parsed).__name__}, not an object")
     document: dict[str, Any] = parsed

@@ -44,6 +44,7 @@ from theurian.application.project_service import (
     read_active_index_pointer,
 )
 from theurian.security.existence import exists
+from theurian.security.json_loading import load_json
 from theurian.security.no_follow import write_text_without_following_a_link
 from theurian.security.project_config import SecretScanPolicy
 from theurian.security.regular_file import read_text_from_a_regular_file
@@ -424,7 +425,7 @@ def _loaded_mapping(record: Path) -> dict[str, Any] | None:
     try:
         if not exists(record):
             return None
-        loaded = json.loads(read_text_from_a_regular_file(record))
+        loaded = load_json(read_text_from_a_regular_file(record))
     except (json.JSONDecodeError, OSError, UnicodeDecodeError):
         return None
     return loaded if isinstance(loaded, dict) else None
