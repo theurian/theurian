@@ -90,13 +90,13 @@ _URL: Final = re.compile(r"https?://\S+")
 
 #: A token with no ``a``--``f`` is usually a decimal quantity, not an object id --
 #: ``2000000`` in a measured table, a byte count, a bare comment id. :func:`anchors`
-#: skips one only when it resolves to no commit, because about one seven-character
-#: short sha in 27 -- (10/16)**7 -- is all digits (#1158); skipping none would mean
-#: hand-classifying every measured quantity. **Residual false clear**: an all-digit
-#: sha this checkout does not hold is skipped, where a hex one would be dangling.
-#: So only ``main`` ancestry or the pull-request qualifier discharges an all-digit
-#: anchor in every checkout: a :data:`CLASSIFIED` row for one goes stale, exit 1,
-#: wherever its commit is absent.
+#: skips one only if it resolves to no commit: about one seven-character short sha
+#: in 27, (10/16)**7, is all digits (#1158); skipping none means hand-classifying
+#: every measured quantity. **Residual false clear**: where a hex sha this checkout
+#: lacks would dangle, an all-digit one is skipped. So only ``main`` ancestry or the
+#: pull-request qualifier discharges one in every checkout; any expectation of
+#: whether one is produced -- a :data:`CLASSIFIED` row, a :data:`POSITIVE_CONTROLS`
+#: row's ``in_prose`` flag -- fails wherever the checkout's object set disagrees.
 _DECIMAL_ONLY: Final = re.compile(r"^[0-9]+$")
 
 #: The qualifier that says a sha is *not* expected on ``main``: the writer named
