@@ -1512,8 +1512,8 @@ async def test_status_count_seeks_into_the_status_index(
     # `status=?` for a status filter that no longer takes part in the seek.
     for fragment in ("SEARCH", "INDEX idx_items_status", "(project_id=?", "status=?"):
         assert fragment in plan, (
-            f"knowledge.status's count is no longer planned as a seek into "
-            f"idx_items_status(project_id, status): {fragment!r} is missing. SQLite planned:\n"
+            f"knowledge.status's count is no longer planned as a seek on project_id and then "
+            f"status into idx_items_status: {fragment!r} is missing. SQLite planned:\n"
             f"{plan}\n"
             "If the count now reads rows outside SURFACEABLE_STATUSES, the response time "
             "carries the retired count again -- the O(retired) channel T-17 closed and #19 "
@@ -7755,9 +7755,9 @@ def test_the_recorded_surfaceable_count_is_written_through_the_covering_index(
         "status=?",
     ):
         assert fragment in plan, (
-            f"record_expected_surfaceable_count no longer records through a seek into the covering "
-            f"index idx_items_status(project_id, status): {fragment!r} is missing. SQLite "
-            f"planned:\n{plan}"
+            f"record_expected_surfaceable_count no longer records through a seek on project_id and "
+            f"then status into the covering index idx_items_status: {fragment!r} is missing. "
+            f"SQLite planned:\n{plan}"
         )
 
 
