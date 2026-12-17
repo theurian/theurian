@@ -582,10 +582,8 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   directory, and `.theurian/review`. On 3.13 that path is the whole change for
   the first two rows; the third row's false message and its data-directory
   remedy are replaced. A looping `.theurian/review` is under *Changed*, above.
-  No test drives `review ingest` on these three inputs, and this entry says
-  nothing about it for them. Only installations running
-  Core on Python 3.14 got the 3.14 answers; 0.6.0 does not list 3.14 in its
-  classifiers.
+  Only installations running Core on Python 3.14 got the 3.14 answers; 0.6.0
+  does not list 3.14 in its classifiers.
 
 - **On Python 3.14, the containment walk stepped over a position it could not
   `lstat`** ([#1042](https://github.com/theurian/theurian/issues/1042); SEC-7,
@@ -789,10 +787,14 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   - **`--help`:** both exit-1 lists now name a record behind a link the command
     will not follow and something other than a directory at `.theurian/review`;
     build's also names a search store file that resolves outside
-    `.theurian/state/`. The exit-4 sentences now name what exits 4: `.theurian/`,
-    its `migrations/`, `review/`, `state/` and `runtime/` directories, the write
-    lock in `runtime/`, and for ingest `.theurian/config.yaml`. They claimed
-    every path under `.theurian/`.
+    `.theurian/state/`. The exit-4 sentences now name a migration that does not
+    load or whose content file no longer matches its `contentSha256`, an applied
+    migration since edited or removed or a state database that could not be read
+    to check that, and a path under `.theurian/`, other than an entry below
+    `.theurian/review/` or the search store file in `.theurian/state/`, that
+    could not be proved to stay inside the working tree. They had claimed only
+    the last, as any path under `.theurian/`: false for a review record, which
+    exits 1, and silent on the migration refusals, which exit 4.
 
 ## [0.6.0] - 2026-12-02
 
