@@ -88,14 +88,15 @@ _SHA_LIKE: Final = re.compile(r"\b[0-9a-f]{7,40}\b")
 #: container, which is what the tokens actually have in common.
 _URL: Final = re.compile(r"https?://\S+")
 
-#: A token carrying no ``a``--``f`` at all is a decimal quantity, not an object
-#: id -- ``2000000`` in a measured table, a byte count, a comment id left bare.
+#: A token carrying no ``a``--``f`` at all is usually a decimal quantity, not an
+#: object id -- ``2000000`` in a measured table, a byte count, a comment id left
+#: bare. :func:`anchors` skips one only when it resolves to no commit; one that
+#: resolves is checked like any other anchor, because about one seven-character
+#: short sha in 27 -- (10/16)**7 -- is all digits (#1158). The rejected
+#: alternative, skipping none, means hand-classifying every measured quantity.
 #:
-#: **The false-clear risk is stated rather than assumed**: a real short sha whose
-#: seven characters are all digits would be classified as a number, which is one
-#: tree in 16**7. Recorded here because the alternative -- hand-classifying every
-#: measured quantity in the threat model -- makes the ledger unreadable and the
-#: audit unrunnable.
+#: **The residual false clear**: an all-digit sha this checkout does not hold
+#: reads as a number and is skipped, where a hex one would be reported dangling.
 _DECIMAL_ONLY: Final = re.compile(r"^[0-9]+$")
 
 #: The qualifier that says a sha is *not* expected on ``main``: the writer named
@@ -217,7 +218,7 @@ def anchors(root: Path) -> list[Anchor]:
         for number, line in enumerate(text.splitlines(), start=1):
             outside_urls = _URL.sub(" ", line)
             for match in _SHA_LIKE.finditer(outside_urls):
-                if _DECIMAL_ONLY.match(match.group(0)):
+                if _DECIMAL_ONLY.match(match.group(0)) and not _resolves(root, match.group(0)):
                     continue
                 found.append(
                     Anchor(path=path, line=number, token=match.group(0), context=line.strip())
