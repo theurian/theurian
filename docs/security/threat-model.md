@@ -5081,8 +5081,7 @@ and one more: SQLite answers it from the covering index, planned as
 (project_id=?)`, so its cost is O(migrations) and independent of the corpus.
 `test_the_search_integrity_count_is_answered_by_a_covering_index` pins both halves
 — the `INDEXED BY` hint in the statement the store really runs, and the plan SQLite
-produces for it — so a dropped index fails loudly instead of falling back to a
-table scan whose cost the corpus can move.
+produces for it — so a dropped index fails loudly.
 
 **Both plan assertions now pin the *seek*, not the index name.** This one and the
 `idx_items_status` assertion #19 left behind
