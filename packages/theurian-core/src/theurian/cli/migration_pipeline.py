@@ -187,8 +187,9 @@ def apply_migration_set(  # noqa: PLR0913 -- everything that differs between a r
         engine = MigrationEngine(clock, loaded.content_by_hash)
         report = engine.apply(writer, project.project_id, loaded.migration_set)
         if database_created or report.changed:
-            # What a reader should be able to see after this apply, recorded by
-            # the writer that produced it and inside its transaction (#30 PR2).
+            # How many of this project's items are surfaceable after this apply,
+            # ceiling-blind, recorded by the writer that produced them and inside
+            # its transaction (#30 PR2).
             # Three MCP tools compare their own live count against it and
             # disclose a difference as damage.
             #

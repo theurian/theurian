@@ -924,8 +924,9 @@ class SqliteCanonicalStore:
         return 0 if count is None else count
 
     def expected_surfaceable_count(self, project_id: ProjectId) -> int | None:
-        # The writer's own record of what a reader should be able to see, written
-        # inside the transaction that produced the rows (#30 PR2). `None` means
+        # The writer's own record of how many of this project's items are
+        # surfaceable, ceiling-blind, written inside the transaction that
+        # produced the rows (#30 PR2). `None` means
         # the row is absent, which the detector reads as damage rather than as
         # "not recorded": `migrate apply` writes it whenever it creates a
         # database or applies a migration, and `is_supported` refuses every

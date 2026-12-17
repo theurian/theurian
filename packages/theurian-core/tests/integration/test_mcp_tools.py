@@ -8298,7 +8298,7 @@ def _expected_surfaceable_count(database: Path, project_id: str = "demo") -> int
 
 
 def _live_surfaceable_count(database: Path, project_id: str = "demo") -> int:
-    """How many items a reader should be able to see, counted now.
+    """How many of the project's items are surfaceable, ceiling-blind, counted now.
 
     The other operand, read the same independent way. `draft` and `approved` are
     both surfaceable, so the fixture's two items are the two this counts -- which
