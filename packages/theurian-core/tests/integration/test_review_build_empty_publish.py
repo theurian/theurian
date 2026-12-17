@@ -83,6 +83,11 @@ from theurian.infrastructure.review_evidence import (
     IngestionRun,
     ReviewEvidenceStore,
 )
+from theurian.infrastructure.review_evidence.cures import (
+    MISPLACED_ROOT_CURE,
+    escaping_link_cure,
+    looping_link_cure,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -491,11 +496,38 @@ def _a_looping_link(root: Path) -> Iterator[None]:
     yield
 
 
+@contextmanager
+def _a_looping_record(root: Path) -> Iterator[None]:
+    kind_directory = PurePosixPath(_record(1).relative_path).parent
+    (ProjectPaths.of(root).review / kind_directory / "loop.json").symlink_to("loop.json")
+    yield
+
+
+@contextmanager
+def _an_escaping_record(root: Path) -> Iterator[None]:
+    kind_directory = PurePosixPath(_record(1).relative_path).parent
+    outside = root.parent / "outside.json"
+    outside.write_text("{}", encoding="utf-8")
+    (ProjectPaths.of(root).review / kind_directory / "a-out.json").symlink_to(outside)
+    yield
+
+
+@contextmanager
+def _a_file_at_the_root(root: Path) -> Iterator[None]:
+    review = ProjectPaths.of(root).review
+    review.rename(root / "aside")
+    review.write_text("not a directory", encoding="utf-8")
+    yield
+
+
 _PLANTS: Final[dict[str, Callable[[Path], AbstractContextManager[None]]]] = {
     "root-444": lambda root: _mode(ProjectPaths.of(root).review, 0o444),
     "repository-444": lambda root: _mode(_repository_directory(root, OTHER_REPOSITORY), 0o444),
     "root-behind-unsearchable": _behind_an_unsearchable_directory,
     "root-loop": _a_looping_link,
+    "record-loop": _a_looping_record,
+    "record-escape": _an_escaping_record,
+    "root-is-a-file": _a_file_at_the_root,
 }
 
 
@@ -506,18 +538,24 @@ _PLANTS: Final[dict[str, Callable[[Path], AbstractContextManager[None]]]] = {
         pytest.param("repository-444", marks=_NEEDS_MODES),
         pytest.param("root-behind-unsearchable", marks=[_NEEDS_MODES, _NEEDS_SYMLINKS]),
         pytest.param("root-loop", marks=_NEEDS_SYMLINKS),
+        pytest.param("record-loop", marks=_NEEDS_SYMLINKS),
+        pytest.param("record-escape", marks=_NEEDS_SYMLINKS),
+        "root-is-a-file",
     ],
 )
 def test_a_build_that_cannot_examine_the_review_directory_refuses_and_keeps_the_store_serving(
     project: Path, face: str
 ) -> None:
-    """AC-1 to AC-4. Measured at 39425e32, every face published a smaller store at exit 0 on 3.14.
+    """AC-1 to AC-4 of #1042 1d-3, and #1176's three faces.
 
-    It published 0 records for ``root-444``, ``root-behind-unsearchable`` and
+    Measured at 39425e32 on 3.14, the first four faces published a smaller store
+    at exit 0: 0 records for ``root-444``, ``root-behind-unsearchable`` and
     ``root-loop``, and 3 of 6 for ``repository-444``. On 3.13 ``root-loop``
     published 0 records too, ``root-behind-unsearchable`` refused under the
     provenance arm's "The store was rebuilt", and the two 0o444 faces refused
-    without naming a path.
+    without naming a path. At 28caca29 ``record-loop`` and ``root-is-a-file``
+    exited 1 and kept the store; ``record-loop`` named no path, under the chain
+    cure. At 071f4ef1 ``record-escape`` exited 1 naming no path.
     """
     repositories = (REPOSITORY, OTHER_REPOSITORY) if face == "repository-444" else (REPOSITORY,)
     for repository in repositories:
@@ -541,3 +579,11 @@ def test_a_build_that_cannot_examine_the_review_directory_refuses_and_keeps_the_
         assert "ls -ld .theurian/review" in payload["remedy"]
         assert "Move it" in payload["remedy"]
         assert "readable" not in payload["remedy"] and "mode" not in payload["remedy"]
+    if face in {"record-loop", "record-escape"}:
+        leaf = "loop.json" if face == "record-loop" else "a-out.json"
+        relative = f"{PurePosixPath(_record(1).relative_path).parent}/{leaf}"
+        assert repr(f".theurian/review/{relative}") in payload["error"], payload["error"]
+        cure = looping_link_cure if face == "record-loop" else escaping_link_cure
+        assert payload["remedy"] == cure(relative)
+    if face == "root-is-a-file":
+        assert payload["remedy"] == MISPLACED_ROOT_CURE

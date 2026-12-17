@@ -607,11 +607,8 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   directory, and `.theurian/review`. On 3.13 that path is the whole change for
   the first two rows; the third row's false message and its data-directory
   remedy are replaced. A looping `.theurian/review` is under *Changed*, above.
-  `review ingest` reads the same listing before it fetches anything, and on these
-  inputs now exits 1 with the same messages; 0.6.0 went on to the fetch on 3.14,
-  and on 3.13 printed a traceback for the third row. Only installations running
-  Core on Python 3.14 got the 3.14 answers; 0.6.0 does not list 3.14 in its
-  classifiers.
+  Only installations running Core on Python 3.14 got the 3.14 answers; 0.6.0
+  does not list 3.14 in its classifiers.
 
 - **On Python 3.14, the containment walk stepped over a position it could not
   `lstat`** ([#1042](https://github.com/theurian/theurian/issues/1042); SEC-7,
@@ -799,6 +796,30 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     loaded the output is as before.
   - Not changed: `daemon start`, and `setup`'s install, still discard their
     command results ([#1194](https://github.com/theurian/theurian/issues/1194)).
+
+- **`review build` and `review ingest` name a record under `.theurian/review`
+  that the read walk refuses, and say how to cure it**
+  ([#1176](https://github.com/theurian/theurian/issues/1176)). A looping link
+  made both exit 1 with "Path traverses more than 40 symbolic links" and
+  "Shorten the chain"; a link leading outside the review directory made them
+  exit 1 with "Path escapes the permitted root". Neither named the file. Both
+  now exit 1 naming `.theurian/review/<path>`: a loop with the cure to move it
+  and not delete it, and a link that leaves the directory, or that could not be
+  read, with a cure to find the link and move it out, again not delete it.
+  `review ingest` gives build's refusal before any fetch. A path deeper than a
+  record's three segments gets the unreadable-path cure, since no link is
+  involved.
+  - **`--help`:** both exit-1 lists now name a record behind a link the command
+    will not follow and something other than a directory at `.theurian/review`;
+    build's also names a search store file that resolves outside
+    `.theurian/state/`. The exit-4 sentences now name a migration that does not
+    load or whose content file no longer matches its `contentSha256`, an applied
+    migration since edited or removed or a state database that could not be read
+    to check that, and a path under `.theurian/`, other than an entry below
+    `.theurian/review/` or the search store file in `.theurian/state/`, that
+    could not be proved to stay inside the working tree. They had claimed only
+    the last, as any path under `.theurian/`: false for a review record, which
+    exits 1, and silent on the migration refusals, which exit 4.
 
 ## [0.6.0] - 2026-12-02
 

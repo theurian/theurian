@@ -165,6 +165,26 @@ def looping_link_cure(relative: str) -> str:
     )
 
 
+def escaping_link_cure(relative: str) -> str:
+    """The cure for a record the read walk will not reach through a symbolic link.
+
+    :func:`looping_link_cure`'s sibling for the containment walk's other link
+    refusals (#1176): a link on the way -- the record itself, or its repository
+    or kind directory -- leads outside the review directory, or could not be read
+    or judged. A move and never a removal, and quoted, for that cure's reasons.
+    """
+    return (
+        f"`ls -l {bounded_quote(f'.theurian/review/{relative}')}` prints where that file "
+        f"links to; if it is not a link, "
+        f"`ls -ld` each directory above it, up to `.theurian/review/`, to find the one "
+        f"that is. That link leads outside `.theurian/review/`, or could not be proved "
+        f"not to, so no record is read through it. Move it somewhere outside "
+        f"`.theurian/review/`, then run `theurian review build` again -- or `theurian "
+        f"review ingest`, if that is the command that refused. Do not delete it: "
+        f"nothing here can tell whose it is or what it was meant to name."
+    )
+
+
 def _shape_holds_other_names(shape: str) -> bool:
     """Whether ``shape`` names a container whose entries somebody else may own.
 
