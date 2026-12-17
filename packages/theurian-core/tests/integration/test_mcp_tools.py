@@ -1511,12 +1511,12 @@ async def test_status_count_seeks_into_the_status_index(
     # index whose leading column is no longer the project.
     for fragment in ("SEARCH", "INDEX idx_items_status", "(project_id=?"):
         assert fragment in plan, (
-            f"knowledge.status is no longer answered by a seek into "
+            f"knowledge.status's count is no longer planned as a seek into "
             f"idx_items_status(project_id, status): {fragment!r} is missing. SQLite planned:\n"
             f"{plan}\n"
-            "Without that seek the count reads the project's retired rows, and the response "
-            "time carries the retired count again -- the O(retired) channel T-17 closed and "
-            "#19 must keep shut (SEC-13)."
+            "If the count now reads rows outside SURFACEABLE_STATUSES, the response time "
+            "carries the retired count again -- the O(retired) channel T-17 closed and #19 "
+            "must keep shut (SEC-13)."
         )
 
 
