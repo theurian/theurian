@@ -88,15 +88,15 @@ _SHA_LIKE: Final = re.compile(r"\b[0-9a-f]{7,40}\b")
 #: container, which is what the tokens actually have in common.
 _URL: Final = re.compile(r"https?://\S+")
 
-#: A token carrying no ``a``--``f`` at all is usually a decimal quantity, not an
-#: object id -- ``2000000`` in a measured table, a byte count, a comment id left
-#: bare. :func:`anchors` skips one only when it resolves to no commit; one that
-#: resolves is checked like any other anchor, because about one seven-character
-#: short sha in 27 -- (10/16)**7 -- is all digits (#1158). The rejected
-#: alternative, skipping none, means hand-classifying every measured quantity.
-#:
-#: **The residual false clear**: an all-digit sha this checkout does not hold
-#: reads as a number and is skipped, where a hex one would be reported dangling.
+#: A token with no ``a``--``f`` is usually a decimal quantity, not an object id --
+#: ``2000000`` in a measured table, a byte count, a bare comment id. :func:`anchors`
+#: skips one only when it resolves to no commit, because about one seven-character
+#: short sha in 27 -- (10/16)**7 -- is all digits (#1158); skipping none would mean
+#: hand-classifying every measured quantity. **Residual false clear**: an all-digit
+#: sha this checkout does not hold is skipped, where a hex one would be dangling.
+#: So only ``main`` ancestry or the pull-request qualifier discharges an all-digit
+#: anchor in every checkout: a :data:`CLASSIFIED` row for one goes stale, exit 1,
+#: wherever its commit is absent.
 _DECIMAL_ONLY: Final = re.compile(r"^[0-9]+$")
 
 #: The qualifier that says a sha is *not* expected on ``main``: the writer named
