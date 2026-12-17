@@ -1,0 +1,39 @@
+apiVersion: theurian.dev/v1
+id: 01MA1J56F371Y3SFK6K1F9XN76
+createdAt: '2026-12-17T08:33:32+00:00'
+author: Takehide Uchida
+description: 'Re-seed the served ADR-0017 twin from its current source: the corpus pins docs/adr/0017-sqlite-schema-versioning.md
+  as it stood at 266e6b66, and 6229275f2ba3f4ffc9af62121e0e916c37d3df40 (#1206, #1203) moved the tracked
+  document since.'
+operations:
+- op: createItem
+  itemId: architecture.sqlite-schema-versioning
+  kind: architecture
+  namespace: architecture
+  owner: theurian-maintainers
+- op: upsertRevision
+  itemId: architecture.sqlite-schema-versioning
+  revisionId: 01MA1J56F371Y3SFK6K1F9XN77
+  expectedRevision: 01M1EVG1910GYMEYHR40WGB80M
+  contentFile: ../knowledge/architecture/sqlite-schema-versioning.01MA1J56F371Y3SFK6K1F9XN77.md
+  contentSha256: 6427b7ddf260df09f0d4f455588ff0fb7dd746837d231f8d06f96de902787668
+  metadata:
+    title: 'ADR-0017: SQLite schema version participates in the state hash'
+    contentType: text/markdown
+    kind: architecture
+    namespace: architecture
+    status: approved
+    owner: theurian-maintainers
+    trustLevel: reviewed
+    sensitivity: public
+    labels:
+    - adr
+    - adr-0017
+    scope:
+      paths:
+      - packages/theurian-core/**
+    sourceAnchors:
+    - provider: git
+      sourceUri: https://github.com/theurian/theurian.git
+      commitSha: 6229275f2ba3f4ffc9af62121e0e916c37d3df40
+      filePath: docs/adr/0017-sqlite-schema-versioning.md
