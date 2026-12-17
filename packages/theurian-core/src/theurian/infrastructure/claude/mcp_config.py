@@ -50,6 +50,7 @@ from theurian.infrastructure.services.runner import (
     SubprocessRunner,
 )
 from theurian.security.existence import is_file
+from theurian.security.json_loading import load_json
 from theurian.security.tokens import TOKEN_ENV_VAR
 
 #: The server name Theurian registers under. Also what `uninstall` removes.
@@ -147,7 +148,7 @@ class ClaudeCodeMcpConfig:
         if not is_file(self.path):
             return {}
         try:
-            loaded = json.loads(self.path.read_text(encoding="utf-8"))
+            loaded = load_json(self.path.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, UnicodeDecodeError, FileNotFoundError):
             return {}
         servers = loaded.get("mcpServers") if isinstance(loaded, dict) else None

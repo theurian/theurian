@@ -263,6 +263,21 @@ def test_the_active_pointer_refusal_carries_a_cure_the_reader_can_run(built: Pat
     )
 
 
+def test_a_state_pointer_nested_past_the_ceiling_is_answered_with_the_pointer_cure(
+    built: Path,
+) -> None:
+    """#1042. RED before the ceiling on 3.13 and 3.14: ``RecursionError`` passed
+    ``read_active_state``'s ``JSONDecodeError`` arm and escaped ``--json``."""
+    (built / ".theurian/state/active.json").write_text("[" * 60_000 + "]" * 60_000)
+    argv = ["project", "status", "--json"]
+    report = _run_in_a_child(built, argv)
+    payload = _published(report, argv)
+    rendered = json.dumps(payload)
+    assert report["code"] == 0, f"`project status` reports the pointer, not refuses: {rendered}"
+    assert ".theurian/state/active.json is unreadable: more than" in rendered, rendered
+    assert "Delete .theurian/state/active.json and run `theurian migrate apply`" in rendered
+
+
 @pytest.mark.skipif(not _CAN_MAKE_A_NAMED_PIPE, reason="os.mkfifo is POSIX-only")
 def test_a_named_pipe_at_the_index_pointer_is_reported_as_a_corrupt_pointer(
     built: Path,

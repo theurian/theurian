@@ -546,13 +546,9 @@ def test_yaml_parser_names_the_source_uri_for_a_document_nested_past_the_recursi
 
 
 def test_json_parser_names_the_source_uri_for_a_document_nested_past_the_ceiling() -> None:
-    """``JsonParser.parse``'s ``JsonNestingError`` arm, ahead of its
-    ``JSONDecodeError`` base: without it the refusal says "is not valid JSON",
-    which is false of a valid document that is merely deep. Round four's
-    mutation n17 survived because nothing drove this arm's ``RecursionError``
-    predecessor; :func:`test_malformed_structured_documents_raise` drives only
-    the ``JSONDecodeError`` branch.
-    """
+    """Without its own arm ahead of ``JSONDecodeError``'s, the refusal says "is not
+    valid JSON", false of a valid document that is merely deep (round four's
+    mutation n17 survived on this arm's ``RecursionError`` predecessor)."""
     deep = _nested_json(MAX_JSON_NESTING + 1).encode("utf-8")
 
     with pytest.raises(ValueError) as excinfo:
@@ -951,11 +947,8 @@ def test_openapi_reports_the_source_uri_for_json_nested_past_the_ceiling() -> No
 
 
 def test_an_openapi_json_document_past_the_ceiling_is_not_reparsed_as_yaml() -> None:
-    """``_load``'s ``JSONDecodeError`` arm falls back to YAML, and JSON is YAML.
-
-    With the ``JsonNestingError`` arm behind that one, PyYAML parsed the mapping
-    the ceiling had refused and the document was accepted.
-    """
+    """``_load``'s ``JSONDecodeError`` arm falls back to YAML, and JSON is YAML: with
+    the nesting arm behind it, PyYAML parsed this mapping and it was accepted."""
     deep = f'{{"openapi": "3.1.0", "paths": {{}}, "x": {_nested_json(MAX_JSON_NESTING)}}}'
 
     with pytest.raises(ValueError) as excinfo:

@@ -37,6 +37,7 @@ from theurian.domain.errors import TheurianError
 from theurian.infrastructure.sqlite.connection import CONTENTION_ERRNOS as _CONTENTION_ERRNOS
 from theurian.infrastructure.sqlite.connection import LOCK_OPEN_FLAGS
 from theurian.infrastructure.sqlite.schema import irregular_shape, irregular_shape_at
+from theurian.security.json_loading import load_json
 from theurian.security.no_follow import (
     irregular_artefact_remedy,
     is_a_symbolic_link_refusal,
@@ -341,7 +342,7 @@ def probe_health(
         with urllib.request.urlopen(url, timeout=timeout) as response:
             if response.status != 200:  # noqa: PLR2004 - HTTP OK
                 return None
-            payload = json.loads(response.read().decode("utf-8"))
+            payload = load_json(response.read().decode("utf-8"))
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError):
         return None
 

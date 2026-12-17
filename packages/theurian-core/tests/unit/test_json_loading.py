@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import ast
 import json
+import pathlib
+from collections.abc import Iterator
+from typing import Final
 
 import pytest
 from hang_guard import CAN_INTERRUPT_A_HANG, fails_rather_than_hanging
 
+import theurian
 from theurian.security.json_loading import MAX_JSON_NESTING, JsonNestingError, load_json
 
 pytestmark = pytest.mark.unit
@@ -83,3 +88,72 @@ def test_bytes_decode_exactly_as_json_loads_decodes_them(document: bytes) -> Non
 def test_bytes_are_scanned_after_decoding() -> None:
     with pytest.raises(JsonNestingError):
         load_json(_nested(MAX_JSON_NESTING + 1).encode("utf-16"))
+
+
+#: The names of ``json`` that decode nothing; any other is a decoder.
+_NOT_A_DECODER: Final = frozenset({"dumps", "JSONDecodeError", "detect_encoding"})
+
+#: Packages that decode JSON whatever is taken from them, beside ``json.*``.
+_DECODER_PACKAGES: Final = frozenset({"_json", "pydantic", "pydantic_core"})
+
+#: Methods that decode JSON: Starlette's ``Request.json``, pydantic's, ``JSONDecoder``'s.
+_DECODER_METHODS: Final = frozenset({"json", "model_validate_json", "validate_json", "raw_decode"})
+
+_STORE_ROWS: Final = (
+    "columns only Core writes (its own json.dumps, or a migration refused past "
+    "MAX_DOCUMENT_NESTING); no arm here grades a refusal, and routing costs ~5x per row"
+)
+
+#: ``(module, function)`` -> (reaches allowed there, why).
+_ALLOWED: Final = {
+    ("security/json_loading.py", "load_json"): (1, "the ceiling's own decode"),
+    ("infrastructure/sqlite/store.py", "_revision_from_row"): (3, _STORE_ROWS),
+    ("infrastructure/sqlite/store.py", "_edge_from_row"): (1, _STORE_ROWS),
+    ("infrastructure/sqlite/store.py", "_specification_from_row"): (1, _STORE_ROWS),
+}
+
+
+def _decodes(node: ast.AST, aliases: frozenset[str]) -> bool:
+    if isinstance(node, ast.ImportFrom) and node.module == "json":
+        return bool({alias.name for alias in node.names} - _NOT_A_DECODER)
+    if isinstance(node, ast.Import | ast.ImportFrom):
+        modules = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module]
+        return any(
+            m and (m.startswith("json.") or m.split(".")[0] in _DECODER_PACKAGES) for m in modules
+        )
+    if isinstance(node, ast.Attribute):
+        return node.attr in _DECODER_METHODS
+    return isinstance(node, ast.Name) and node.id in aliases
+
+
+def _decoder_reaches(node: ast.AST, aliases: frozenset[str], function: str) -> Iterator[str]:
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, ast.Attribute) and getattr(child.value, "id", None) in aliases:
+            if child.attr not in _NOT_A_DECODER:
+                yield function
+            continue
+        if _decodes(child, aliases):
+            yield function
+        named = child.name if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef) else None
+        yield from _decoder_reaches(child, aliases, named or function)
+
+
+def test_no_json_parse_in_src_bypasses_the_nesting_ceiling() -> None:
+    """Every reach into a JSON decoder in ``src`` outside :data:`_ALLOWED`, keyed
+    on: an import of ``json.*`` or :data:`_DECODER_PACKAGES`, or of a ``json``
+    name outside :data:`_NOT_A_DECODER`; an attribute in :data:`_DECODER_METHODS`;
+    and any use of a name ``import json`` bound, aliases included, but reading
+    one of those names. Not seen: a module named by a string (``importlib``).
+    """
+    root = pathlib.Path(theurian.__file__).parent
+    found: dict[tuple[str, str], int] = {}
+    for path in sorted(root.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        imports = [n for n in ast.walk(tree) if isinstance(n, ast.Import)]
+        aliases = frozenset(
+            a.asname or "json" for n in imports for a in n.names if a.name.split(".")[0] == "json"
+        )
+        for function in _decoder_reaches(tree, aliases, "<module>"):
+            key = (path.relative_to(root).as_posix(), function)
+            found[key] = found.get(key, 0) + 1
+    assert found == {key: count for key, (count, _) in _ALLOWED.items()}

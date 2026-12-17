@@ -279,16 +279,12 @@ def _validator(schema_root: Path) -> Draft202012Validator:
        "not-a-list"}).validate(...)` raises `'n' is a required property`,
        misattributed to whichever migration validated first).
     4. **The schema, or the JSON encoding it, nests too deeply (round four,
-       #1042).** The JSON is refused past `MAX_JSON_NESTING` by `load_json`
-       before the decoder recurses, and lands on the `JSONDecodeError` arm
-       with the ceiling's own reason. `Draft202012Validator.check_schema`
-       recurses into a schema's nested keywords far sooner -- 123 levels of
-       nested `not` raised `RecursionError` from a fresh process on 3.13.18
-       and 3.14.10 (jsonschema 4.26.0, 2026-12-17), inside the ceiling -- so
-       that call keeps its own arm. Each `RecursionError` used to escape
-       `_validator` raw, crashing every `--json` command that resolves a
-       project: the CP-2 escape every other member of this class was closed
-       for.
+       #1042).** `load_json` refuses the JSON past `MAX_JSON_NESTING` onto the
+       `JSONDecodeError` arm. `check_schema` recurses far sooner -- 123 nested
+       `not`s raised `RecursionError` on 3.13.18 and 3.14.10 (jsonschema
+       4.26.0, 2026-12-17) -- so it keeps its own arm. Either `RecursionError`
+       once escaped `_validator` raw, a CP-2 traceback on every `--json`
+       command that resolves a project.
 
     `{}` remains accepted -- a valid, if vacuous, JSON Schema that matches
     every instance, and deliberately not a third refusal alongside item 3's

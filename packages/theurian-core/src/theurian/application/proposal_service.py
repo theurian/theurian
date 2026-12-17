@@ -4308,9 +4308,8 @@ def _migration_item_ids(migration: Migration) -> frozenset[str]:
 #: bytes raises ``UnicodeDecodeError`` before it reaches JSON syntax, so it must
 #: come first to be reported as UTF-8 rather than as JSON (pinned by
 #: ``test_a_non_utf8_evidence_file_is_indeterminate_as_bad_utf8``).
-#: ``JsonNestingError`` precedes ``ValueError`` for the same reason: a document
-#: nested past the ceiling may be valid JSON, and "it is not valid JSON" would
-#: be false.
+#: ``JsonNestingError`` precedes ``ValueError`` too: a document nested past the
+#: ceiling may be valid JSON.
 #: ``InputTooLargeError``/``PathEscapeError`` precede ``ProposalError`` because
 #: ``TheurianError`` is their common base but only the symlink refusal is a plain
 #: ``ProposalError``.
