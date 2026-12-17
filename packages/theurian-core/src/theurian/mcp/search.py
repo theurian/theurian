@@ -1103,7 +1103,7 @@ def _scan(  # noqa: PLR0913 - one keyword per published tool parameter, plus `da
     # because both sides count `SURFACEABLE_STATUSES` rather than the set
     # `include_unapproved` resolved above; corrupt a `deprecated` row's and neither
     # count moves and no key appears -- a retired row is on neither side, so the
-    # signal carries no bit about a row no flag surfaces (SEC-13, T-17).
+    # signal carries no bit about it (SEC-13, T-17).
     #
     # So this position is not in `UNDETECTED_UNDERREPORT`
     # (`tests/integration/test_canonical_store_corruption.py`), the exact set that

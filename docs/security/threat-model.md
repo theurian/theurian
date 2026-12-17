@@ -4629,7 +4629,7 @@ which publishes no build or state identity; and now for `knowledge.status` —
 which holds it for four of its six always-present fields and publishes two that
 move under a recorded exemption. (A seventh key, `integrity`, arrived with #30
 PR1 and appears only under damage; whether it appears is held equal across a
-withheld-only difference by a differential of its own, below.) Each exemption —
+`rejected`-only difference by a differential of its own, below.) Each exemption —
 `indexBuildId` and `snapshotId` for search, `stateHash` and `appliedMigrations`
 for status — is stated here, and in that tool's response schema, rather than left
 to a reader who takes "the whole response" at face value. For `knowledge.status`,
@@ -5066,8 +5066,8 @@ is wrong, while `appliedMigrations` publishes the pointer's number either way.
 Nothing here asserts a clean pointer; absence continues to assert nothing, which is
 what keeps this a limit rather than a false claim.
 
-**The signal carries no bit about withheld content, and its cost carries none
-either.** It counts rows in `migration_history`, a table that holds no knowledge
+**The first comparison carries no bit about withheld content, and its cost carries
+none either.** It counts rows in `migration_history`, a table that holds no knowledge
 items, so nothing it reads scales with the withheld set. Measured as a differential
 rather than argued: `test_the_integrity_signal_is_identical_across_a_withheld_only_difference`
 runs `knowledge.search`, `knowledge.get` and `knowledge.status` against two corpora

@@ -898,7 +898,7 @@ class SqliteCanonicalStore:
         #
         # `INDEXED BY idx_items_status`, measured as `SEARCH knowledge_items
         # USING COVERING INDEX idx_items_status (project_id=? AND status=?)` --
-        # the seek form, so the withheld rows are never read and the cost is
+        # the seek form, so the non-surfaceable rows are never read and the cost is
         # O(surfaceable): 129 -> 130 -> 130 VM steps across 0, 50 and 300
         # non-surfaceable rows, flat where the channel T-17 describes would grow.
         #
