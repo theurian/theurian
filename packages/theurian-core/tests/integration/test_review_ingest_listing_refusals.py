@@ -1,0 +1,141 @@
+"""``review ingest`` over a review directory it cannot list (#1042 1d-3).
+
+CHANGELOG: ``review ingest`` reads the same ``.theurian/review`` listing before it
+fetches anything, and exits 1 with the message and cure ``review build`` gives for
+the same input. At 0.6.0 it went on to the fetch.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Final
+
+import pytest
+from typer.testing import CliRunner
+
+from theurian.application.project_service import ProjectPaths
+from theurian.cli import review_commands
+from theurian.cli.main import app
+from theurian.domain.identifiers import ProjectId
+from theurian.domain.knowledge import SourceAnchor
+from theurian.domain.review import ReviewEvent, ReviewParticipant
+from theurian.infrastructure.review_evidence import (
+    EvidenceRecord,
+    IngestionRun,
+    ReviewEvidenceStore,
+)
+
+pytestmark = pytest.mark.integration
+
+runner = CliRunner()
+
+REPOSITORY: Final = "acme/order-service"
+
+
+class _NeverCalledProvider:
+    """Fails the test on any use of the provider other than constructing it."""
+
+    def __getattr__(self, name: str) -> Any:
+        pytest.fail(f"the provider was used before the listing refused: {name}")
+
+
+def _record(number: int) -> EvidenceRecord:
+    url = f"https://github.com/{REPOSITORY}/pull/{number}"
+    event = ReviewEvent(
+        project_id=ProjectId("demo"),
+        provider="github",
+        repository=REPOSITORY,
+        number=number,
+        title=f"PR {number}",
+        body="body",
+        author=ReviewParticipant(provider="github", external_id="U", display_name="R"),
+        created_at=datetime(2026, 8, 1, 12, 0, tzinfo=UTC),
+        url=url,
+        head_commit="b" * 40,
+        base_commit="c" * 40,
+        head_ref_name="x",
+        labels=(),
+    )
+    return EvidenceRecord(
+        provider="github",
+        repository=REPOSITORY,
+        anchor=SourceAnchor(provider="github", source_uri=url, repository=REPOSITORY),
+        payload=event,
+    )
+
+
+def _loop_at_the_root(review: Path) -> None:
+    aside = review.with_name("aside-review")
+    review.rename(aside)
+    review.symlink_to("review")
+
+
+def _loop_on_level_1(review: Path) -> None:
+    (review / "loop").symlink_to("loop")
+
+
+@pytest.mark.parametrize(
+    "plant",
+    [_loop_at_the_root, _loop_on_level_1],
+    ids=["looping-review-root", "looping-link-on-level-1"],
+)
+def test_ingest_refuses_an_unlistable_review_directory_as_build_does_without_fetching(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    plant: Callable[[Path], None],
+) -> None:
+    """The CHANGELOG's claim: same exit, message and cure as ``build``; no fetch.
+
+    RED against 39425e32's source on 3.13 and 3.14: the provider's
+    ``list_pull_requests`` was reached for both inputs.
+    """
+    root = tmp_path / "demo"
+    root.mkdir()
+    subprocess.run(
+        ["git", "init", "-q", "-b", "main"],  # noqa: S607
+        cwd=root,
+        check=True,
+        env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull},
+    )
+    (root / ".theurian").mkdir()
+    (root / ".theurian" / "config.yaml").write_text(
+        "apiVersion: theurian.dev/v1\nproviders:\n  review:\n    repositories:\n"
+        f"      - {REPOSITORY}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("THEURIAN_DATA_DIR", str(tmp_path / "datadir"))
+    monkeypatch.chdir(root)
+    review = ProjectPaths.of(root).review
+    ReviewEvidenceStore(review).write(
+        [_record(n) for n in (1, 2, 3)],
+        run=IngestionRun("01K1AAAAAA01234567890ABCDE", datetime(2026, 9, 11, 9, 0, tzinfo=UTC)),
+    )
+    before = sorted((str(p.relative_to(review)), p.stat().st_size) for p in review.rglob("*.json"))
+    monkeypatch.setattr(
+        review_commands, "GitHubReviewProvider", lambda **_kwargs: _NeverCalledProvider()
+    )
+    plant(review)
+
+    built = runner.invoke(app, ["review", "build", "--json"], catch_exceptions=False)
+    ingested = runner.invoke(
+        app, ["review", "ingest", REPOSITORY, "--json"], catch_exceptions=False
+    )
+
+    assert built.exit_code == 1
+    assert ingested.exit_code == 1
+    assert ingested.stdout.strip() == ""
+    expected = json.loads(built.stderr)
+    assert set(expected) == {"error", "remedy"}
+    assert json.loads(ingested.stderr) == expected
+    assert "could not be" in expected["error"]
+    # Unplanted view of the evidence: the plant is a link or a moved directory, so
+    # read the files where they live.
+    real = Path(os.path.realpath(review)) if review.exists() else review.with_name("aside-review")
+    assert (
+        sorted((str(p.relative_to(real)), p.stat().st_size) for p in real.rglob("*.json")) == before
+    )
