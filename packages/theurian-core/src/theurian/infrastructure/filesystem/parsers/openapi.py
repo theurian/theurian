@@ -213,12 +213,14 @@ def _load(text: str, anchor: SourceAnchor) -> dict[str, Any]:
     """
     try:
         loaded: Any = load_json(text)
-    except JsonNestingError as exc:
-        # Ahead of its base, whose arm falls back to YAML: PyYAML parsed the
-        # 257-level mapping the ceiling refuses (3.13.18, 3.14.10, 2026-12-17).
-        msg = f"{anchor.source_uri} is nested too deeply to parse: {exc}"
-        raise ValueError(msg) from exc
-    except json.JSONDecodeError:
+    except json.JSONDecodeError as exc:
+        # A document that opens as JSON is refused, not reparsed as YAML: PyYAML
+        # parsed the 257-level mapping the ceiling refuses (3.13.18, 3.14.10,
+        # 2026-12-17). Any other goes to YAML as before the ceiling, since the
+        # pre-scan counts brackets YAML holds as text, in comments and scalars.
+        if isinstance(exc, JsonNestingError) and text.lstrip(" \t\n\r")[:1] in ("{", "["):
+            msg = f"{anchor.source_uri} is nested too deeply to parse: {exc}"
+            raise ValueError(msg) from exc
         try:
             loaded = load_yaml(text)
         except yaml.YAMLError as exc:

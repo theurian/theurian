@@ -960,6 +960,26 @@ def test_an_openapi_json_document_past_the_ceiling_is_not_reparsed_as_yaml() -> 
     )
 
 
+@pytest.mark.parametrize(
+    "brackets",
+    [
+        "# " + "[" * (MAX_JSON_NESTING + 1),
+        "x-note: '" + "{" * (MAX_JSON_NESTING + 1) + "'",
+        "".join(f"x-p{n}: '[^[]'\n" for n in range(MAX_JSON_NESTING + 1)),
+    ],
+    ids=["comment", "single-quoted", "regex-classes"],
+)
+def test_a_yaml_openapi_source_is_not_refused_for_brackets_yaml_reads_as_text(
+    brackets: str,
+) -> None:
+    """The JSON pre-scan counts these as nesting; 0.6.0 parsed each as YAML."""
+    text = f'openapi: 3.1.0\ninfo: {{title: t, version: "1"}}\npaths: {{}}\n{brackets}'
+
+    document = OpenApiParser().parse(text.encode("utf-8"), media_type=OPENAPI, anchor=ANCHOR)
+
+    assert _structured(document)["_index"]["specVersion"] == "3.1.0"
+
+
 # ==========================================================================
 # Registry and detection
 # ==========================================================================
