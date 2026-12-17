@@ -788,7 +788,7 @@ class SqliteCanonicalStore:
         # set reaches the query with no second edit here. `sorted()` only fixes
         # the bind order and is defensive: the statement text is `?, ?, ?`
         # regardless of the values, and the result order comes from the SQL
-        # `ORDER BY status`. `GROUP BY` returns no row for a status with no
+        # `ORDER BY status, sensitivity`. `GROUP BY` returns no row for a status with no
         # items, which keeps the mapping identical to the old first-appearance
         # loop. The seek on `idx_items_status(project_id, status)` still skips
         # every retired row, but this is no longer a *covering* scan -- the
@@ -907,7 +907,8 @@ class SqliteCanonicalStore:
         # `list_items_by_status` is where leaving the choice open was measured to
         # go wrong -- its `ORDER BY item_id` made the primary key look cheaper, so
         # the planner seeked on `project_id` alone and post-filtered `status`,
-        # reading every withheld row (75 -> 325 -> 1575). This query has no such
+        # reading every withheld row (75 -> 325 -> 1575, measured on the pre-#119
+        # statement). This query has no such
         # pull today. The force is what keeps that a property of the statement
         # rather than of a cost estimate: drop or rename the index and this fails
         # loudly instead of quietly reopening the channel (SEC-13, #158).

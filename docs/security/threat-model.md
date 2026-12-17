@@ -5083,7 +5083,7 @@ table scan whose cost the corpus can move.
 
 **Both plan assertions now pin the *seek*, not the index name.** This one and the
 `idx_items_status` assertion #19 left behind
-(`test_status_count_is_answered_by_a_covering_index`) each read a substring naming
+(`test_status_count_seeks_into_the_status_index`) each read a substring naming
 their index, which a reversed column order survives — `USING COVERING INDEX <name>`
 appears on a `SCAN` line too. Measured on the migration index: declaring it
 `(sequence, project_id)` keeps the name and the `INDEXED BY` hint, plans
