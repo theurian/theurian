@@ -5,7 +5,7 @@ sentence was true at this tree, go and look*. An anchor that does not resolve on
 ``main`` says the same thing and cannot be checked, which is worse than no
 anchor at all -- and two of them sat unqualified in ADR-0008 from the squash of
 the branch that wrote them until #199 unit B named the pull requests they belong
-to. Ten more like them are still open under #463.
+to. The rest are still open under #463, with rows in :data:`CLASSIFIED`.
 
 **The key is deliberately dumb**: ``\\b[0-9a-f]{7,40}\\b`` over governed prose.
 That matches English words spelled in hex -- ``defaced``, ``decade``, ``face`` --
@@ -337,7 +337,7 @@ def _landed_verdict(root: Path, token: str, reference: str) -> str:
 #:
 #: The count is the exact form the ``(token, path)`` key would otherwise leave
 #: open, and it is cheap here because these are anchors rather than sentences:
-#: three occurrences of ``61747b3`` in the threat model is a fact about the
+#: two occurrences of ``857d3b0`` in ADR-0029 is a fact about the
 #: document that only changes when somebody adds or removes an anchor.
 #:
 #: **Exact in both directions**, which every ledger in this directory is at
@@ -353,9 +353,8 @@ def _landed_verdict(root: Path, token: str, reference: str) -> str:
 #: key, so the filter cannot quietly widen.
 CLASSIFIED: Final[tuple[tuple[str, str, int, str, str], ...]] = (
     # -- Three real commits that are not on `main`, in four documents ---------
-    # Every one of these resolves in a checkout that still has the branch and in
-    # none that does not: `git cat-file -t` says `commit` here, and
-    # `merge-base --is-ancestor <token> origin/main` says no. They are pre-squash
+    # GitHub's commit API returns each of these three; a clone of `main` cannot
+    # resolve them, and none is an ancestor of `origin/main`. They are pre-squash
     # branch commits, which is what makes the anchor uncheckable for a reader who
     # cloned the repository -- #463's class. The two ADR-0008 members known when
     # #463 was filed are absent from this ledger because #199 unit B qualified
