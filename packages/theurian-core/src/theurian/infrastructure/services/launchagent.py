@@ -20,6 +20,7 @@ from typing import Final, final
 from theurian.domain.ports.daemon_manager import ServiceState, ServiceStatus
 from theurian.domain.setup import DifferingFields
 from theurian.infrastructure.services.runner import (
+    CommandResult,
     CommandRunner,
     SubprocessRunner,
     raise_unless_ok,
@@ -206,7 +207,7 @@ class LaunchAgentManager:
                 detail=f"No LaunchAgent at {self.plist_path}.",
             )
 
-        printed = self._runner.run(["launchctl", "print", self._target])
+        printed = self._print()
         if not printed.ok:
             return ServiceStatus(
                 state=ServiceState.INSTALLED_STOPPED,
@@ -224,6 +225,9 @@ class LaunchAgentManager:
         return ServiceStatus(
             state=ServiceState.RUNNING, pid=pid, listening=True, service_identifier=LABEL
         )
+
+    def _print(self) -> CommandResult:
+        return self._runner.run(["launchctl", "print", self._target])
 
     async def install(self, *, port: int, data_directory: str) -> None:
         """Write the plist and bootstrap it. Idempotent.
@@ -270,7 +274,12 @@ class LaunchAgentManager:
 
     async def stop(self) -> None:
         stop = ["launchctl", "kill", "SIGTERM", self._target]
-        raise_unless_ok(stop, self._runner.run(stop))
+        answered = self._runner.run(stop)
+        # Stopping a stopped service is a no-op (the port), and launchd answers
+        # 113 to a kill of a label it has not loaded (measured 2026-12-17): only
+        # a job `print` still shows a pid for is a failure (#1177).
+        if not answered.ok and _parse_pid(self._print().stdout) is not None:
+            raise_unless_ok(stop, answered)
 
     async def restart(self) -> None:
         restart = ["launchctl", "kickstart", "-k", self._target]
@@ -285,7 +294,11 @@ class LaunchAgentManager:
         bootout = ["launchctl", "bootout", self._target]
         booted_out = self._runner.run(bootout)
         self.plist_path.unlink(missing_ok=True)
-        raise_unless_ok(bootout, booted_out)
+        # launchd answers 3 to a bootout of a label it has not loaded (measured
+        # 2026-12-17), which is the outcome asked for: only a job `print` still
+        # finds is a failure (#1177).
+        if not booted_out.ok and self._print().ok:
+            raise_unless_ok(bootout, booted_out)
 
 
 def _parse_pid(printed: str) -> int | None:

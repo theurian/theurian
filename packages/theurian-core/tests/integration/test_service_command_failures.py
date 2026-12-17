@@ -28,15 +28,22 @@ from theurian.security.tokens import describe
 pytestmark = pytest.mark.integration
 
 _REFUSAL = "Input/output error"
+_REFUSED = CommandResult(exit_code=5, stderr=_REFUSAL)
+
+#: How a running service answers the status probes.
+_RUNNING = {
+    "launchctl print": CommandResult(exit_code=0, stdout="pid = 4242"),
+    "is-active": CommandResult(exit_code=0, stdout="active"),
+}
 
 Adapter = type[LaunchAgentManager] | type[SystemdUserManager]
 
 
 class _Runner:
-    """Answers as a running service would, failing commands containing ``failing``."""
+    """Answers from ``replies`` by command fragment, else as a running service would."""
 
-    def __init__(self, failing: str) -> None:
-        self._failing = failing
+    def __init__(self, replies: Mapping[str, CommandResult]) -> None:
+        self._replies = replies
         self.ran: list[str] = []
 
     def run(
@@ -48,12 +55,10 @@ class _Runner:
     ) -> CommandResult:
         command = " ".join(args)
         self.ran.append(command)
-        if self._failing and self._failing in command:
-            return CommandResult(exit_code=5, stderr=_REFUSAL)
-        if command.startswith("launchctl print"):
-            return CommandResult(exit_code=0, stdout="pid = 4242")
-        if "is-active" in command:
-            return CommandResult(exit_code=0, stdout="active")
+        for table in (self._replies, _RUNNING):
+            for fragment, reply in table.items():
+                if fragment in command:
+                    return reply
         return CommandResult(exit_code=0)
 
     def which(self, executable: str) -> str | None:
@@ -80,9 +85,11 @@ def _definition(manager: LaunchAgentManager | SystemdUserManager) -> Path:
 
 
 def _registered(
-    adapter: Adapter, home: Path, runner: _Runner
+    adapter: Adapter, home: Path, runner: _Runner, *, definition: bool = True
 ) -> LaunchAgentManager | SystemdUserManager:
     manager = adapter(executable="/x/theurian", home=home, runner=runner)
+    if not definition:
+        return manager
     _definition(manager).parent.mkdir(parents=True)
     _definition(manager).touch()
     return manager
@@ -105,7 +112,7 @@ def _serve(monkeypatch: pytest.MonkeyPatch, service: DaemonManager | None) -> No
 def test_a_refused_restart_answers_not_restarted_and_names_the_restart(
     home: Path, monkeypatch: pytest.MonkeyPatch, adapter: Adapter, failing: str
 ) -> None:
-    runner = _Runner(failing)
+    runner = _Runner({failing: _REFUSED})
     _serve(monkeypatch, _registered(adapter, home, runner))
     monkeypatch.setattr("theurian.cli.auth_commands.probe_health", lambda **_: object())
 
@@ -153,7 +160,7 @@ def test_a_restart_that_raises_still_completes_the_rotation(
 def test_a_refused_stop_is_refused_not_reported_as_stopped(
     home: Path, monkeypatch: pytest.MonkeyPatch, adapter: Adapter, failing: str
 ) -> None:
-    _serve(monkeypatch, _registered(adapter, home, _Runner(failing)))
+    _serve(monkeypatch, _registered(adapter, home, _Runner({failing: _REFUSED})))
 
     result = CliRunner().invoke(app, ["daemon", "stop", "--json"])
 
@@ -179,7 +186,7 @@ def test_a_refused_stop_is_refused_not_reported_as_stopped(
 def test_a_refused_deregistration_is_a_warning_and_the_definition_is_still_removed(
     home: Path, monkeypatch: pytest.MonkeyPatch, adapter: Adapter, failing: str
 ) -> None:
-    manager = _registered(adapter, home, _Runner(failing))
+    manager = _registered(adapter, home, _Runner({failing: _REFUSED}))
     _serve(monkeypatch, manager)
 
     result = CliRunner().invoke(app, ["uninstall", "--json"])
@@ -236,11 +243,84 @@ def test_a_command_the_service_manager_accepts_answers_as_before(
     home: Path, monkeypatch: pytest.MonkeyPatch, adapter: Adapter, command: str
 ) -> None:
     """The output pinned byte for byte, as 2de1f3e2 printed it."""
-    manager = _registered(adapter, home, _Runner(""))
+    manager = _registered(adapter, home, _Runner({}))
     _serve(monkeypatch, manager)
 
     result = CliRunner().invoke(app, [*command.split(), "--json"])
 
     assert result.exit_code == 0, result.stderr
     expected = _expected(command, manager, home)
+    assert result.stdout == json.dumps(expected, indent=2, sort_keys=True) + "\n"
+
+
+#: The exit codes launchd gave a label it had never loaded, measured 2026-12-17.
+_UNKNOWN_TO_LAUNCHD = {
+    "launchctl print": CommandResult(exit_code=113, stderr="Could not find service"),
+    "launchctl bootout": CommandResult(exit_code=3, stderr="Boot-out failed: 3: No such process"),
+}
+
+
+@pytest.mark.parametrize(
+    ("adapter", "definition", "replies"),
+    [
+        (LaunchAgentManager, False, _UNKNOWN_TO_LAUNCHD),
+        (LaunchAgentManager, True, _UNKNOWN_TO_LAUNCHD),
+        (
+            SystemdUserManager,
+            False,
+            {
+                "disable --now": CommandResult(
+                    exit_code=1,
+                    stderr="Failed to disable unit: Unit file theurian.service does not exist.",
+                )
+            },
+        ),
+    ],
+    ids=["launchagent-never-set-up", "launchagent-plist-not-loaded", "systemd-no-unit"],
+)
+def test_uninstalling_where_no_job_is_loaded_answers_as_before(
+    home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    adapter: Adapter,
+    definition: bool,
+    replies: Mapping[str, CommandResult],
+) -> None:
+    manager = _registered(adapter, home, _Runner(replies), definition=definition)
+    _serve(monkeypatch, manager)
+
+    result = CliRunner().invoke(app, ["uninstall", "--json"])
+
+    assert result.exit_code == 0, result.stderr
+    expected = _expected("uninstall", manager, home)
+    assert result.stdout == json.dumps(expected, indent=2, sort_keys=True) + "\n"
+
+
+_STOP = {LaunchAgentManager: "launchctl kill", SystemdUserManager: "systemctl --user stop"}
+
+
+@pytest.mark.parametrize(
+    ("adapter", "stopped"),
+    [
+        (LaunchAgentManager, {"launchctl print": CommandResult(exit_code=0)}),
+        (LaunchAgentManager, _UNKNOWN_TO_LAUNCHD),
+        (SystemdUserManager, {"is-active": CommandResult(exit_code=3, stdout="inactive")}),
+    ],
+    ids=["launchagent-no-pid", "launchagent-not-loaded", "systemd-inactive"],
+)
+@pytest.mark.parametrize("answer", [CommandResult(exit_code=0), _REFUSED], ids=["ok", "refused"])
+def test_stopping_a_stopped_service_answers_as_before(
+    home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    adapter: Adapter,
+    stopped: Mapping[str, CommandResult],
+    answer: CommandResult,
+) -> None:
+    """The port: stopping a stopped service is a no-op, whatever the manager answers."""
+    manager = _registered(adapter, home, _Runner({**stopped, _STOP[adapter]: answer}))
+    _serve(monkeypatch, manager)
+
+    result = CliRunner().invoke(app, ["daemon", "stop", "--json"])
+
+    assert result.exit_code == 0, result.stderr
+    expected = _expected("daemon stop", manager, home)
     assert result.stdout == json.dumps(expected, indent=2, sort_keys=True) + "\n"

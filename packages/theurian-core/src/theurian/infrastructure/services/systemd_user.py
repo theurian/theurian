@@ -426,7 +426,14 @@ WantedBy=default.target
 
     async def stop(self) -> None:
         stop = ["systemctl", "--user", "stop", UNIT_NAME]
-        raise_unless_ok(stop, self._runner.run(stop))
+        answered = self._runner.run(stop)
+        if answered.ok:
+            return
+        # Stopping a stopped service is a no-op (the port): only a unit still
+        # active is a failure (#1177).
+        active = self._runner.run(["systemctl", "--user", "is-active", UNIT_NAME])
+        if active.output.strip() == "active":
+            raise_unless_ok(stop, answered)
 
     async def restart(self) -> None:
         restart = ["systemctl", "--user", "restart", UNIT_NAME]
@@ -436,8 +443,12 @@ WantedBy=default.target
         """Deregister the service and remove its unit. Data is untouched (FR-L5)."""
         disable = ["systemctl", "--user", "disable", "--now", UNIT_NAME]
         disabled = self._runner.run(disable)
+        installed = exists(self.unit_path)
         self.unit_path.unlink(missing_ok=True)
         reload = ["systemctl", "--user", "daemon-reload"]
         reloaded = self._runner.run(reload)
-        raise_unless_ok(disable, disabled)
-        raise_unless_ok(reload, reloaded)
+        # Without a unit there was nothing to deregister, so what these answer is
+        # not this call's failure (#1177).
+        if installed:
+            raise_unless_ok(disable, disabled)
+            raise_unless_ok(reload, reloaded)
