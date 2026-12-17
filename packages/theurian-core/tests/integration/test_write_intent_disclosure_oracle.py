@@ -1,5 +1,6 @@
 """A refusal about an out-of-view item is indistinguishable from one about an
-absent item, on both write-intent tools (ADR-0032 decision 6, the M5 error-oracle).
+absent item, on ``knowledge.proposeChange`` and ``knowledge.generateMigrationDraft``
+(ADR-0032 decision 6, the M5 error-oracle).
 
 This surface's refusals answer questions about items, and some of those items the
 caller may not read -- a ``rejected`` item, an item above the deployment's
@@ -18,7 +19,7 @@ current revision -- the *withheld-reach control* below asserts it -- so a ``None
 from the caller-scoped lookup is suppression, not genuine absence, and the
 oracle it feeds is not passing vacuously over a two-item store.
 
-**The two tools carry the bind by different mechanisms.**
+**The two tools this module drives carry the bind by different mechanisms.**
 ``knowledge.proposeChange``'s ``expectedRevision`` refusal reads the caller-scoped
 ``CurrentRevisionLookup`` (decision 6's owed seat): ``None`` for an out-of-view
 item makes its refusal identical to an absent item's, and the real revision for

@@ -410,13 +410,13 @@ _ERA_NARRATIONS: Final[tuple[tuple[str, str, tuple[str, ...], tuple[str, ...]], 
         "README.md",
         "readme",
         (
-            "Most of the MCP tools it exposes read; the two write-intent ones emit a "
+            "Most of the MCP tools it exposes read; the write-intent ones emit a "
             "proposal for a human to review, and no tool writes approved knowledge",
             "reach no approved-state write, so `system.capabilities` reports "
             "`writeTools: true` beside a note that no MCP tool writes approved knowledge",
-            "`system.capabilities` reports `writeTools: true` — the write-intent *MCP* "
-            "tools `knowledge.proposeChange` and `knowledge.generateMigrationDraft` exist "
-            "(ADR-0032)",
+            "`system.capabilities` reports `writeTools: true` — ADR-0032's write-intent "
+            "*MCP* tools `knowledge.proposeChange` and `knowledge.generateMigrationDraft` "
+            "exist",
             f"gets the same {_EVERY_TOOL} tools this daemon exposes",
             "Most read; the `knowledge.proposeChange` and "
             "`knowledge.generateMigrationDraft` write-intent tools emit a proposal a human "
@@ -457,9 +457,9 @@ _ERA_NARRATIONS: Final[tuple[tuple[str, str, tuple[str, ...], tuple[str, ...]], 
         "docs/protocol/mcp-tools.md",
         "protocol-doc",
         (
-            "and `writeTools: true`, because the write-intent tools "
+            "and `writeTools: true`, because ADR-0032's write-intent tools "
             "`knowledge.proposeChange` and `knowledge.generateMigrationDraft` are "
-            "registered (ADR-0032)",
+            "registered",
             "`system.capabilities` reports `writeTools: true` because the write-intent "
             "tools are registered (ADR-0032)",
         ),

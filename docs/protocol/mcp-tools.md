@@ -19,9 +19,9 @@ Today, Core registers eleven callable MCP tools:
 
 `system.capabilities` is the runtime boundary for clients. In this build it
 reports `reviewFindings: true` and `reviewIngestion: true` — `review.findings`
-and `review.search` are both callable — and `writeTools: true`, because the
-write-intent tools `knowledge.proposeChange` and `knowledge.generateMigrationDraft`
-are registered (ADR-0032); they emit a proposal a human reviews and merges and
+and `review.search` are both callable — and `writeTools: true`, because
+ADR-0032's write-intent tools `knowledge.proposeChange` and
+`knowledge.generateMigrationDraft` are registered; they emit a proposal a human reviews and merges and
 reach no approved-state write, which is what the capabilities note says.
 `review.generateKnowledgeCandidate` joined that surface additively (ADR-0033) and
 moved no flag: `writeTools` answers *whether any write-intent tool exists*, not

@@ -1942,7 +1942,7 @@ async def test_capabilities_report_what_is_and_is_not_built(registry: ProjectReg
         "survived the whole suite (#129)."
     )
     assert result["capabilities"]["writeTools"] is True, (
-        "the two write-intent tools (knowledge.proposeChange, "
+        "ADR-0032's write-intent tools (knowledge.proposeChange, "
         "knowledge.generateMigrationDraft) are registered, so ADR-0032 decision 5 "
         "flips this flag in the same commit that registers the first one -- a flag "
         "that lagged its feature would ship a false answer to a security question "
