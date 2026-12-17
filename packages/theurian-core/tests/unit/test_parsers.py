@@ -715,13 +715,14 @@ def test_external_refs_path_build_is_linear() -> None:
     fixed code costs 0.0175s at n=120,000 and 0.0350s at n=240,000 -- ratio
     2.00. The pre-#328 eager ``f"{path}.{key}"`` build, reconstructed against
     the same shape and the same current helpers, costs 0.270s and 1.238s --
-    ratio 4.59. A 3.0 threshold sits between the two. It reads no wall clock,
-    only the same walk at half the size, but it is not load-proof: load landing
-    on one size's runs and not the other's moves the ratio, which is why the
-    sizes take turns (see ``_external_refs_costs``). Measured 2026-12-17 under
-    ten duty-cycled CPU burners on a ten-core machine: 3 of 60 runs failed with
-    the sizes in phases (3.11x-3.67x) and 1 of 60 with them in turns (3.04x),
-    each at 0.020-0.022s for the small size against an idle 0.0195s.
+    ratio 4.59. A 3.0 threshold sits between the two. It compares the walk
+    against itself at half the size, not against a fixed duration, but it is
+    not load-proof: load landing on one size's runs and not the other's moves
+    the ratio, which is why the sizes take turns (see ``_external_refs_costs``).
+    Measured 2026-12-17 under ten duty-cycled CPU burners on a ten-core machine:
+    3 of 60 runs failed with the sizes in phases (3.11x-3.67x) and 1 of 60 with
+    them in turns (3.04x), each at 0.020-0.022s for the small size against an
+    idle 0.0195s.
     """
     (small, small_walk), (large, large_walk) = _external_refs_costs(120_000, 240_000)
 
