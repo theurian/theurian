@@ -332,7 +332,12 @@ _RESEED_PAYLOAD_MARKERS: Final[tuple[_PayloadMarker, ...]] = (
     # `ADR-0040` citation. It counts 5 in the new body; 0, 0, 0, 3 and 4 in the five
     # earlier corpus bodies; and 4, 3, 0, 0, 0, 0 at the source commits before 0bf4de65.
     _PayloadMarker(ItemId("architecture.state-hash-covers-the-working-tree"), "ADR-0040", 5),
-    _PayloadMarker(ItemId("architecture.sqlite-schema-versioning"), "#117", 3),
+    # Re-keyed 2026-12-17 for the #1203 re-seed, after #1206 (6229275f) moved ADR-0017.
+    # `#117` names the earlier correction, not this one, so the entry keys on `#1203`,
+    # the issue reference of the amendment block the revision added: 1 in the new body,
+    # 0 in both earlier corpus bodies and at each of the four source commits before
+    # 6229275f.
+    _PayloadMarker(ItemId("architecture.sqlite-schema-versioning"), "#1203", 1),
     # Re-measured 2026-12-04 for the #1120 re-seed: `#1033` counts 1 in both the new
     # body and the revision it replaced, so it stopped discriminating. `ADR-0040`
     # counts 4 in the new body; 0, 0, 0, 0, 0 and 2 in the six earlier corpus bodies;
