@@ -162,15 +162,20 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   `.theurian/state/active.json` nested 20,000 deep exited 1 with that traceback
   on 3.13. New shape: the parse refuses from 257 levels, and that
   `project status` exits 0, reporting the file "unreadable: more than 256
-  levels of nesting". What moved is the band from 257 levels up to the
-  interpreter's limit, which parsed before: `ingest` over a JSON source nested
-  301 levels exited 0 with it in `documents`, and now exits 4 with it in
-  `failures`. An OpenAPI source gets no YAML fallback only when the ceiling's
-  scan refuses it and its first character after JSON whitespace is `{` or `[`;
-  any other `JSONDecodeError` from the JSON parse, the scan's other refusals
-  included, sends the source to the YAML parser, as one did in 0.6.0. So a
-  flow-YAML source whose quotes the scan reads differently from YAML can carry
-  nesting past 256 into the YAML parser:
+  levels of nesting". The band from 257 levels up to the interpreter's limit,
+  which parsed before, moved: `ingest` over a JSON source nested 301 levels
+  exited 0 with it in `documents`, and now exits 4 with it in `failures`. An
+  OpenAPI source gets no YAML fallback only when the ceiling's scan refuses it
+  and its first character after JSON whitespace is `{` or `[`; any other
+  `JSONDecodeError` from the JSON parse, the scan's other refusals included,
+  sends the source to the YAML parser, as one did in 0.6.0. That rule also
+  refuses a source 0.6.0 parsed as YAML: one opening with `{` or `[` whose
+  comments or single-quoted scalars hold enough unclosed `[` or `{` to carry
+  the scan's count past 256, however shallow its real nesting.
+  `{"openapi": "3.1.0", "paths": {}}` followed by a comment line of 300 `[`
+  nests two levels and is refused as "nested too deeply to parse". In the other
+  direction, a flow-YAML source whose quotes the scan reads differently from
+  YAML can carry nesting past 256 into the YAML parser:
   `{openapi: 3.1.0, paths: {}, d: a"b, x: …}` with `x` a list 300 deep is
   accepted. That depth meets the YAML parser's own nesting refusal, which
   [#1162](https://github.com/theurian/theurian/issues/1162) records as the
