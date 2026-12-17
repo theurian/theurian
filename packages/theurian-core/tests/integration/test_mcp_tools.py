@@ -1456,10 +1456,12 @@ async def test_status_count_seeks_into_the_status_index(
     appears in a ``SCAN`` line too, so that substring alone was satisfied by a
     plan that walks the whole index -- measured: reversing the declared columns
     to ``(status, project_id)`` leaves the phrase intact while the leading column
-    stops being the project. The three parts below -- ``SEARCH``, the index, and
-    the ``(project_id=?`` that opens the constraint list -- are what say SQLite
-    seeks into one project's entries; the reversal plans ``(status=? AND
-    project_id=?)`` and fails the third.
+    stops being the project. The four parts below -- ``SEARCH``, the index, the
+    ``(project_id=?`` that opens the constraint list, and ``status=?`` -- are what
+    say SQLite seeks into one project's entries within the status range; the
+    reversal plans ``(status=? AND project_id=?)`` and fails the third, and
+    ``AND +status IN`` plans ``(project_id=?)`` in place of ``(project_id=? AND
+    status=?)`` and fails the fourth.
 
     **The plan says ``USING INDEX`` and no longer ``USING COVERING INDEX``, and
     the difference is a recorded cost rather than a regression in this
@@ -1502,14 +1504,16 @@ async def test_status_count_seeks_into_the_status_index(
     plan = _query_plan(db_path, captured["sql"], captured["params"])
 
     # Assert: SQLite *seeks* into the status index rather than walking the table.
-    # All three fragments are stable across SQLite versions for this shape, and
-    # each fails for a different regression: `SEARCH` for a plan that scans,
-    # `idx_items_status` for a dropped or renamed index, `(project_id=?` for an
-    # index whose leading column is no longer the project.
-    for fragment in ("SEARCH", "INDEX idx_items_status", "(project_id=?"):
+    # All four fragments appear in `SEARCH knowledge_items USING INDEX
+    # idx_items_status (project_id=? AND status=?)`, measured on SQLite 3.47.1,
+    # 3.53.1 and 3.54.0, and each fails for a different regression: `SEARCH` for a
+    # plan that scans, `idx_items_status` for a dropped or renamed index,
+    # `(project_id=?` for an index whose leading column is no longer the project,
+    # `status=?` for a status filter that no longer takes part in the seek.
+    for fragment in ("SEARCH", "INDEX idx_items_status", "(project_id=?", "status=?"):
         assert fragment in plan, (
-            f"knowledge.status's count is no longer planned as a seek into "
-            f"idx_items_status(project_id, status): {fragment!r} is missing. SQLite planned:\n"
+            f"knowledge.status's count is no longer planned as a seek on project_id and then "
+            f"status into idx_items_status: {fragment!r} is missing. SQLite planned:\n"
             f"{plan}\n"
             "If the count now reads rows outside SURFACEABLE_STATUSES, the response time "
             "carries the retired count again -- the O(retired) channel T-17 closed and #19 "
@@ -1528,8 +1532,7 @@ async def test_status_count_seeks_into_the_status_index(
 # (...)` forced through `idx_items_status`), so the store never hands the scan a
 # withheld row. As with the `knowledge.status` siblings above, no response field
 # moves either way -- the response is byte-identical -- so only the plan and the
-# rows materialised can see the regression, and each of the three below fails on a
-# different mutation the others survive.
+# rows materialised can see the regression.
 
 
 @pytest.mark.asyncio
@@ -1569,7 +1572,9 @@ async def test_the_substring_scan_reads_items_through_idx_items_status(
     The row-cost pin below proves the scan no longer materialises the retired
     rows, but only against the `list_items` path it replaced. This pins the
     mechanism that pin only proxies: the read is *planned* through
-    `idx_items_status`, so it can never touch a retired row.
+    `idx_items_status`, so it can never touch a retired row. ``AND +status IN``
+    keeps the index but plans ``(project_id=?)`` in place of ``(project_id=? AND
+    status=?)``, so the plan must also carry ``status=?``.
     """
     corpora = read_cost_corpora
 
@@ -1629,9 +1634,17 @@ async def test_the_substring_scan_reads_items_through_idx_items_status(
     assert "USING INDEX idx_items_status" in plan, (
         "the substring scan's item read is no longer served by idx_items_status(project_id, "
         f"status) for a {expected_status_count}-status gate. SQLite planned:\n{plan}\nWithout the "
-        "hint the read seeks on project_id alone and reads every withheld row to post-filter "
-        "status, so the scan's response time carries the retired count again -- the O(retired) "
-        "channel T-17 closed and #158 must keep shut (SEC-13)."
+        "hint the read seeks on project_id alone and reads every row of the project withheld by "
+        "status, retired rows included, to post-filter status, so the scan's response time "
+        "carries the retired count again -- the O(retired) channel T-17 closed and #158 must "
+        "keep shut (SEC-13)."
+    )
+    assert "status=?" in plan, (
+        "the substring scan's item read no longer seeks on status within idx_items_status("
+        f"project_id, status) for a {expected_status_count}-status gate. SQLite planned:\n{plan}\n"
+        "Without the status seek SQLite reads every row of the project withheld by status, "
+        "retired rows included, to post-filter status, so the scan's response time carries the "
+        "retired count (SEC-13, #158)."
     )
 
 
@@ -7640,7 +7653,9 @@ async def test_the_surfaceable_integrity_count_is_answered_by_a_covering_index(
       the hinted read raise `no such index`, so the store call below raises rather
       than reaching the assertion; reversing the declared columns to
       ``(status, project_id)`` keeps the phrase but plans ``(status=? AND
-      project_id=?)`` and fails the third fragment.
+      project_id=?)`` and fails the third fragment; ``AND +status IN`` plans
+      ``(project_id=?)`` in place of ``(project_id=? AND status=?)`` and fails the
+      fourth.
     """
     corpora = read_cost_corpora
     paths = ProjectPaths.of(Path(corpora.registry.load()[READ_COST_HEAVY_ID]["rootPath"]))
@@ -7666,13 +7681,18 @@ async def test_the_surfaceable_integrity_count_is_answered_by_a_covering_index(
     )
     plan = _query_plan(db_path, captured["sql"], captured["params"])
 
-    for fragment in ("SEARCH", "USING COVERING INDEX idx_items_status", "(project_id=?"):
+    for fragment in (
+        "SEARCH",
+        "USING COVERING INDEX idx_items_status",
+        "(project_id=?",
+        "status=?",
+    ):
         assert fragment in plan, (
-            f"count_surfaceable_items is no longer a seek into the covering index "
-            f"idx_items_status(project_id, status): {fragment!r} is missing. SQLite planned:\n"
+            f"count_surfaceable_items is no longer a seek on project_id and then status into the "
+            f"covering index idx_items_status: {fragment!r} is missing. SQLite planned:\n"
             f"{plan}\n"
-            "Without that seek the surfaceable count reads the project's retired rows, and the "
-            "search / get response time carries the retired count again (SEC-13, T-17, #158)."
+            "If the count now reads rows outside SURFACEABLE_STATUSES, the search / get response "
+            "time carries the retired count (SEC-13, T-17, #158)."
         )
 
 
@@ -7695,8 +7715,10 @@ def test_the_recorded_surfaceable_count_is_written_through_the_covering_index(
 
     Two halves, each RED on its own mutation, as in the reader siblings: the
     captured statement carries `INDEXED BY idx_items_status`, and SQLite seeks into
-    the covering index (`SEARCH` + the index + `(project_id=?`). Reversing the
-    declared columns keeps the phrase but plans ``(status=? AND project_id=?)``.
+    the covering index (`SEARCH` + the index + `(project_id=?` + `status=?`).
+    Reversing the declared columns keeps the phrase but plans ``(status=? AND
+    project_id=?)``; ``AND +status IN`` plans ``(project_id=?)`` in place of
+    ``(project_id=? AND status=?)``.
     """
     paths = ProjectPaths.of(Path(registry.load()["demo"]["rootPath"]))
     database, _ = _state_database(registry)
@@ -7726,11 +7748,16 @@ def test_the_recorded_surfaceable_count_is_written_through_the_covering_index(
         "the recording COUNT dropped its INDEXED BY hint; a dropped or renamed index then counts "
         f"through a scan at build time rather than failing loudly. Statement:\n{insert}"
     )
-    for fragment in ("SEARCH", "USING COVERING INDEX idx_items_status", "(project_id=?"):
+    for fragment in (
+        "SEARCH",
+        "USING COVERING INDEX idx_items_status",
+        "(project_id=?",
+        "status=?",
+    ):
         assert fragment in plan, (
-            f"record_expected_surfaceable_count no longer records through a seek into the covering "
-            f"index idx_items_status(project_id, status): {fragment!r} is missing. SQLite "
-            f"planned:\n{plan}"
+            f"record_expected_surfaceable_count no longer records through a seek on project_id and "
+            f"then status into the covering index idx_items_status: {fragment!r} is missing. "
+            f"SQLite planned:\n{plan}"
         )
 
 
