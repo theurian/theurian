@@ -6,7 +6,17 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol, runtime_checkable
 
+from theurian.domain.errors import TheurianError
 from theurian.domain.setup import DifferingFields
+
+
+class ServiceCommandError(TheurianError):
+    """The service manager answered a lifecycle command with a non-zero exit.
+
+    The message names the command and what it answered. Raised rather than
+    returned: a result the caller left unread is how ``auth rotate`` published
+    ``daemonRestarted: true`` over a failed restart (#1177).
+    """
 
 
 class ServiceState(StrEnum):
@@ -110,10 +120,16 @@ class DaemonManager(Protocol):
         ...
 
     async def stop(self) -> None:
-        """Stop the service. Stopping a stopped service is a no-op."""
+        """Stop the service. Stopping a stopped service is a no-op.
+
+        Raises:
+            ServiceCommandError: The service manager refused the stop.
+        """
         ...
 
-    async def restart(self) -> None: ...
+    async def restart(self) -> None:
+        """Raises :class:`ServiceCommandError` when the service manager refuses it."""
+        ...
 
     async def uninstall(self) -> None:
         """Deregister the service.
@@ -121,5 +137,9 @@ class DaemonManager(Protocol):
         Removes only the service definition. Data, configuration, and Git-tracked
         knowledge are out of scope here -- their deletion is a separate, explicitly
         confirmed choice (FR-L5).
+
+        Raises:
+            ServiceCommandError: A deregistration command failed. The definition
+                is removed all the same.
         """
         ...

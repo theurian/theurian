@@ -22,6 +22,7 @@ from theurian.domain.setup import DifferingFields
 from theurian.infrastructure.services.runner import (
     CommandRunner,
     SubprocessRunner,
+    raise_unless_ok,
 )
 from theurian.security.existence import exists
 
@@ -268,10 +269,12 @@ class LaunchAgentManager:
         self._runner.run(["launchctl", "kickstart", self._target])
 
     async def stop(self) -> None:
-        self._runner.run(["launchctl", "kill", "SIGTERM", self._target])
+        stop = ["launchctl", "kill", "SIGTERM", self._target]
+        raise_unless_ok(stop, self._runner.run(stop))
 
     async def restart(self) -> None:
-        self._runner.run(["launchctl", "kickstart", "-k", self._target])
+        restart = ["launchctl", "kickstart", "-k", self._target]
+        raise_unless_ok(restart, self._runner.run(restart))
 
     async def uninstall(self) -> None:
         """Deregister the service and remove its definition.
@@ -279,8 +282,10 @@ class LaunchAgentManager:
         Removes the service only. Data, configuration, and Git-tracked knowledge
         are a separate and separately confirmed choice (FR-L5).
         """
-        self._runner.run(["launchctl", "bootout", self._target])
+        bootout = ["launchctl", "bootout", self._target]
+        booted_out = self._runner.run(bootout)
         self.plist_path.unlink(missing_ok=True)
+        raise_unless_ok(bootout, booted_out)
 
 
 def _parse_pid(printed: str) -> int | None:

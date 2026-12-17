@@ -15,6 +15,7 @@ can, and says plainly what the user must do when it cannot.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 from pathlib import Path
 from typing import Annotated, Final
@@ -24,7 +25,7 @@ import typer
 from theurian.cli.setup_commands import _executable
 from theurian.daemon.instance import DEFAULT_PORT, probe_health
 from theurian.domain.errors import SecurityError
-from theurian.domain.ports.daemon_manager import ServiceState
+from theurian.domain.ports.daemon_manager import ServiceCommandError, ServiceState
 from theurian.infrastructure.secrets.file_store import (
     TOKEN_KEY,
     FileSecretStore,
@@ -163,9 +164,13 @@ def auth_rotate(
     # The daemon reads its token once, at startup. Until it restarts it keeps
     # checking against the old one, so every client that correctly re-reads the
     # file gets a 401 -- the exact failure rotation is supposed to prevent.
-    restarted = service is not None
+    # A restart that failed or raised is `daemonRestarted: false`, never the end
+    # of the command: the new token is already on disk (ADR-0011 §8, #1177).
+    restarted = False
     if service is not None:
-        asyncio.run(service.restart())
+        with contextlib.suppress(ServiceCommandError, OSError):
+            asyncio.run(service.restart())
+            restarted = True
     remedy = _next_steps(restarted=restarted, port=port)
 
     _emit(
