@@ -702,6 +702,7 @@ files.
 | max source file size, re-checked after the read because a file can grow between `stat` and `read` | `security/paths.py::MAX_SOURCE_FILE_BYTES` (8 MiB) |
 | max path depth below the project root — a path nesting past it is refused rather than resolved, so a pathological tree is never read through | `security/paths.py::MAX_PATH_DEPTH` (32) |
 | max YAML document size | `security/yaml_loading.py::MAX_YAML_BYTES` (4 MiB) |
+| max JSON nesting depth, counted before the decoder recurses. `test_json_loading.py::test_no_json_parse_in_src_bypasses_the_nesting_ceiling` fails on a `json`, `_json` or pydantic decode in `src` that skips it, except five `sqlite/store.py` row reads of JSON Core wrote; a decode inside a dependency, such as the MCP SDK's parse of a request body, is outside it | `security/json_loading.py::MAX_JSON_NESTING` (256), applied by `load_json` |
 | a source file whose size bounds nothing — a FIFO, a socket, a device — is refused unread | `security/paths.py::read_source_file`, through `_unbounded_shape` ([#215](https://github.com/theurian/theurian/issues/215)) |
 | max projection nesting depth | `normalization/projection.py::MAX_DEPTH` (24) |
 | max projected characters and max nodes visited, both charged *during* the walk so they bound what it spends | `normalization/projection.py::MAX_PROJECTION_CHARS` (2 MiB) and `MAX_PROJECTION_NODES` (1,000,000), threaded through `_walk` ([#232](https://github.com/theurian/theurian/issues/232)) |

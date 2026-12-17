@@ -138,6 +138,30 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   files must be real whatever order its operations are in. A proposal whose
   operations name real copies of the same bytes is accepted, as before.
 
+- **BREAKING — Core refuses a JSON document nested more than 256 levels deep
+  before parsing it, on Python 3.13 and 3.14**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). The ceiling is
+  `security/json_loading.py::MAX_JSON_NESTING`, applied by `load_json` ahead of
+  `json.loads`; the refusal is `JsonNestingError`, a `json.JSONDecodeError`. An
+  AST guard over Core's `src`, `test_json_loading.py`'s
+  `test_no_json_parse_in_src_bypasses_the_nesting_ceiling`, fails on a `json`,
+  `_json` or pydantic decode that skips it, except five `json.loads` calls in
+  `infrastructure/sqlite/store.py`'s row readers, which read back JSON Core
+  wrote. The YAML parser is not behind it
+  ([#1162](https://github.com/theurian/theurian/issues/1162)). Old shape: 0.6.0
+  parsed any nesting up to the interpreter's limit (9,999 levels on CPython
+  3.13.18, about 57,800 on 3.14.10's main thread) and raised `RecursionError`
+  past it, which seven parse sites caught; `project status` over a
+  `.theurian/state/active.json` nested 20,000 deep exited 1 with that traceback
+  on 3.13. New shape: the parse refuses from 257 levels, and that
+  `project status` exits 0, reporting the file "unreadable: more than 256
+  levels of nesting". What moved is the band from 257 levels up to the
+  interpreter's limit, which parsed before: `ingest` over a JSON source nested
+  301 levels exited 0 with it in `documents`, and now exits 4 with it in
+  `failures`. An OpenAPI source is scanned before its YAML fallback, so a YAML
+  one is refused too when more than 256 `[` or `{` outside double quotes stand
+  unclosed, even in a comment.
+
 - **On the paths below, a symbolic-link loop is now an error, not "not there",
   on every Python version**
   ([#1042](https://github.com/theurian/theurian/issues/1042)). The paths are the
