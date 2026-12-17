@@ -4488,8 +4488,9 @@ them — the residual T-17a records for that build flavor. Read the gate's *own*
 guarantee as "no stage computes a number from a withheld *row*", which is what
 the gate verifies; the trigger is what makes the stronger "the withdrawn document
 has no effect on any published number" true outside those residuals, by taking
-the document out of the build. The claim is also about three of
-the five tools rather than all of them, and two of the three name exceptions:
+the document out of the build. The claim is also one this entry makes for three
+tools, `knowledge.search`, `knowledge.get` and `knowledge.status`, and two of the
+three name exceptions:
 `knowledge.search` publishes the two build identities above, which move, and
 `knowledge.status` holds it for four of its six fields and publishes two that
 move — `stateHash` and `appliedMigrations` — each exempt by a decision recorded in
