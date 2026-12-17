@@ -101,8 +101,10 @@ _DECIMAL_ONLY: Final = re.compile(r"^[0-9]+$")
 
 #: The qualifier that says a sha is *not* expected on ``main``: the writer named
 #: the branch or the pull request it lives on. Matched within a window ahead of
-#: or behind the token, because both orders occur ("on PR #470's branch, `abc123`"
-#: and "`abc123` (PR #470)").
+#: or behind the token, because both orders occur:
+#: "a branch commit of PR #470, `abc123`" and "`abc123`, PR #470's branch commit".
+#: The window ends at the token's own line: a qualifier wrapped onto the next line
+#: does not count, unlike the wrap-aware :data:`_LANDED_AS`.
 #:
 #: **Phrases, not words, and round one's M-c is why.** The first version of this
 #: key admitted a bare ``\bbranch\b``, a bare ``PR`` and a bare ``pull/\d+``
