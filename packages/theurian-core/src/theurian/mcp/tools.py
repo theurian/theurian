@@ -2668,11 +2668,11 @@ def register(  # noqa: PLR0915 -- one registration per tool; splitting hides the
         # anything about withheld content, not even a total (SEC-13, T-17).
         # Neither axis leaves a total from which the other could be recovered:
         # the retired rows and the above-ceiling rows are absent from the same
-        # single count. This now holds in the timing dimension too: the
-        # count runs in SQL and the withheld rows are never read, so the response
-        # time no longer scales with them -- filtering `list_items` in Python did
-        # scale with the withheld count, recoverable by subtraction (#158 owns
-        # the `search._scan` sibling of that channel).
+        # single count. For the retired rows this now holds in the timing
+        # dimension too: the count runs in SQL and the retired rows are never
+        # read, so the response time no longer scales with them -- filtering
+        # `list_items` in Python did scale with the withheld count, recoverable
+        # by subtraction (#158 owns the `search._scan` sibling of that channel).
         #
         # That is a claim about the counts and not about the response, and the
         # difference is now recorded where a client can read it:
