@@ -441,16 +441,17 @@ CREATE TABLE migration_history (
 CREATE INDEX idx_migration_history_sequence ON migration_history(project_id, sequence);
 
 -- Integrity -----------------------------------------------------------------
--- What the writer expects a reader to be able to see, recorded by the writer
--- that produced it (#30 PR2). One row per project, written inside `migrate
--- apply`'s transaction from the rows that transaction just wrote, so nothing on
--- a query path ever computes it.
+-- How many of this project's items hold a surfaceable status, ceiling-blind,
+-- recorded by the writer that produced them (#30 PR2). One row per project,
+-- written inside `migrate apply`'s transaction from the rows that transaction
+-- just wrote, so nothing on a query path ever computes it.
 --
 -- `expected_surfaceable_count` counts `knowledge_items` whose status is
--- surfaceable, which is the population `knowledge.status` already publishes a
--- breakdown of. It is deliberately not a count of everything the table holds: a
--- total would say how many rows a caller may *not* read (SEC-13, T-17), and this
--- record is read back on every request by three tools.
+-- surfaceable: the status population `knowledge.status` breaks down, without
+-- that breakdown's ceiling narrowing. It is deliberately not a count of
+-- everything the table holds: a total would say how many rows a caller may *not*
+-- read (SEC-13, T-17), and this record is read back on every request by three
+-- tools.
 --
 -- A count and not a checksum, and the reason is scope and cost, not soundness.
 -- Writer-exclusivity would make a checksum *sound*, not unsound: this record is
