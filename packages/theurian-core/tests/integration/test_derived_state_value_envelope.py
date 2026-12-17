@@ -46,8 +46,9 @@ literal.
 
 **Why the two axes are one class and not two.** The escaping id is refused by
 ``ProjectPaths.index_for``; the oversized one is not, because ``Path.resolve()``
-in non-strict mode never stats, so the refusal that catches the first cannot see
-the second and the caller's own ``os.stat`` raises ``ENAMETOOLONG``. The mode
+in non-strict mode lstats each component and swallows its ``lstat`` failures, so
+the refusal that catches the first cannot see the second and the caller's own
+``os.stat`` raises ``ENAMETOOLONG``. The mode
 plant is the same shape read from the other side: a probe outside the ``try``
 whose ``except`` was written for exactly these errnos. One root cause -- *a
 derived value is trusted as far as a syscall, and the syscall is not guarded* --
@@ -1281,7 +1282,8 @@ def test_doctor_reports_rather_than_raises_over_an_unreadable_state_directory(
 _SOURCE_ROOT: Final = Path(__file__).resolve().parents[2] / "src" / "theurian"
 
 #: What a caller must catch at the probe: the refusal ``index_for`` raises, and
-#: the ``OSError`` it cannot convert because ``resolve()`` never stats.
+#: the ``OSError`` it cannot convert because ``resolve()`` lstats each component
+#: and swallows its ``lstat`` failures.
 _BOTH_FAMILIES: Final = frozenset({"TheurianError", "OSError"})
 
 #: Every way this codebase asks the filesystem about a path. The key below wants

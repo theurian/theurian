@@ -376,9 +376,10 @@ def _pointer_names_an_unusable_filename(root: Path) -> None:
     """A build id the operating system will not accept as a name (#388).
 
     The **length** axis, and it is here because ``index_for``'s containment
-    refusal cannot see it. ``Path.resolve()`` in non-strict mode never stats, so
-    the id comes back as a `Path` and the caller's own ``os.stat`` is what
-    raises -- ``ENAMETOOLONG``, an errno ``pathlib``'s ignored set does not hold
+    refusal cannot see it. ``Path.resolve()`` in non-strict mode lstats each
+    component and swallows its ``lstat`` failures, so the id comes back as a
+    `Path` and the caller's own ``os.stat`` is what raises -- ``ENAMETOOLONG``,
+    an errno ``pathlib``'s ignored set does not hold
     (``{ENOENT, EBADF, ENOTDIR, ELOOP}`` on CPython 3.13, measured). Before the
     fix this was not a fallback at all: ``knowledge.search`` answered the SDK's
     ``UnexpectedToolError``, because ``mcp/tools.py``'s ``except TheurianError``
