@@ -556,6 +556,9 @@ _ERA_NARRATIONS: Final[tuple[tuple[str, str, tuple[str, ...], tuple[str, ...]], 
         (
             "registers exactly the known tool set (the read-side tools plus the two "
             "write-intent tools slice B4 registered, `KNOWN_TOOL_NAMES`)",
+            "registered ADR-0033's third write-intent tool, "
+            "`review.generateKnowledgeCandidate`. `KNOWN_TOOL_NAMES` has held it since "
+            "then",
         ),
         ("registers exactly the known read-only tool set",),
     ),

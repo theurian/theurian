@@ -21,8 +21,9 @@ Today, Core registers eleven callable MCP tools:
 reports `reviewFindings: true` and `reviewIngestion: true` — `review.findings`
 and `review.search` are both callable — and `writeTools: true`, because
 ADR-0032's write-intent tools `knowledge.proposeChange` and
-`knowledge.generateMigrationDraft` are registered; they emit a proposal a human reviews and merges and
-reach no approved-state write, which is what the capabilities note says.
+`knowledge.generateMigrationDraft` are registered; they emit a proposal a human
+reviews and merges and reach no approved-state write, which is what the
+capabilities note says.
 `review.generateKnowledgeCandidate` joined that surface additively (ADR-0033) and
 moved no flag: `writeTools` answers *whether any write-intent tool exists*, not
 how many. `traceability: true` reports `knowledge.trace`, a bounded walk over

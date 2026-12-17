@@ -1512,8 +1512,8 @@ def _registered_tool_names(tools_source: str) -> Iterator[str]:
 
     Reads the registration source rather than a running server, so it stays a pure
     unit check. **Two registration shapes count, and both must**, because since
-    issue #491 the five tools go through ``mcp/tools.py``'s own ``_tool`` seam
-    rather than straight onto ``server.tool``:
+    issue #491 the tools go through ``mcp/tools.py``'s own ``_tool`` seam rather
+    than straight onto ``server.tool``:
 
     * ``_tool(server, name=...)`` -- the seam every tool uses today. It wraps the
       body in ``_forwarding`` so a refusal raised below the surface still reaches

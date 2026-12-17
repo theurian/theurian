@@ -851,6 +851,16 @@ What this slice discharges:
   closure argument's family 8 baseline structurally, not by the absence of
   code: a store now exists, and nothing reaches it.
 
+  > **Amended 2026-12-17 ([#1029](https://github.com/theurian/theurian/issues/1029)).**
+  > The parenthetical was written at slice B4
+  > ([#698](https://github.com/theurian/theurian/pull/698)) and did not move when
+  > slice B5 ([#744](https://github.com/theurian/theurian/pull/744)) registered
+  > ADR-0033's third write-intent tool, `review.generateKnowledgeCandidate`.
+  > `KNOWN_TOOL_NAMES` has held it since then, beside the read-side tools and
+  > slice B4's two, and
+  > `test_findings_tool_registry.py::test_the_built_server_registers_exactly_the_known_read_tools`
+  > compares the built server's registered names against that whole set.
+
 What stays owed, unchanged by this slice because it serves nothing: a served
 `findingText`'s SEC-15 safety triple, the non-public-path embargo refusal, the
 family-taxonomy corpus items, the recurrence query and its embargo-cleared

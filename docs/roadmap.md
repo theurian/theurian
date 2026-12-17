@@ -479,9 +479,10 @@ approval*, Theurian's responsibility is exactly three things:
    not the enforced — route to `approved`, and then every agent sees the same
    truth. What is enforced is that no MCP tool writes **approved knowledge** —
    the phrasing matters since ADR-0032, because the write-intent MCP tools do
-   now write, and what they write is a proposal directory. `migrate apply` will still apply an
-   uncommitted migration a same-UID process put in `.theurian/migrations/`
-   (T-15's recorded residual, and Phase B's Security row carries it).
+   now write, and what they write is a proposal directory. `migrate apply` will
+   still apply an uncommitted migration a same-UID process put in
+   `.theurian/migrations/` (T-15's recorded residual, and Phase B's Security row
+   carries it).
 
 **Sequencing, assignment, and progress state do not live in Theurian.** Starting
 an implementation agent once a spec is approved is the caller's job — a human, an

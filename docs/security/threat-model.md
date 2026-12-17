@@ -4494,8 +4494,9 @@ three name exceptions:
 `knowledge.search` publishes the two build identities above, which move, and
 `knowledge.status` holds it for four of its six fields and publishes two that
 move — `stateHash` and `appliedMigrations` — each exempt by a decision recorded in
-that tool's response schema and pinned as an exact set by a test; see *The
-equality covers three tools, and two of them name their exceptions*, below.
+that tool's response schema and pinned as an exact set by a test; see *This
+entry asserts the equality for three tools, and two of them name their
+exceptions*, below.
 
 **Corrected in place.** These two paragraphs said the property was that "every
 published value equals what the same query would return had the withheld
@@ -4619,8 +4620,8 @@ narrower and still worth having: the three published numbers are read off one
 object built in one of two named places. The claim that carries the security
 property is the ordering above, not the type.
 
-**The equality covers three tools, and two of them name their exceptions.** It
-is asserted end to end for `knowledge.search`
+**This entry asserts the equality for three tools, and two of them name their
+exceptions.** It is asserted end to end for `knowledge.search`
 (`test_a_withheld_document_changes_nothing_a_caller_can_see`), which exempts the
 two build identities `indexBuildId` and `snapshotId` by name and asserts they are
 exactly the `retrieval` fields that differ; since round eight for `knowledge.get`,
