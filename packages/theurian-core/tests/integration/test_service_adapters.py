@@ -928,7 +928,7 @@ def test_a_service_manager_resolves_to_the_suites_refusing_stub_or_is_absent(
     process (#1184); the stub must be what both this process and a child find."""
     from conftest import STUB_MARKER
 
-    child = subprocess.run(
+    child = subprocess.run(  # noqa: S603 - fixed argv
         [
             sys.executable,
             "-c",
