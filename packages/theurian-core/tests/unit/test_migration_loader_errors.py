@@ -2216,7 +2216,7 @@ def test_validator_raises_schema_unreadable_error_for_a_schema_nested_past_the_r
     parse refuses a too-deep document with a reason of its own
     (:func:`test_validator_raises_schema_unreadable_error_for_json_nested_past_the_ceiling`
     below), and a bare `pytest.raises(SchemaUnreadableError)` cannot tell the
-    two apart. The schema sits one level inside `MAX_JSON_NESTING`, confirmed
+    two apart. The schema sits at `MAX_JSON_NESTING`, confirmed
     below to parse, and `check_schema` recursed from 123 levels of `not` on
     3.13.18 and 3.14.10 alike (2026-12-17) -- so this drives `check_schema`'s
     own recursion and not the parse.

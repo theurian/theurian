@@ -38,6 +38,23 @@ def test_a_document_at_the_ceiling_parses_and_one_level_past_it_is_refused() -> 
     ), "the refusal names the ceiling and the bracket that crossed it"
 
 
+def test_objects_nest_toward_the_ceiling_as_arrays_do() -> None:
+    def objects(depth: int) -> str:
+        return '{"a":' * depth + "0" + "}" * depth
+
+    assert load_json(objects(MAX_JSON_NESTING)) == json.loads(objects(MAX_JSON_NESTING))
+    with pytest.raises(JsonNestingError):
+        load_json(objects(MAX_JSON_NESTING + 1))
+
+
+@pytest.mark.parametrize("sibling", ["[]", "{}"])
+def test_closed_siblings_add_no_depth(sibling: str) -> None:
+    """More siblings than the ceiling, two levels deep: a scan that counted
+    opening brackets rather than depth would refuse it."""
+    document = "[" + ",".join([sibling] * (MAX_JSON_NESTING + 1)) + "]"
+    assert load_json(document) == json.loads(document)
+
+
 def test_a_document_no_interpreter_can_decode_is_refused_by_the_ceiling_not_the_decoder() -> None:
     """Past the deepest onset measured anywhere (465,619 levels, 3.14 under
     ``ulimit -s 65520``), so a check made after ``json.loads`` raises
@@ -143,7 +160,9 @@ def test_no_json_parse_in_src_bypasses_the_nesting_ceiling() -> None:
     on: an import of ``json.*`` or :data:`_DECODER_PACKAGES`, or of a ``json``
     name outside :data:`_NOT_A_DECODER`; an attribute in :data:`_DECODER_METHODS`;
     and any use of a name ``import json`` bound, aliases included, but reading
-    one of those names. Not seen: a module named by a string (``importlib``).
+    one of those names. Not seen, being outside that key: a module named by a
+    string (``importlib``), and ``json`` re-bound by a from-import of another
+    module's attribute (``from theurian.security.json_loading import json``).
     """
     root = pathlib.Path(theurian.__file__).parent
     found: dict[tuple[str, str], int] = {}

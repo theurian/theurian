@@ -209,7 +209,7 @@ def _load(text: str, anchor: SourceAnchor) -> dict[str, Any]:
 
     OpenAPI is defined for both, and a file's extension does not reliably say
     which -- `.yaml` files containing JSON are common, because JSON is valid
-    YAML. Trying JSON first is cheap and unambiguous.
+    YAML.
     """
     try:
         loaded: Any = load_json(text)
