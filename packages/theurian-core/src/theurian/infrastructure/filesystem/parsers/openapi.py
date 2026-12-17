@@ -29,6 +29,7 @@ import yaml
 from theurian.domain.knowledge import SourceAnchor
 from theurian.domain.ports import NormalizedDocument
 from theurian.domain.values import ContentHash, MediaType
+from theurian.security.json_loading import JsonNestingError, load_json
 from theurian.security.yaml_loading import load_yaml
 
 #: HTTP methods OpenAPI defines as operations. A path item also carries
@@ -211,21 +212,18 @@ def _load(text: str, anchor: SourceAnchor) -> dict[str, Any]:
     YAML. Trying JSON first is cheap and unambiguous.
     """
     try:
-        loaded: Any = json.loads(text)
+        loaded: Any = load_json(text)
+    except JsonNestingError as exc:
+        # Ahead of its base, whose arm falls back to YAML: PyYAML parsed the
+        # 257-level mapping the ceiling refuses (3.13.18, 3.14.10, 2026-12-17).
+        msg = f"{anchor.source_uri} is nested too deeply to parse: {exc}"
+        raise ValueError(msg) from exc
     except json.JSONDecodeError:
         try:
             loaded = load_yaml(text)
         except yaml.YAMLError as exc:
             msg = f"{anchor.source_uri} is neither valid JSON nor valid YAML: {exc}"
             raise ValueError(msg) from exc
-    except RecursionError as exc:
-        # Mirrors `structured.py::JsonParser.parse`'s identical guard around
-        # the identical call: a JSON document nested deep enough blows the
-        # decoder's own recursion limit, and `RecursionError` is not a
-        # `json.JSONDecodeError`, so it sailed past the `except` above and out
-        # of this function uncaught (measured: 20,000 nested arrays).
-        msg = f"{anchor.source_uri} is nested too deeply to parse"
-        raise ValueError(msg) from exc
 
     if not isinstance(loaded, dict):
         msg = (

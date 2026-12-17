@@ -41,11 +41,11 @@ cure this module publishes and reddens on one that makes the claim without it.
 
 from __future__ import annotations
 
-import json
 import stat
 from typing import Any, Final
 
 from theurian.domain.review_ingest import bounded_quote
+from theurian.security.json_loading import load_json
 from theurian.security.regular_file import shape_that_is_not_a_regular_file
 
 #: What a reader does about a file under ``.theurian/review/`` that this build
@@ -481,16 +481,14 @@ def repository_named_in(raw: bytes) -> str:
     terminal raw through this clause.
 
     **This parse is the one that already failed, run again inside the handler
-    grading it**, which is why ``RecursionError`` is caught here and not only at
-    ``reader._stored``'s own ``json.loads``. Both calls decode the same bytes at
-    the same depth, so a landed file of 20,000 nested arrays raised a second
-    ``RecursionError`` out of the arm that was composing the refusal about the
-    first -- measured, and the reason a fix applied only at ``_stored`` leaves
-    the run publishing nothing.
+    grading it**, so it goes through the same nesting ceiling as
+    ``reader._stored``'s. When each caught its own ``RecursionError``, a fix at
+    ``_stored`` alone left a landed file of 20,000 nested arrays raising a
+    second one out of the arm composing the refusal about the first (measured).
     """
     try:
-        parsed = json.loads(raw.decode("utf-8"))
-    except (ValueError, UnicodeDecodeError, RecursionError):
+        parsed = load_json(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
         return UNNAMED_REPOSITORY
     if not isinstance(parsed, dict):
         return UNNAMED_REPOSITORY

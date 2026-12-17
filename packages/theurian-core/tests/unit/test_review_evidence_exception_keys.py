@@ -8,7 +8,8 @@ rather than on the complement*, and its measured member was a
 ``except TheurianError``, so ``theurian review ingest`` published no document at
 all. A second face sat inside the handler grading the first:
 ``cures.repository_named_in`` re-parses the same bytes to name the repository,
-so composing the refusal raised the identical error again.
+so composing the refusal raised the identical error again. Both parses now go
+through ``load_json``, whose nesting refusal is a ``ValueError`` (#1042).
 
 **One observable no longer rests on this table at all**, and the difference is
 worth stating where the verdicts are: on ``review ingest``'s rebuild half the run
@@ -80,10 +81,11 @@ _ACCOUNTED: Final[dict[str, str]] = {
         "out-of-range date and an empty string: `ValueError` for each. Re-raised as "
         "one, which the read seam grades"
     ),
-    "cures.py:repository_named_in:(ValueError, UnicodeDecodeError, RecursionError)": (
+    "cures.py:repository_named_in:(ValueError, UnicodeDecodeError)": (
         "best-effort by contract -- it answers `UNNAMED_REPOSITORY` rather than "
-        "raising -- and `RecursionError` is the fix: this parse is the failed one "
-        "repeated inside the arm composing the refusal about it"
+        "raising. `ValueError` covers `load_json`'s nesting refusal, which matters "
+        "because this parse is the failed one repeated inside the arm composing the "
+        "refusal about it"
     ),
     "reader.py:EvidenceReader._read_one:(ValueError, DomainError)": (
         "the codec's shape faults and the domain's invariants, whose messages name a "
@@ -126,11 +128,6 @@ _ACCOUNTED: Final[dict[str, str]] = {
         "listing the publish runs under the write lock; the sentinel compares unequal "
         "to every real fingerprint, so such a leaf is dropped by the same equality "
         "every other transition goes through and `_read_one` is what names it"
-    ),
-    "reader.py:_stored:RecursionError": (
-        "the fix. A `RuntimeError`, so outside every family the caller names and "
-        "outside `TheurianError`; raised as the `ValueError` this function's other "
-        "shape faults already are, which buys the cure the complement arm cannot"
     ),
     # The PascalCase lock-class name is deliberately not spelled in this row: the
     # whole-word token trips `test_connection_claims.py`'s one-process

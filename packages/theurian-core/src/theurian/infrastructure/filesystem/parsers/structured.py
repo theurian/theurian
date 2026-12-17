@@ -17,14 +17,15 @@ from theurian.domain.knowledge import SourceAnchor
 from theurian.domain.ports import NormalizedDocument
 from theurian.domain.values import ContentHash, MediaType
 from theurian.normalization.projection import project_checked
+from theurian.security.json_loading import JsonNestingError, load_json
 from theurian.security.yaml_loading import MAX_YAML_BYTES, load_yaml
 
 #: Keys checked, in order, for a human-facing title.
 _TITLE_KEYS: Final = ("title", "name", "summary", "id")
 
-#: Guards against a JSON document nested deeply enough to exhaust the C parser's
-#: stack. Python's json module raises RecursionError rather than segfaulting, but
-#: a clear limit gives a better message than a stack trace (SEC-8).
+#: The largest JSON document this parser reads, in bytes (SEC-8). A size cap
+#: only: a valid 4 MiB document can nest two million levels deep, so the
+#: nesting bound is ``MAX_JSON_NESTING``, which :func:`load_json` applies.
 MAX_JSON_BYTES: Final = MAX_YAML_BYTES
 
 
@@ -107,12 +108,12 @@ class JsonParser:
 
         text = _decode(data, anchor)
         try:
-            loaded = json.loads(text)
+            loaded = load_json(text)
+        except JsonNestingError as exc:
+            msg = f"{anchor.source_uri} is nested too deeply to parse: {exc}"
+            raise ValueError(msg) from exc
         except json.JSONDecodeError as exc:
             msg = f"{anchor.source_uri} is not valid JSON: {exc}"
-            raise ValueError(msg) from exc
-        except RecursionError as exc:
-            msg = f"{anchor.source_uri} is nested too deeply to parse"
             raise ValueError(msg) from exc
 
         return _document(

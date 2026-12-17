@@ -38,6 +38,7 @@ from theurian.mcp.validation import (
     InputSchemaSet,
     load_input_schemas,
 )
+from theurian.security.json_loading import MAX_JSON_NESTING
 
 CONTEXT_ID = "https://theurian.dev/schemas/mcp/tool-context.schema.json"
 PROBE_TOOL = "probe.tool"
@@ -399,6 +400,18 @@ def test_a_schema_the_metaschema_rejects_refuses_the_whole_load(tmp_path: pathli
     with pytest.raises(InputSchemaError) as caught:
         load_input_schemas(tmp_path)
     assert "Draft 2020-12" in str(caught.value)
+
+
+def test_a_schema_nested_past_the_json_ceiling_is_not_called_invalid_json(
+    tmp_path: pathlib.Path,
+) -> None:
+    _write(tmp_path, "tool-context.schema.json", _context_schema())
+    depth = MAX_JSON_NESTING + 1
+    (tmp_path / "probe-input.schema.json").write_text("[" * depth + "]" * depth, encoding="utf-8")
+    with pytest.raises(InputSchemaError) as caught:
+        load_input_schemas(tmp_path)
+    reason = f"is nested too deeply to parse (more than {MAX_JSON_NESTING} levels of nesting"
+    assert reason in str(caught.value)
 
 
 # -- Bounded refusals (decision 4) -----------------------------------------

@@ -68,6 +68,7 @@ from theurian.infrastructure.filesystem.migration_loader import (
     validate_migration_document,
 )
 from theurian.security import existence
+from theurian.security.json_loading import MAX_JSON_NESTING, JsonNestingError, load_json
 from theurian.security.yaml_loading import load_yaml_mapping
 
 pytestmark = pytest.mark.unit
@@ -2193,14 +2194,14 @@ def test_validator_raises_schema_unreadable_error_for_a_schema_nested_past_the_r
     migration_nested_past_the_recursion_limit` above,
     `security/yaml_loading.py`'s `RecursionError` -> `ValueError`
     translation). `_validator`'s own three `except` clauses around the read
-    (`OSError`, `UnicodeDecodeError`, `json.JSONDecodeError`) do not name
-    `RecursionError`, and neither does the new `except SchemaError` this
-    round wraps around `check_schema` -- `RecursionError` is a
+    (`OSError`, `UnicodeDecodeError`, `json.JSONDecodeError`) did not name
+    `RecursionError`, and neither did the new `except SchemaError` that
+    round wrapped around `check_schema` -- `RecursionError` is a
     `RuntimeError` subclass, not a `jsonschema.exceptions.SchemaError` --
-    so it escapes `_validator` raw. Measured directly: 400 levels of
-    `{"not": {"not": ... {"type": "string"}}}}` reproduces a bare
+    so it escaped `_validator` raw. Measured then: 400 levels of
+    `{"not": {"not": ... {"type": "string"}}}}` reproduced a bare
     `RecursionError: maximum recursion depth exceeded` from
-    `Draft202012Validator.check_schema` today, not `SchemaUnreadableError`.
+    `Draft202012Validator.check_schema`, not `SchemaUnreadableError`.
 
     The installed schema is fixed content shipped with the package, not
     attacker-supplied migration content -- but `_validator`'s own docstring
@@ -2211,34 +2212,30 @@ def test_validator_raises_schema_unreadable_error_for_a_schema_nested_past_the_r
     the identical CP-2 escape every other member of this class was closed
     for.
 
-    The reason is now pinned exactly, not merely the exception type: `_validator`
-    has two separate `except RecursionError` clauses -- this one around
-    `check_schema`, and a second around the earlier `json.loads` call
-    (:func:`test_validator_raises_schema_unreadable_error_for_json_nested_past_the_recursion_limit`
-    below) -- each with its own reason text, and a bare
-    `pytest.raises(SchemaUnreadableError)` cannot tell them apart: deleting
-    either clause on its own leaves *this* test green as long as the other
-    still raises the same type, so the exact string is what actually pins
-    which branch fired. 400 levels is confirmed below to still let
-    `json.loads` itself succeed, so this genuinely drives `check_schema`'s own
-    recursion and not the earlier parse.
+    The reason is pinned exactly, not merely the exception type: the earlier
+    parse refuses a too-deep document with a reason of its own
+    (:func:`test_validator_raises_schema_unreadable_error_for_json_nested_past_the_ceiling`
+    below), and a bare `pytest.raises(SchemaUnreadableError)` cannot tell the
+    two apart. The schema sits one level inside `MAX_JSON_NESTING`, confirmed
+    below to parse, and `check_schema` recursed from 123 levels of `not` on
+    3.13.18 and 3.14.10 alike (2026-12-17) -- so this drives `check_schema`'s
+    own recursion and not the parse.
     """
     _validator.cache_clear()
     schema_dir = tmp_path / "schema"
     schema_file = schema_dir / "migrations" / "migration.schema.json"
     schema_file.parent.mkdir(parents=True)
 
-    depth = 400
     nested: dict[str, Any] = {"type": "string"}
-    for _ in range(depth):
+    for _ in range(MAX_JSON_NESTING - 1):
         nested = {"not": nested}
     text = json.dumps(nested)
     schema_file.write_text(text)
 
     try:
-        json.loads(text)
-    except RecursionError:
-        pytest.fail("fixture must let json.loads succeed, so only check_schema recurses")
+        load_json(text)
+    except JsonNestingError:
+        pytest.fail("fixture must pass the ceiling, so only check_schema recurses")
 
     try:
         with pytest.raises(SchemaUnreadableError) as excinfo:
@@ -2252,52 +2249,27 @@ def test_validator_raises_schema_unreadable_error_for_a_schema_nested_past_the_r
     )
 
 
-def test_validator_raises_schema_unreadable_error_for_json_nested_past_the_recursion_limit(
+def test_validator_raises_schema_unreadable_error_for_json_nested_past_the_ceiling(
     tmp_path: Path,
 ) -> None:
-    """Mutation survivor: `_validator`'s *other* `RecursionError` clause --
-    the one wrapping `json.loads(text)` itself, item 4's `json.loads` leg in
-    `_validator`'s own docstring -- had no test reaching it specifically.
-    Every existing recursion test in this file drives `check_schema`'s
-    recursion (the sibling test immediately above, confirmed there to leave
-    `json.loads` succeeding at that depth) or a *migration* document's own
-    recursion one call site over
-    (`test_load_migrations_raises_migration_error_for_a_migration_nested_past_the_recursion_limit`),
-    never the schema file's own JSON parse. Deleting the `except
-    RecursionError` clause around `json.loads` entirely left the whole suite
-    green, because nothing here ever fed `_validator` a document whose
-    *parse* -- not its `check_schema` walk -- exhausts the recursion limit.
+    """The schema file's own parse, past `MAX_JSON_NESTING`: item 4's JSON leg.
 
-    20,000 levels of bare `[`/`]` mirrors the depth
-    `test_parsers.py::test_json_parser_names_the_source_uri_for_a_document_nested_past_the_recursion_limit`
-    already uses to drive the identical `json.loads` `RecursionError` one
-    layer down, well past the 400 levels that trip `check_schema` on this
-    interpreter. A JSON array, not an object: `_validator`'s
-    `isinstance(schema, dict)` check runs only after `json.loads` returns, so
-    a document that never finishes parsing never reaches it -- this exercises
-    the parse itself, not the object-type refusal item 3 covers.
-
-    The reason is pinned exactly to this branch's own text ("the JSON
-    document nests past the parser's safe recursion depth"), distinct from
-    `check_schema`'s branch ("the schema nests past check_schema's safe
-    recursion depth") the sibling test above now pins with the identical
-    exactness -- the two `except RecursionError` clauses are otherwise
-    indistinguishable by exception type alone, which is exactly how a
-    mutation deleting either one survived.
+    Its `RecursionError` clause was a mutation survivor -- deleting it left the
+    suite green, because every recursion test here drove `check_schema` (the
+    sibling above) or a *migration* document
+    (`test_load_migrations_raises_migration_error_for_a_migration_nested_past_the_recursion_limit`).
+    The ceiling's `JsonNestingError` lands on the `JSONDecodeError` arm, and
+    the exact text below is the ceiling's, naming the bracket that crossed it.
+    A JSON array, not an object, so the parse itself is what refuses and not
+    item 3's object-type check.
     """
     _validator.cache_clear()
     schema_dir = tmp_path / "schema"
     schema_file = schema_dir / "migrations" / "migration.schema.json"
     schema_file.parent.mkdir(parents=True)
 
-    deep = "[" * 20_000 + "]" * 20_000
-    schema_file.write_text(deep)
-
-    try:
-        json.loads(deep)
-        pytest.fail("fixture must actually reproduce json.loads RecursionError")
-    except RecursionError:
-        pass
+    depth = MAX_JSON_NESTING + 1
+    schema_file.write_text("[" * depth + "]" * depth)
 
     try:
         with pytest.raises(SchemaUnreadableError) as excinfo:
@@ -2307,7 +2279,8 @@ def test_validator_raises_schema_unreadable_error_for_json_nested_past_the_recur
 
     assert str(excinfo.value) == (
         f"{str(schema_file)!r} could not be read: "
-        f"the JSON document nests past the parser's safe recursion depth"
+        f"more than {MAX_JSON_NESTING} levels of nesting: "
+        f"line 1 column {MAX_JSON_NESTING + 1} (char {MAX_JSON_NESTING})"
     )
 
 
@@ -3034,17 +3007,18 @@ def test_a_migration_file_rejected_by_the_schema_still_names_the_file(project: P
 # unbounded echo is what recurses, and the traceback says so verbatim:
 # "maximum recursion depth exceeded while getting the repr of an object".
 #
-# That budget is CPython's C recursion limit, not `sys.setrecursionlimit`:
+# On 3.13 that budget is CPython's C recursion limit, not `sys.setrecursionlimit`:
 # `repr` of a nested dict is unaffected by the Python limit (checked directly
 # at limits 100 through 100,000), so the depth at which this fires is set by
 # `Py_C_RECURSION_LIMIT` minus whatever the ambient call stack has already
-# consumed. Hence two tests at two ambient depths.
+# consumed. Hence two tests at two ambient depths. On 3.14 the budget is the
+# thread's stack, and `repr` renders 34,704 levels on its 8 MiB main thread
+# (measured 2026-12-16, #1042).
 
-#: A nesting depth past what this interpreter can render at *any* plausible
-#: ambient stack depth. The premise test below is what keeps this honest: it
-#: fails loudly if an interpreter ever renders it, which would mean these two
-#: tests had quietly stopped exercising #291 at all.
-_DEEPER_THAN_THE_INTERPRETER_CAN_RENDER = 20_000
+#: Past what `repr` rendered on 3.13 (9,997 levels), though not on 3.14. Both
+#: tests below match the depth guard's own words, so they fail on either
+#: interpreter if the guard stops firing, whether or not `repr` would recurse.
+_FAR_PAST_THE_DOCUMENT_CEILING = 20_000
 
 #: Levels of the interpreter's C recursion budget the ambient-depth test burns
 #: before it calls. The shape issue #291's own harness used, and the dimension
@@ -3092,18 +3066,6 @@ def _burn_c_recursion_budget(frames: int, call: Callable[[], None]) -> None:
     list(map(lambda _: _burn_c_recursion_budget(frames - 1, call), [0]))  # noqa: C417 - see above
 
 
-def test_the_nesting_depth_the_recursion_tests_use_really_does_defeat_repr() -> None:
-    """A premise of the two tests below, not a claim about Theurian.
-
-    Both assert that a document too deep to render is diagnosed as a document
-    fault. If an interpreter ever renders `_DEEPER_THAN_THE_INTERPRETER_CAN_RENDER`
-    levels, both would pass without the recursion ever happening -- green, and
-    testing nothing. This is the assertion that fails first and says so.
-    """
-    with pytest.raises(RecursionError):
-        repr(_nested(_DEEPER_THAN_THE_INTERPRETER_CAN_RENDER))
-
-
 def test_a_deeply_nested_document_is_a_document_fault_not_a_broken_installation() -> None:
     """Issue #291, at ambient depth zero -- a direct call.
 
@@ -3115,11 +3077,12 @@ def test_a_deeply_nested_document_is_a_document_fault_not_a_broken_installation(
     what every other document fault at this seam already raises.
 
     `SchemaUnreadableError` is not a `MigrationError` subclass, so this
-    `pytest.raises` genuinely excludes today's answer rather than accepting it.
+    `pytest.raises` excludes that answer; the `match` excludes the schema's own
+    `MigrationError`, which is what 3.14 answered with the depth guard disabled.
     """
-    document = _deeply_nested_document(_DEEPER_THAN_THE_INTERPRETER_CAN_RENDER)
+    document = _deeply_nested_document(_FAR_PAST_THE_DOCUMENT_CEILING)
 
-    with pytest.raises(MigrationError):
+    with pytest.raises(MigrationError, match=f"more than {MAX_DOCUMENT_NESTING} levels deep"):
         validate_migration_document(document, real_schema_root())
 
 
@@ -3144,14 +3107,14 @@ def test_a_deeply_nested_document_is_a_document_fault_from_an_already_consumed_s
     measuring the document, holds at every ambient depth; one that tunes a
     threshold does not.
     """
-    document = _deeply_nested_document(_DEEPER_THAN_THE_INTERPRETER_CAN_RENDER)
+    document = _deeply_nested_document(_FAR_PAST_THE_DOCUMENT_CEILING)
     previous_limit = sys.getrecursionlimit()
     # The burn spends Python frames as well as C budget; raising the Python
     # limit keeps this test measuring the C budget and not the harness.
     sys.setrecursionlimit(previous_limit + 10 * _AMBIENT_FRAMES)
 
     try:
-        with pytest.raises(MigrationError):
+        with pytest.raises(MigrationError, match=f"more than {MAX_DOCUMENT_NESTING} levels deep"):
             _burn_c_recursion_budget(
                 _AMBIENT_FRAMES,
                 lambda: validate_migration_document(document, real_schema_root()),
