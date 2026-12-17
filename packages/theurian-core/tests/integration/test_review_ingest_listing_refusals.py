@@ -164,3 +164,34 @@ def test_ingest_refuses_an_unlistable_review_directory_as_build_does_without_fet
         )
         == before
     )
+
+
+@pytest.mark.parametrize(
+    ("command", "phrases"),
+    [
+        (
+            "ingest",
+            (
+                "cannot be read or written or is a looping link",
+                "something other than a directory stands at `.theurian/review`",
+            ),
+        ),
+        (
+            "build",
+            (
+                "cannot store or that is a looping link (the message names the file)",
+                "something other than a directory standing at .theurian/review",
+            ),
+        ),
+    ],
+)
+def test_the_help_names_a_looping_record_and_a_review_root_that_is_not_a_directory(
+    command: str, phrases: tuple[str, ...]
+) -> None:
+    """#1176: each help's closed list of exit-1 causes omitted both refusals."""
+    result = runner.invoke(app, ["review", command, "--help"], catch_exceptions=False)
+
+    assert result.exit_code == 0
+    collapsed = " ".join(result.stdout.split())
+    for phrase in phrases:
+        assert phrase in collapsed, f"`review {command} --help` does not say {phrase!r}"

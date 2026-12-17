@@ -448,8 +448,9 @@ def review_ingest(
     recorded version floor or unauthenticated, a recorded bound was reached,
     `.theurian/config.yaml` cannot be read or names a value this build does not
     recognise, a file already under `.theurian/review/` cannot be read or
-    written, or that directory, or an entry on its first two levels, cannot be
-    examined or is a looping link; and **both** when the records landed and the
+    written or is a looping link, or that directory, or an entry on its first
+    two levels, cannot be examined or is a looping link, or something other than
+    a directory stands at `.theurian/review`; and **both** when the records landed and the
     rebuild that follows them did not. The `{error, remedy}` shape carries no
     `clean` field at all, so a caller scripting `--json | jq .clean` has to allow
     for a run that published nothing on stdout. 4 when a path under `.theurian/`
@@ -622,9 +623,10 @@ def review_build(as_json: JsonOption = False) -> None:
     publish gets. Deleting files under .theurian/review/ is the only retention
     remedy there is, so a rebuild that refused there would go on serving the records
     you removed. 1 when
-    the store was not rebuilt -- a record this build cannot store (the message
-    names the file), a .theurian/review/, or an entry on its first two levels, that
-    cannot be examined or is a looping link (the message names it), a corpus that
+    the store was not rebuilt -- a record this build cannot store or that is a
+    looping link (the message names the file), a .theurian/review/, or an entry on
+    its first two levels, that cannot be examined or is a looping link (the message
+    names it), something other than a directory standing at .theurian/review, a corpus that
     is still there when this build reaches its
     publish while the build has nothing left it can publish from it (its whole read
     went stale, or it read nothing while records were landing; either way something
