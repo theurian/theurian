@@ -276,6 +276,31 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   `ensure_token` already refused it as a link. This is not a loop; it moved out
   of the loop list above.
 
+- **Two released entries said non-strict `Path.resolve()` "never stats"; it
+  lstats each component and swallows the failure**
+  ([#1165](https://github.com/theurian/theurian/issues/1165)). `[0.2.0]`'s
+  *Fixed* entry for #551, #388 and #389 and `[0.1.0.dev13]`'s *Fixed* entry for
+  #100 give that as the reason `ProjectPaths.index_for` lets an over-long
+  `indexBuildId` through. On CPython 3.13.18 a ten-component path ending in a
+  256-byte name made ten `lstat` calls, the last raising `ENAMETOOLONG`, and
+  `resolve()` returned the path. What those entries say the CLI did is
+  unchanged; only the reason was wrong. They stand as the record of their
+  releases; the four comments and docstrings that repeated it are corrected in
+  place.
+
+- **`[0.1.0.dev0]`'s account of why `embeddingModel` left the search outcome is
+  not settled by any surviving record**
+  ([#1019](https://github.com/theurian/theurian/issues/1019)). Its *Changed*
+  entry says the field moved "because it was the same value for every query
+  against one index". The same squash,
+  [#32](https://github.com/theurian/theurian/pull/32), wrote a test docstring
+  saying instead that it "used to be reported empty when the dense retriever
+  found nothing". The pull request has no comments or reviews and mentions the
+  field only in a wire table, and no work log records why it moved. The entry
+  stands as the record of that release; the source and test docstrings no
+  longer state either history. The schema description still does, and moves
+  with [#1017](https://github.com/theurian/theurian/issues/1017).
+
 ### Fixed
 
 - **`theurian ingest` now reports a source file over the 8 MiB size cap as a

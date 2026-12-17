@@ -4488,13 +4488,15 @@ them — the residual T-17a records for that build flavor. Read the gate's *own*
 guarantee as "no stage computes a number from a withheld *row*", which is what
 the gate verifies; the trigger is what makes the stronger "the withdrawn document
 has no effect on any published number" true outside those residuals, by taking
-the document out of the build. The claim is also about three of
-the five tools rather than all of them, and two of the three name exceptions:
+the document out of the build. The claim is also one this entry makes for three
+tools, `knowledge.search`, `knowledge.get` and `knowledge.status`, and two of the
+three name exceptions:
 `knowledge.search` publishes the two build identities above, which move, and
 `knowledge.status` holds it for four of its six fields and publishes two that
 move — `stateHash` and `appliedMigrations` — each exempt by a decision recorded in
-that tool's response schema and pinned as an exact set by a test; see *The
-equality covers three tools, and two of them name their exceptions*, below.
+that tool's response schema and pinned as an exact set by a test; see *This
+entry asserts the equality for three tools, and two of them name their
+exceptions*, below.
 
 **Corrected in place.** These two paragraphs said the property was that "every
 published value equals what the same query would return had the withheld
@@ -4607,9 +4609,9 @@ document or one bit encoded in a token count.
 
 **Corrected in place.** This paragraph scoped neither field's sameness to the
 query text. A request parameter moves both: `includeUnapproved: true` against a
-build without drafts takes the unranked path, where `stale` is null, and
-`embeddingModel` is empty unless `useDense` is set
-([#1000](https://github.com/theurian/theurian/issues/1000)).
+build without drafts takes the unranked path, where `stale` is null and
+`embeddingModel` is empty; on the ranked path `embeddingModel` is empty unless
+`useDense` is set ([#1000](https://github.com/theurian/theurian/issues/1000)).
 
 `Resolved`, the value object the gate returns, is **not** a capability token and
 this entry no longer claims it is. Python offers no way to make a type
@@ -4618,8 +4620,8 @@ narrower and still worth having: the three published numbers are read off one
 object built in one of two named places. The claim that carries the security
 property is the ordering above, not the type.
 
-**The equality covers three tools, and two of them name their exceptions.** It
-is asserted end to end for `knowledge.search`
+**This entry asserts the equality for three tools, and two of them name their
+exceptions.** It is asserted end to end for `knowledge.search`
 (`test_a_withheld_document_changes_nothing_a_caller_can_see`), which exempts the
 two build identities `indexBuildId` and `snapshotId` by name and asserts they are
 exactly the `retrieval` fields that differ; since round eight for `knowledge.get`,
@@ -6465,7 +6467,7 @@ the dense path, which T-6 enumerates as the second member of that class.
 >   revision that apply withdrew. Its reach: query-independent — the published
 >   value is the pointer's own, `includeUnapproved` decides only whether the ranked
 >   path answers at all, and nothing a query matched reaches it, so no probe varies
->   it; at most one bit per withdrawing apply; observable only by a caller who
+>   the bit; at most one bit per withdrawing apply; observable only by a caller who
 >   reads `indexBuildId` before and after that apply, and a `theurian index build`
 >   between the two reads moves it too; and it carries none of the withdrawn
 >   revision's bytes, nor, when the apply withdrew more than one revision, which

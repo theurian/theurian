@@ -1942,7 +1942,7 @@ async def test_capabilities_report_what_is_and_is_not_built(registry: ProjectReg
         "survived the whole suite (#129)."
     )
     assert result["capabilities"]["writeTools"] is True, (
-        "the two write-intent tools (knowledge.proposeChange, "
+        "ADR-0032's write-intent tools (knowledge.proposeChange, "
         "knowledge.generateMigrationDraft) are registered, so ADR-0032 decision 5 "
         "flips this flag in the same commit that registers the first one -- a flag "
         "that lagged its feature would ship a false answer to a security question "
@@ -4317,10 +4317,8 @@ async def test_a_query_matching_only_withheld_content_is_indistinguishable_from_
     usedTokens: 46`` *states* that something matched and may not be read, which
     is the truth oracle sequential extraction needs.
 
-    ``useDense=True`` is covered because ``embeddingModel`` was a fourth channel
-    on top of the count, the token total and the mode: it used to be reported
-    empty when the dense retriever found nothing, so it flipped on a withheld
-    dense hit — one bit per query, and no flag required to read it.
+    ``useDense=True`` is covered because ``embeddingModel`` is one more field of
+    the compared block, and it must not depend on what a query matched.
 
     The claim is about the *content* of the response and nothing else. T-17
     records timing as a standing residual: a withheld candidate still costs a

@@ -1992,12 +1992,12 @@ class ProjectPaths:
         # Resolving succeeded, and that is **all** it establishes. This said "the
         # returned path is one the OS will accept -- a caller's later `is_file()`
         # cannot raise the error just converted", and #388 measured it false:
-        # `Path.resolve()` in non-strict mode never stats, so an
-        # `index_build_id` of 234 characters or more (15 + 234 + 7 past a
-        # 255-byte `NAME_MAX`) comes back from here as a `Path` whose first
-        # `os.stat` raises `OSError` errno 63, `ENAMETOOLONG`. CPython 3.13's
-        # `Path.is_file()` re-raised it; 3.14's answers `False` (#1042), and
-        # `theurian.security.existence`'s predicates raise it on both.
+        # `Path.resolve()` in non-strict mode lstats each component and swallows
+        # its `lstat` failures, so an `index_build_id` of 234 characters or more
+        # (15 + 234 + 7 past a 255-byte `NAME_MAX`) comes back from here as a
+        # `Path` whose first `os.stat` raises `OSError` errno 63, `ENAMETOOLONG`.
+        # CPython 3.13's `Path.is_file()` re-raised it; 3.14's answers `False`
+        # (#1042), and `theurian.security.existence`'s predicates raise it on both.
         # Callers therefore grade `OSError` beside `TheurianError` at the probe,
         # and which of them do is derived from the source rather than listed:
         # `test_derived_state_value_envelope.py`'s

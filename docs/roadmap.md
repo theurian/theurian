@@ -478,10 +478,11 @@ approval*, Theurian's responsibility is exactly three things:
 3. **Distribute what approval recorded.** A human's Git merge is the intended —
    not the enforced — route to `approved`, and then every agent sees the same
    truth. What is enforced is that no MCP tool writes **approved knowledge** —
-   the phrasing matters since ADR-0032, because two MCP tools do now write, and
-   what they write is a proposal directory. `migrate apply` will still apply an
-   uncommitted migration a same-UID process put in `.theurian/migrations/`
-   (T-15's recorded residual, and Phase B's Security row carries it).
+   the phrasing matters since ADR-0032, because the write-intent MCP tools do
+   now write, and what they write is a proposal directory. `migrate apply` will
+   still apply an uncommitted migration a same-UID process put in
+   `.theurian/migrations/` (T-15's recorded residual, and Phase B's Security row
+   carries it).
 
 **Sequencing, assignment, and progress state do not live in Theurian.** Starting
 an implementation agent once a spec is approved is the caller's job — a human, an
@@ -514,9 +515,9 @@ understates it: see Phase 0's `#119` rows for the four-part shape.
 **① and ③ have since shipped**, and the `*` markers below are kept as the
 diagram's own legend rather than re-keyed per change: ③ closed with #119 in
 Phase 0, and ① with [ADR-0032](adr/0032-the-write-intent-mcp-tool-surface.md) in
-Phase B slice B4 — the `WR` node's two tools are `knowledge.proposeChange` and
-`knowledge.generateMigrationDraft`, and the edge it draws to Git is the whole of
-what they reach.
+Phase B slice B4, which registered `knowledge.proposeChange` and
+`knowledge.generateMigrationDraft` as the `WR` node's tools; the edge that node
+draws to Git is the whole of what they reach.
 
 ```mermaid
 flowchart TB
