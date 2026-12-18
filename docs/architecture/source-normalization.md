@@ -1,6 +1,8 @@
 # Source normalization
 
-How bytes become canonical knowledge. Decision record:
+How source bytes become the normalized documents `theurian ingest` returns in
+its in-memory report. Canonical knowledge is written only by a migration applied
+with `theurian migrate apply`. Decision record:
 [ADR-0010](../adr/0010-three-layer-knowledge-model.md).
 
 ## Parse, never interpret
@@ -36,7 +38,7 @@ judgement happens later, explicitly, and leaves a record.
 
 The reason is provenance: a normalized document must be reproducible from its
 source bytes. If normalization involved a model, the same input would produce
-different canonical records on different days, and the content hash — which every
+different normalized documents on different days, and the content hash — which every
 downstream guarantee rests on — would mean nothing.
 
 ## The output
@@ -44,7 +46,7 @@ downstream guarantee rests on — would mean nothing.
 ```python
 NormalizedDocument(
     title="Authentication and authorization policy",
-    body="...",                    # text projection, for lexical search
+    body="...",                    # the source text (Markdown: without front matter)
     content_type=MediaType("text/markdown"),
     content_hash=ContentHash(...),  # over the body bytes, exactly
     anchors=(SourceAnchor(...),),   # at least one
