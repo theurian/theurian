@@ -613,8 +613,10 @@ def test_the_canonical_read_count_is_the_ranking_length_and_so_the_withheld_coun
     * **residual #2, an unreadable pointer** -- a transient fault at the pointer
       read leaves nothing to taint, so once it clears the stale build can stay
       served;
-    * **residual #2, a refused unlink of the orphaned copy** -- it escapes the
-      purge ahead of the taint, which can leave the stale build served (#1237, open);
+    * **residual #2, a refused unlink of the orphaned copy** -- since #1237's
+      fix it no longer skips the taint, so it can leave the stale build served
+      only when the taint write is refused too, which is the refused taint write
+      above;
     * **residual #2, a faulted provenance read at ``migrate apply``'s purge gate**
       -- it skips the purge as a benign ``untrusted-source-index`` and can leave the
       stale build served (#1244, open).
