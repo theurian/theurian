@@ -74,8 +74,8 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   no advisory. Core 0.6.0 installs on 3.14 and carries the unfixed check.
   Upgrading does not taint a pointer an earlier purge left untainted, so an
   affected installation runs `theurian index build` to replace that build. A
-  transient fault at the build's open or at the pointer read still ends the
-  purge untainted, on 3.13 too ([#1235](https://github.com/theurian/theurian/issues/1235)).
+  transient fault at the build's open or first read, or at the pointer read,
+  still ends the purge untainted, on 3.13 too ([#1235](https://github.com/theurian/theurian/issues/1235)).
 
 ### Added
 

@@ -974,8 +974,9 @@ def _prepare(connection: sqlite3.Connection, database_path: Path) -> None:
     permissions face never arrives here at all. A database at mode ``0000``
     fails at ``sqlite3.connect``, outside this conversion, and the CLI's own
     backstop grades it (measured 2026-09-06, ``SQLITE_CANTOPEN``). A state
-    directory that refuses even the lookup fails earlier still, on each opener's
-    own route (measured 2026-12-18 with the database's directory at mode ``000``).
+    directory that refuses even the lookup never reaches this conversion either,
+    and fails on each opener's own route (measured 2026-12-18 with the database's
+    directory at mode ``000``).
     The read opener fails at :func:`open_read_connection`'s existence probe,
     which raises ``OSError``. The write opener fails in :func:`_connect`: on 3.13
     :func:`_database_path_shape`'s ``is_dir()`` raises ``PermissionError``, and
