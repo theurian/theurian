@@ -1110,6 +1110,14 @@ Still owed, with the issue that will satisfy it:
   through `includeUnapproved`, unscanned because reading a withheld row into a
   published count is the T-17 shape; and a superseded revision, unscanned while
   it remains in the store, which is why the remedy rotates before it supersedes.
+
+  > **Amended 2026-12-18 ([#1068](https://github.com/theurian/theurian/issues/1068)).**
+  > The bullet above says the build reaches content that entered through
+  > `theurian ingest`. Ingest stores no content, as the bullet itself says
+  > further on; content reaches the store in a migration that came through
+  > `accept` or was placed by hand. The same correction is recorded under T-15's
+  > decision in the [threat model](../security/threat-model.md).
+
 - ~~**Name hygiene in refusal messages**~~
   ([#360](https://github.com/theurian/theurian/issues/360),
   [#339](https://github.com/theurian/theurian/issues/339)) — **shipped in PR

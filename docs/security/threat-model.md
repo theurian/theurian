@@ -6935,8 +6935,10 @@ ceiling, and this residual is the counterpart channel to that narrowing, which i
 why it is recorded here rather than folded into a performance note.
 
 **Grading, stated rather than assumed.** Medium as an *entry* — the residual after
-its controls, accepted on #119 (below), its flattening unowned since the tracker
-sweep closed #338 on 2026-09-05 — because the value is content-independent,
+its controls, its scan term accepted on #119 (below) and both terms in
+[ADR-0025](../adr/0025-sensitivity-is-enforced-before-0-1-0-stable.md)'s Neutral
+consequences, its flattening unowned since the tracker sweep closed #338 on
+2026-09-05 — because the value is content-independent,
 the reach is bounded and recorded, recovery has not been demonstrated, and the
 term sits thousands of rows below the only end-to-end floor this model has
 measured. It would be High if the quantity moved with what a withheld row *says*,
