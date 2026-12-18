@@ -6850,7 +6850,7 @@ named there. The qualification above applies to a build that still holds withdra
 rows — the pre-purge window, and the one request in flight across the swap — not
 to what a caller reads once the purge has published.
 
-#### T-22 — The canonical index does not carry the gate's column, so a read's cost grows with the rows it withholds (Information disclosure, Medium — accepted residual, measured; flattening owned by #338)
+#### T-22 — The canonical index does not carry the gate's column, so a read's cost grows with the rows it withholds (Information disclosure, Medium — accepted residual, measured; no phase owns the flattening, whose analysis is on #338, closed 2026-09-05 by the tracker sweep)
 
 Class: **the canonical index does not carry the gate's column.** Named by root
 cause, and it is *not* a face of T-17a. T-17a is *the index still holds the
@@ -6923,7 +6923,8 @@ ceiling, and this residual is the counterpart channel to that narrowing, which i
 why it is recorded here rather than folded into a performance note.
 
 **Grading, stated rather than assumed.** Medium as an *entry* — the residual after
-its controls and its recorded deferral — because the value is content-independent,
+its controls, accepted on #119 (below), its flattening unowned since the tracker
+sweep closed #338 on 2026-09-05 — because the value is content-independent,
 the reach is bounded and recorded, recovery has not been demonstrated, and the
 term sits thousands of rows below the only end-to-end floor this model has
 measured. It would be High if the quantity moved with what a withheld row *says*,
@@ -6985,8 +6986,8 @@ large its content is. Live in shipped Core 0.2.2; closed in 0.2.3.
 by keeping the rows out of the build. T-22 is *the canonical index does not carry
 the gate's column* — a per-above-ceiling-row **count** term on a non-indexed
 `sensitivity` predicate (0.20 µs/row on the scan, 0.54 µs/row on
-`knowledge.status`'s counts; flattening owned by
-[#338](https://github.com/theurian/theurian/issues/338)). This is a third,
+`knowledge.status`'s counts; no phase owns the flattening, and its analysis is
+on #338, closed 2026-09-05 by the tracker sweep). This is a third,
 distinct thing: not a statistic and not a count, but a **per-item body
 materialisation** on the pointer-row read, whose cost is the withheld item's own
 body size rather than a slope over how many rows the corpus withholds. The
@@ -8692,7 +8693,7 @@ fix.
 | T-19 | A repository ships a doctored `.theurian/state/` served without a local build | I | Critical | Closed in 0.1.0.dev4 — out-of-tree `BuildProvenance` anchor, enforced at every serve path (GHSA-266v-fcj2-qggx, ADR-0004, SEC-7) |
 | T-20 | A body file shared across two revisions is served past the status gate | I | Critical | Closed in 0.1.0.dev5 — whole-set refusal keyed on body filesystem identity (`st_dev`/`st_ino`), `DuplicateContentFileError` (GHSA-w5cm-cqf9-vm7r) |
 | T-21 | An alias key colliding with a live item id resolves a withheld item to an approved item's authority | I | Critical | Closed in 0.1.0.dev6 — non-resolving `get_item_exact` on the read gate (body-free `get_item_exact_metadata` since 0.2.3, T-26), plus a whole-set write refusal (`AliasItemCollisionError`, `deprecated` exempt); ranked face held by T-18 (GHSA-vx8x-rjfj-9x54) |
-| T-22 | A canonical read's cost grows with the above-ceiling rows it withholds | I | Medium | Accepted residual, measured (0.20 µs/row on the scan, 0.54 µs/row on `knowledge.status`'s counts); flattening owned by [#338](https://github.com/theurian/theurian/issues/338), acceptance recorded on #119 |
+| T-22 | A canonical read's cost grows with the above-ceiling rows it withholds | I | Medium | Accepted residual, measured (0.20 µs/row on the scan, 0.54 µs/row on `knowledge.status`'s counts); no phase owns the flattening (analysis on #338, closed 2026-09-05 by the tracker sweep), acceptance recorded on #119 |
 | T-23 | A revision's served content drifts under an unchanged revision id, and a stale index serves it past the gate | I | Critical | Closed in 0.1.0.dev13 — serve gate keyed on `served_content_hash(title, body)` both sides, `INDEX_SCHEMA_VERSION` 6 → 7 forced rebuild; a new face of the derived-state-trust class T-19 (GHSA-3f65-gr36-qqx8); leaf-excerpt only, the `raptorPath[].title` face stays the T-17a residual (GHSA-97q9-xxfg-33r6) |
 | T-24 | A repository ships its own `.theurian/review/` and a local build serves it as review history | T | Medium | Accepted residual, recorded. SEC-15's triple on every row, and the promotion path out of the untrusted plane — ADR-0033's candidate generator, since slice B5 — ends at an unapproved proposal a human reads; the tool description and response schema state that the T-19 check is on the *store* and never on who wrote the records. Verifying evidence provenance is unowned, adjacent to [#575](https://github.com/theurian/theurian/issues/575) |
 | T-25 | An MCP error response names the operator's resolved filesystem layout | I | High | Closed in 0.2.0 — GHSA-923w-f36f-jcfq. Constant refusals interpolating nothing across both tool boundaries, executable cures from fixed vocabulary; pinned by the raise-site population test, the no-resolved-form response sweep and the executable-cure ratchet |
