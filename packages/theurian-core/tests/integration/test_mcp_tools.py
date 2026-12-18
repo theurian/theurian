@@ -7624,7 +7624,7 @@ async def test_the_search_integrity_count_is_answered_by_a_covering_index(
             f"idx_migration_history_sequence(project_id, sequence): {fragment!r} is missing. "
             f"SQLite planned:\n{plan}\n"
             "Without that seek the read walks every project's migration entries -- a cost the "
-            "corpus can move, reopening the O(withheld) channel #158 and #19 closed (SEC-13)."
+            "corpus can move."
         )
 
 
