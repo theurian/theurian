@@ -111,7 +111,7 @@ def test_float_uses_repr_which_round_trips() -> None:
 
 
 def test_nested_values_carry_their_key_path() -> None:
-    """A bare value dump would lose the context that makes it findable."""
+    """A bare value dump would lose the key path that gives a value its context."""
     projected = project({"outcomes": {"failure": {"code": "CANCELLATION_NOT_ALLOWED"}}})
     assert projected == "outcomes.failure.code: CANCELLATION_NOT_ALLOWED"
 
@@ -130,7 +130,8 @@ def test_a_bare_scalar_gets_a_placeholder_path() -> None:
 
 
 def test_non_string_keys_render_through_the_scalar_function() -> None:
-    """YAML permits non-string keys; Python's repr must not reach the index."""
+    """YAML permits non-string keys; Python's `None` and `True` spellings must not
+    reach the projection."""
     assert project({1: "a", None: "b", 2.5: "c"}) == "1: a\nnull: b\n2.5: c"
     assert project({True: "flag"}) == "true: flag"
 
@@ -139,7 +140,7 @@ def test_non_string_keys_render_through_the_scalar_function() -> None:
 
 
 def test_excessive_nesting_is_marked_not_dropped() -> None:
-    """A projection that silently omits content would make search miss text the
+    """A projection that silently omits content would not represent text the
     document actually contains."""
     deep: dict[str, object] = {"leaf": "bottom"}
     for _ in range(MAX_DEPTH + 5):
