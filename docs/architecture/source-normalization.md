@@ -228,7 +228,7 @@ sequenceDiagram
 ```
 
 Content-hash comparison is the cheap early exit: touching a file without changing
-it costs one hash, not a reparse and a reindex.
+it costs one hash, not a reparse.
 
 ## Failure isolation
 

@@ -12,8 +12,8 @@ make the other 199 unavailable, so a parse failure becomes a value in the report
 rather than an exception that unwinds the walk.
 
 **Unchanged files cost one hash.** Touching a file without changing it must not
-trigger a reparse and a reindex, so content hashes from the previous run are
-compared before any parsing happens.
+trigger a reparse, so content hashes from the previous run are compared before
+any parsing happens.
 """
 
 from __future__ import annotations
@@ -125,7 +125,7 @@ class IngestionService:
         content_hash = ContentHash.of_bytes(data)
         if request.known_hashes.get(relative) == content_hash.value:
             # The cheap early exit: touching a file without changing it costs
-            # one hash, not a reparse and a reindex.
+            # one hash, not a reparse.
             report.unchanged.append(relative)
             return
 
