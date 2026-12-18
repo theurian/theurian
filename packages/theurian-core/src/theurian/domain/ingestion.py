@@ -92,11 +92,12 @@ class IngestedDocument:
 
     @property
     def searchable_text(self) -> str:
-        """Body plus projection, which is what lexical search indexes.
+        """Body plus projection.
 
-        A structured document's body is often thin -- an OpenAPI file's prose is
-        a few descriptions -- so searching the body alone would miss most of what
-        the document actually says.
+        Nothing in shipped code calls this; ADR-0020 records the intended use,
+        lexical search over the projection. A structured document's body is often
+        thin -- an OpenAPI file's prose is a few descriptions -- so searching the
+        body alone would miss most of what the document actually says.
         """
         if self.text_projection is None:
             return self.body

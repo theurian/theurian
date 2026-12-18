@@ -84,7 +84,7 @@ MAX_PROJECTION_CHARS: Final = 2 * 1024 * 1024
 #: that this ceiling is what fires: reaching it costs 0.6 s.
 MAX_PROJECTION_NODES: Final = 1_000_000
 
-#: Marks where the projection stopped, so truncation is visible in the indexed
+#: Marks where the projection stopped, so truncation is visible in the projected
 #: text rather than inferred from its absence.
 DEPTH_MARKER: Final = "[truncated: nesting limit]"
 SIZE_MARKER: Final = "[truncated: size limit]"
@@ -222,9 +222,11 @@ def project_checked(
 ) -> str:
     """Project, raising rather than truncating when a limit is exceeded.
 
-    Used where silent truncation would be wrong -- ingesting a document whose
-    projection does not fit is a document Theurian cannot faithfully index, and
-    saying so beats indexing a fraction of it.
+    For a caller where silent truncation would be wrong: a document whose
+    projection does not fit is one Theurian cannot faithfully represent, and
+    saying so beats projecting a fraction of it. Nothing in shipped code reaches
+    it -- its one caller, ``build_projection``, has none; ingestion calls
+    :func:`project`, which truncates.
 
     The *character* budget raises on the same documents it always did -- the
     walk stops the moment that budget is passed, and that is exactly when the
