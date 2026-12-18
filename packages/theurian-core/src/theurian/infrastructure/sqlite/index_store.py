@@ -376,9 +376,13 @@ def _connect_to(path: Path, *, read_only: bool) -> sqlite3.Connection:
     connection = (
         sqlite3.connect(read_only_uri(path), uri=True) if read_only else sqlite3.connect(path)
     )
-    connection.row_factory = sqlite3.Row
-    for pragma in CONNECTION_PRAGMAS:
-        connection.execute(pragma)
+    try:
+        connection.row_factory = sqlite3.Row
+        for pragma in CONNECTION_PRAGMAS:
+            connection.execute(pragma)
+    except BaseException:
+        connection.close()  # a pragma refused by a faulting disk must not leak the handle
+        raise
     return connection
 
 

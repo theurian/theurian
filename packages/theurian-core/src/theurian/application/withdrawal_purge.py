@@ -145,7 +145,7 @@ UNTRUSTED_SOURCE_INDEX: str = "untrusted-source-index"
 
 #: What an operator does when the purge itself failed. The index is derived
 #: (ADR-0004), so the cure is always a rebuild -- and it is the load-bearing half
-#: of the failure report, because until it runs the current build still holds the
+#: of the failure report, because until it runs the current build may still hold the
 #: withdrawn rows and is therefore stood aside from the serve path
 #: (GHSA-97q9-xxfg-33r6), leaving retrieval on the unranked canonical scan.
 #:
@@ -156,10 +156,24 @@ UNTRUSTED_SOURCE_INDEX: str = "untrusted-source-index"
 #: operator -- and `index_purge` is infrastructure that must not name the
 #: application-layer taint (ADR-0003). Do not "fix" them into a layering violation.
 PURGE_FAILED_REMEDY: str = (
-    "Nothing was published. The current index still holds the withdrawn rows, so "
-    "it is no longer served: retrieval falls back to an unranked scan of canonical "
-    "state until a rebuild. Run `theurian index build` to produce a clean build, "
-    "which clears the taint; the index is derived, so nothing authored is lost."
+    "Nothing was published. The purge could not remove or check the withdrawn rows, "
+    "so the current index may still hold them and is no longer served: retrieval "
+    "falls back to an unranked scan of canonical state until a rebuild. Run "
+    "`theurian index build` to produce a clean build, which clears the taint; the "
+    "index is derived, so nothing authored is lost."
+)
+
+#: The taint could not be applied, so the stale build may still be served.
+#: "May": the pointer can name a clean build by then (a concurrent `index build`, or
+#: a post-swap fault after the clean copy was published), or serve can refuse an
+#: unparsable pointer; the rebuild is then merely unneeded, never unsafe.
+#: Deliberately silent on cause: one persistent condition, such as a read-only
+#: filesystem or `chmod 0555` on `.theurian/state/`, can refuse both the purge's
+#: copy and the taint write.
+PURGE_FAILED_UNTAINTED_REMEDY: str = (
+    "The purge failed and the pointer could not be tainted, so the index it names "
+    "may still be served with the withdrawn rows. Run `theurian index build` "
+    "now to produce a clean build; the index is derived, so nothing authored is lost."
 )
 
 
@@ -179,7 +193,7 @@ class WithdrawalPurge:
     index_build_id: str | None = None
     removed: int = 0
     #: Empty when a purge published; otherwise why it did not, which is either a
-    #: benign state above or ``failed`` with a purge that raised.
+    #: benign state above or ``failed`` with a purge that could not complete.
     reason: str = ""
     failed: bool = False
     #: The command to run when ``failed``; empty otherwise.
@@ -228,19 +242,49 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
     All-or-nothing. `purge_into` unlinks its partial output on any failure, this
     function publishes the pointer only after ``derive_purged`` returns a non-zero
     count, and it discards the completed copy if the pointer write itself fails --
-    so a purge that raises, or that would republish an identical build, leaves the
-    previously published build serving and no orphan behind. A failure is reported
-    through ``failed`` (with a remedy) so the operator can rebuild rather than
-    discovering the still-withheld rows in a leak.
+    so a purge that raises leaves the previously published build named by the
+    pointer, and not served where ``_failed``'s taint applies, while one that would
+    republish an identical build leaves it serving; neither leaves an orphan
+    behind. A failure is reported through ``failed`` (with a remedy) so the
+    operator can rebuild rather than discovering the still-withheld rows in a leak.
+
+    **Every benign early return is reached only by a definitive answer** (#1235):
+
+    - ``no-withdrawal``: no candidates, or none withheld from this build's flavor;
+      both are computed from the arguments and the pointer already read.
+    - ``no-published-index``: the pointer is absent (``ENOENT`` or ``ENOTDIR``).
+    - ``index-unusable``: the pointer's flavor does not decode (the serve path
+      stands that build aside too), or ``is_file`` reads the build as absent --
+      ``ENOENT``, ``ENOTDIR`` or not a regular file; any other errno raises.
+    - ``nothing-to-purge``: ``holds_any_revision`` answered ``False``, or
+      ``derive_purged`` removed nothing. Both raise on a fault.
+
+    Every fault a probe swallows, and every exception raised inside the ``try``,
+    ends ``failed=True``: an unreadable pointer in its own return, since there is
+    nothing to taint, and the rest through ``_failed``, which taints the pointer
+    or else reports ``PURGE_FAILED_UNTAINTED_REMEDY``. So a raise in
+    ``carry_index_secret_scan_forward`` after the swap reports a failure while the
+    clean copy is served: a false failure, in the safe direction. The ``except``
+    arm's own ``_discard(orphan)`` runs ahead of the taint and is not caught, so a
+    refused unlink escapes the purge untainted (#1237, open); so does a taint that
+    raises again inside the ``except`` arm's own ``_failed``.
     """
     if not withdrawal_candidates:
         return WithdrawalPurge(published=False, reason=NO_WITHDRAWAL)
 
-    published = read_active_index_pointer(paths).payload
+    pointer = read_active_index_pointer(paths)
+    if pointer.unreadable:
+        # Not an absent pointer: the read failed, so a build may still be named and
+        # served. There is no pointer to taint; the report is all that can say so.
+        return WithdrawalPurge(
+            published=False,
+            reason="purge-failed: unreadable-pointer",
+            failed=True,
+            remedy=PURGE_FAILED_UNTAINTED_REMEDY,
+        )
+    published = pointer.payload
     if published is None:
-        # No build, or a pointer that names none: nothing holds the withdrawn
-        # rows. A corrupt pointer takes this branch too -- its remedy is a
-        # rebuild, which produces a clean build without the withdrawn rows anyway.
+        # The pointer is absent: no build is published, so none holds the rows.
         return WithdrawalPurge(published=False, reason=NO_PUBLISHED_INDEX)
 
     build_id = str(published.get("indexBuildId", ""))
@@ -292,11 +336,20 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
             return WithdrawalPurge(published=False, reason=INDEX_UNUSABLE)
         current = index_factory(source)
         if not current.is_searchable():
-            # An unreadable file or a schema this build does not understand is one
-            # retrieval already falls back past (mcp.search), so it never scores
-            # the withdrawn rows and carries no T-17a channel. Purging it would
-            # only fail on the missing tables; a rebuild is the standing remedy.
-            return WithdrawalPurge(published=False, reason=INDEX_UNUSABLE)
+            # Any False taints and fails, because False is not a definitive answer:
+            # `schema_version` maps every `IndexUnreadableError` to 0, so a
+            # transient fault at the open or first read reads as a mismatch, and
+            # once it clears an untainted pointer would serve a build that may still
+            # hold the withdrawn rows (T-17a, #1235). A genuine mismatch is tainted
+            # too, by reasoning and not by measurement: a resident daemon still
+            # running the pre-upgrade code reads the old schema as a match, so
+            # without the taint it would serve this build. The token is the
+            # umbrella over unreadable and mismatched builds because telling them
+            # apart is the distinction a raising `schema_version` variant on the
+            # port would draw, rejected because it changes no remedy. Inside the
+            # `try` on purpose: a taint that raises once is retried by the `except`
+            # arm below, which taints if the retry succeeds (#1240 round two).
+            return _failed("purge-failed: index-unsearchable", paths, build_id)
         if not current.holds_any_revision(deduped):
             # The published build holds nothing `derive_purged` would remove:
             # neither a chunk of the withdrawn revisions nor a node the purge
@@ -359,7 +412,7 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
         # and still served. After the pointer swap, so a purge that failed to
         # publish never restamps a record for a build nobody is being served.
         carry_index_secret_scan_forward(paths, from_build_id=build_id, to_build_id=new_id)
-    except Exception as exc:  # fail closed: any adapter's failure leaves the old build serving
+    except Exception as exc:  # fail closed: any adapter's failure goes to the taint below
         # The withdrawal is already committed to canonical state; only the index
         # follow-up failed. Report it rather than raising, so the command that
         # applied the migration does not report the apply itself as failed -- and
@@ -375,7 +428,7 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
             # `removed == 0` path, so a failed swap never strands a build `gc` will
             # not reap (its id sorts above the published one).
             _discard(orphan)
-        # The stale build is still published and still holds the withdrawn rows,
+        # The stale build is still published and may still hold the withdrawn rows,
         # so taint its pointer: the serve path stands a tainted build aside whole
         # rather than ranking visible rows against text no caller may read, and a
         # `--raptor` build's summary nodes carry that text verbatim into a visible
@@ -386,17 +439,21 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
         # A concurrent `index build` may have published a clean build in the
         # meantime, which is why the taint is conditional on the pointer still
         # naming this build and never raises (`mark_active_index_purge_failed`):
-        # its return is not consulted, because the purge already failed and this
-        # report stands whether the taint applied or degraded to it.
-        mark_active_index_purge_failed(paths, expected_build_id=build_id)
-        return WithdrawalPurge(
-            published=False,
-            reason=f"purge-failed: {type(exc).__name__}",
-            failed=True,
-            remedy=PURGE_FAILED_REMEDY,
-        )
+        # its return picks the remedy, because a refused taint can leave the stale
+        # build served.
+        return _failed(f"purge-failed: {type(exc).__name__}", paths, build_id)
 
     return WithdrawalPurge(published=True, index_build_id=new_id, removed=removed)
+
+
+def _failed(reason: str, paths: ProjectPaths, build_id: str) -> WithdrawalPurge:
+    tainted = mark_active_index_purge_failed(paths, expected_build_id=build_id)
+    return WithdrawalPurge(
+        published=False,
+        reason=reason,
+        failed=True,
+        remedy=PURGE_FAILED_REMEDY if tainted else PURGE_FAILED_UNTAINTED_REMEDY,
+    )
 
 
 def _discard(build: Path) -> None:
@@ -557,6 +614,7 @@ __all__ = [
     "NO_PUBLISHED_INDEX",
     "NO_WITHDRAWAL",
     "PURGE_FAILED_REMEDY",
+    "PURGE_FAILED_UNTAINTED_REMEDY",
     "UNTRUSTED_SOURCE_INDEX",
     "ForestRecomputeStore",
     "PurgeableIndex",

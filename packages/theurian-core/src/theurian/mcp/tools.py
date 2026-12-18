@@ -2303,16 +2303,22 @@ def register(  # noqa: PLR0915 -- one registration per tool; splitting hides the
         # measured 14.7 us per withheld row (T-17's ranked-reads face);
         # `_PURGE_FAILED` is the *control* on that window's failure case -- a
         # build whose purge failed is stood aside, not served -- and the
-        # residual T-17a records is its three remaining conditions: an
-        # in-flight request, a double disk fault, and a concurrent clean build
-        # reverted by the non-atomic taint write. Neither term has been
-        # measured to move the refusal outcome, and neither was measured here
-        # in the shape where it is live. One further term is cross-project by
-        # construction: under the accepted per-daemon denial, the in-flight
-        # holders whose durations set the refusal may belong to a different
-        # project than the refused caller -- their durations vary with that
-        # project's visible corpus, which is already every caller's to read
-        # under the deployment-wide grant (ADR-0002).
+        # residual T-17a records is what that control does not reach: an
+        # in-flight request; a refused taint write, or a transient fault at
+        # the pointer read, either of which the purge reports as failed while
+        # the stale build can stay served; a refused unlink of the purge's
+        # orphaned copy, which escapes it before the taint (#1237, open); a
+        # fault on the provenance read of `migrate apply`'s purge gate, which
+        # skips the purge as `untrusted-source-index` without failing or
+        # tainting (#1244, open); and a concurrent clean build reverted by the
+        # non-atomic taint write.
+        # Neither term has been measured to move the refusal outcome, and
+        # neither was measured here in the shape where it is live. One further
+        # term is cross-project by construction: under the accepted per-daemon
+        # denial, the in-flight holders whose durations set the refusal may
+        # belong to a different project than the refused caller -- their
+        # durations vary with that project's visible corpus, which is already
+        # every caller's to read under the deployment-wide grant (ADR-0002).
         #
         # Frame for the status-axis measurement (adversarial round-2
         # independent reproduction, in-process, b8d2030, 2026-08-31): two

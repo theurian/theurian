@@ -72,10 +72,57 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   needed. The check now reads only `ENOENT` and `ENOTDIR` as absent, so any
   other `OSError` fails the purge, which taints the pointer. Graded HIGH, with
   no advisory. Core 0.6.0 installs on 3.14 and carries the unfixed check.
-  Upgrading does not taint a pointer an earlier purge left untainted, so an
-  affected installation runs `theurian index build` to replace that build. A
+  Upgrading does not taint a pointer an earlier purge left untainted, and the
+  pointer reads `purgeFailed: false`, so `theurian index status` cannot show
+  which builds are affected: every installation on Python 3.14 that ran a
+  withdrawal-replaying `theurian migrate apply` under 0.6.0 and has not rebuilt
+  since runs `theurian index build` to replace that build (the next entry's
+  audience on 3.13 overlaps this one). A
   transient fault at the build's open or first read, or at the pointer read,
-  still ends the purge untainted, on 3.13 too ([#1235](https://github.com/theurian/theurian/issues/1235)).
+  ended the purge untainted on 3.13 too; the next entry is that fix
+  ([#1235](https://github.com/theurian/theurian/issues/1235)).
+- **A withdrawal purge now fails on a fault its probes used to swallow, and
+  taints the pointer or reports that it could not**
+  ([#1235](https://github.com/theurian/theurian/issues/1235); T-17a in
+  [the threat model](../../docs/security/threat-model.md)). A transient fault at
+  the active-index pointer read, or at the published build's open or first read,
+  ended the purge with `failed: false`, so once it cleared the untainted pointer
+  still named a build holding the withdrawn rows, and retrieval served it (the
+  class of GHSA-97q9-xxfg-33r6). A taint write refused after a purge fault was
+  reported with a remedy saying that build "is no longer served". No adversary is
+  needed, nor two faults: one condition that refuses writes under
+  `.theurian/state/`, such as a read-only remount, can refuse the purge copy and
+  the taint write alike. Core 0.6.0 is affected on 3.13 and 3.14.
+  `theurian index status` cannot show whether an installation is affected: a
+  purge that failed silently left the pointer untainted, so it reads
+  `purgeFailed: false`, and nothing distinguishes the affected build from a clean
+  one. So every installation that ran a withdrawal-replaying
+  `theurian migrate apply` under 0.6.0 and has not rebuilt since runs
+  `theurian index build`. A fault at the build's open or first read, and a
+  schema mismatch, now fail the purge as `purge-failed: index-unsearchable` and
+  taint the pointer when the taint write succeeds. One write-refusing condition,
+  such as `chmod 0555` on `.theurian/state/`, can fault that open or first read
+  and refuse the taint write too; the purge then ends untainted, with the
+  untainted remedy below. A transient fault at the pointer read, which leaves
+  nothing to taint, and a refused taint write, which is not retried, report
+  `failed: true` with a remedy saying the index the pointer names may still be
+  served with the withdrawn rows; in both cases the stale build can be served until
+  that rebuild. A pointer that persistently does not parse now makes every
+  withdrawal-replaying apply report `failed: true`, with that untainted remedy.
+  This is wire-visible: once a withdrawal-replaying `migrate apply` taints a
+  schema-mismatched build, `knowledge.search` falls back with `fallbackReason`
+  `index-purge-failed`, where it gave `index-schema-mismatch`, and such an apply
+  now reports `failed: true` until the rebuild. The `index-purge-failed`
+  description in `schemas/mcp/retrieval-metadata.schema.json` said the build
+  "still holds" the withdrawn rows and is "of the right schema"; it now states
+  only what the taint gate itself does, because that gate runs ahead of every
+  other gate. A refused unlink of the orphaned
+  copy still escapes the purge before the taint
+  ([#1237](https://github.com/theurian/theurian/issues/1237), open), and a fault
+  on the provenance read of `migrate apply`'s purge gate still skips the purge
+  as `untrusted-source-index`
+  ([#1244](https://github.com/theurian/theurian/issues/1244), open). Graded HIGH,
+  with no advisory.
 
 ### Added
 

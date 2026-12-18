@@ -15,12 +15,14 @@ import errno
 import json
 import os
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import closing
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from theurian.application import project_service
 from theurian.application.migration_engine import WithdrawalCandidate
 from theurian.application.project_service import (
     ProjectPaths,
@@ -32,6 +34,8 @@ from theurian.application.withdrawal_purge import (
     NO_PUBLISHED_INDEX,
     NO_WITHDRAWAL,
     NOTHING_TO_PURGE,
+    PURGE_FAILED_REMEDY,
+    PURGE_FAILED_UNTAINTED_REMEDY,
     PurgeableIndex,
     WithdrawalPurge,
     publish_purge_for_withdrawal,
@@ -40,7 +44,8 @@ from theurian.domain.chunking import Chunk, IndexableChunk
 from theurian.domain.enums import KnowledgeStatus, Sensitivity
 from theurian.infrastructure.determinism import UlidGenerator
 from theurian.infrastructure.sqlite.index_purge import IndexPurgeError
-from theurian.infrastructure.sqlite.index_store import SqliteIndexStore
+from theurian.infrastructure.sqlite.index_store import IndexUnreadableError, SqliteIndexStore
+from theurian.mcp.search import Fallback, _published_index
 
 pytestmark = pytest.mark.integration
 
@@ -272,13 +277,14 @@ def test_no_published_index_is_a_state_not_a_failure(tmp_path: Path) -> None:
     assert outcome == WithdrawalPurge(published=False, reason=NO_PUBLISHED_INDEX)
 
 
-def test_a_pointer_naming_a_missing_or_unreadable_build_is_unusable(tmp_path: Path) -> None:
-    """A schema this build cannot read is one retrieval already falls back past.
+def test_a_pointer_naming_a_missing_build_is_unusable(tmp_path: Path) -> None:
+    """A pointer naming a build whose file was never written is unusable, not failed.
 
-    Such a file never scores the withdrawn rows, so it carries no T-17a channel;
-    trying to purge it would only fail on its missing tables. The pointer is left
-    exactly as it was, and the standing remedy -- a rebuild -- produces a clean
-    build without the withdrawn rows.
+    ``is_file`` answers ``ENOENT``, a definitive absence: no file holds the
+    withdrawn rows, so the purge reports ``index-unusable`` and the pointer still
+    names a build afterwards. An unreadable build is not this return; it fails the
+    purge and taints the pointer
+    (``test_a_fault_swallowed_on_an_early_return_path_still_fails_the_purge``).
     """
     paths = _paths(tmp_path)
     # A pointer naming a build whose file was never written.
@@ -492,39 +498,6 @@ def test_a_pointer_that_records_no_flavor_makes_the_purge_stand_aside(tmp_path: 
         "the flavor-less pointer must be left as it was, never restamped under a guess"
     )
     assert reread["indexBuildId"] == BUILD_ID, "and the old build must still be published"
-
-
-def test_a_schema_mismatched_build_is_unusable_not_purged(tmp_path: Path) -> None:
-    """The is_searchable() branch, exercised by a real corrupt build.
-
-    A build whose schema this process does not understand is one retrieval falls
-    back past, so it never scores the withdrawn rows; the purge leaves it and its
-    pointer alone rather than failing on its missing tables.
-    """
-    paths = _paths(tmp_path)
-    withdrawn = _build(paths.index_for(BUILD_ID), include_withdrawn=True)
-    write_active_index_pointer(
-        paths,
-        index_build_id=BUILD_ID,
-        state_hash=STATE_HASH,
-        project_id=PROJECT,
-        indexes_unapproved=False,
-        indexed_sensitivities=EVERY_SENSITIVITY,
-    )
-    # Corrupt the build's schema version so `is_searchable()` returns False.
-    with closing(sqlite3.connect(paths.index_for(BUILD_ID))) as connection:
-        connection.execute("UPDATE index_metadata SET index_schema_version = -1 WHERE id = 1")
-        connection.commit()
-
-    outcome = publish_purge_for_withdrawal(
-        paths,
-        withdrawal_candidates=_deprecated_candidates(withdrawn),
-        ids=UlidGenerator(),
-        index_factory=SqliteIndexStore,
-    )
-
-    assert outcome == WithdrawalPurge(published=False, reason=INDEX_UNUSABLE)
-    assert read_active_index_pointer(paths).payload is not None, "the pointer is left as it was"
 
 
 class _Spy:
@@ -841,3 +814,300 @@ def test_a_source_removed_from_under_the_pointer_is_unusable_and_leaves_it_untai
     payload = read_active_index_pointer(paths).payload
     assert payload is not None
     assert payload["purgeFailed"] is False
+
+
+# --- #1235: the purge taints only in its `except` arm, and a benign early return chosen
+# by a fault-swallowing probe let the stale build stay served. ---
+
+
+class _AcceptingProvenance:
+    def has_index(self, _root: object, _build_id: str) -> bool:
+        return True
+
+
+def _fault_once(
+    monkeypatch: pytest.MonkeyPatch,
+    owner: object,
+    name: str,
+    exc: Callable[[], BaseException],
+    when: Callable[..., bool] = lambda *_a, **_k: True,
+) -> None:
+    real = getattr(owner, name)
+    fired: list[bool] = []
+
+    def wrapper(*args: object, **kwargs: object) -> object:
+        if not fired and when(*args, **kwargs):
+            fired.append(True)
+            raise exc()
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(owner, name, wrapper)
+
+
+class _FirstExecuteFails:
+    """A connection whose first `execute` raises, then delegates."""
+
+    fired = False
+
+    def __init__(self, real: sqlite3.Connection) -> None:
+        self._real = real
+
+    def execute(self, *args: Any, **kwargs: Any) -> object:
+        if not _FirstExecuteFails.fired:
+            _FirstExecuteFails.fired = True
+            raise sqlite3.OperationalError("disk I/O error")
+        return self._real.execute(*args, **kwargs)
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._real, name)
+
+    def __enter__(self) -> _FirstExecuteFails:
+        self._real.__enter__()
+        return self
+
+    def __exit__(self, *exc: Any) -> object:
+        return self._real.__exit__(*exc)
+
+
+def _purge_withdrawn(paths: ProjectPaths, withdrawn: Sequence[str]) -> WithdrawalPurge:
+    return publish_purge_for_withdrawal(
+        paths,
+        withdrawal_candidates=_deprecated_candidates(withdrawn),
+        ids=UlidGenerator(),
+        index_factory=SqliteIndexStore,
+    )
+
+
+def _inject_pointer_read_eio(mp: pytest.MonkeyPatch, paths: ProjectPaths) -> None:
+    _fault_once(
+        mp, project_service, "read_text_from_a_regular_file", lambda: OSError(errno.EIO, "EIO")
+    )
+
+
+def _inject_connect_fault(mp: pytest.MonkeyPatch, paths: ProjectPaths) -> None:
+    source = str(paths.index_for(BUILD_ID))
+    _fault_once(
+        mp,
+        sqlite3,
+        "connect",
+        lambda: sqlite3.OperationalError("disk I/O error"),
+        when=lambda target, *_a, **_k: source in str(target),
+    )
+
+
+def _inject_first_statement_fault(mp: pytest.MonkeyPatch, paths: ProjectPaths) -> None:
+    """Fail the first statement on the source connection (a pragma in ``_connect_to``)."""
+    source = str(paths.index_for(BUILD_ID))
+    real_connect = sqlite3.connect
+    _FirstExecuteFails.fired = False
+
+    def connect(target: object, *args: object, **kwargs: object) -> object:
+        connection = real_connect(target, *args, **kwargs)  # type: ignore[call-overload]
+        if source in str(target) and not _FirstExecuteFails.fired:
+            return _FirstExecuteFails(connection)
+        return connection
+
+    mp.setattr(sqlite3, "connect", connect)
+
+
+def _inject_purge_fault_then_taint_read_fault(mp: pytest.MonkeyPatch, paths: ProjectPaths) -> None:
+    """A `derive_purged` fault, then EIO on the taint's own pointer read (the 2nd one)."""
+    _fault_once(
+        mp,
+        SqliteIndexStore,
+        "derive_purged",
+        lambda: IndexUnreadableError("disk I/O error"),
+    )
+    reads: list[bool] = []
+    real: Callable[..., Any] = getattr(project_service, "read_text_from_a_regular_file")  # noqa: B009
+
+    def read(*args: object, **kwargs: object) -> object:
+        reads.append(True)
+        if len(reads) == 2:
+            raise OSError(errno.EIO, "EIO")
+        return real(*args, **kwargs)
+
+    mp.setattr(project_service, "read_text_from_a_regular_file", read)
+
+
+def _inject_refused_taint(mp: pytest.MonkeyPatch, paths: ProjectPaths) -> None:
+    _fault_once(
+        mp,
+        SqliteIndexStore,
+        "derive_purged",
+        lambda: IndexUnreadableError("disk I/O error"),
+    )
+    _fault_once(
+        mp,
+        project_service,
+        "write_active_index_pointer",
+        lambda: OSError(errno.EIO, "EIO"),
+        when=lambda *_a, **k: k.get("purge_failed") is True,
+    )
+
+
+@pytest.mark.parametrize(
+    ("inject", "pointer_is_tainted", "expected"),
+    [
+        pytest.param(
+            _inject_pointer_read_eio,
+            None,
+            ("purge-failed: unreadable-pointer", PURGE_FAILED_UNTAINTED_REMEDY),
+            id="R2b-pointer-read-EIO",
+        ),
+        pytest.param(
+            _inject_connect_fault,
+            True,
+            ("purge-failed: index-unsearchable", PURGE_FAILED_REMEDY),
+            id="R6a-source-connect-fault",
+        ),
+        pytest.param(
+            _inject_first_statement_fault,
+            True,
+            ("purge-failed: index-unsearchable", PURGE_FAILED_REMEDY),
+            id="R6b-source-first-statement-fault",
+        ),
+        pytest.param(
+            _inject_refused_taint,
+            None,
+            ("purge-failed:", PURGE_FAILED_UNTAINTED_REMEDY),
+            id="N-purge-fault-then-refused-taint",
+        ),
+        pytest.param(
+            _inject_purge_fault_then_taint_read_fault,
+            False,
+            ("purge-failed:", PURGE_FAILED_UNTAINTED_REMEDY),
+            id="N2-purge-fault-then-taint-read-fault",
+        ),
+    ],
+)
+def test_a_fault_swallowed_on_an_early_return_path_still_fails_the_purge(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    inject: Callable[[pytest.MonkeyPatch, ProjectPaths], None],
+    pointer_is_tainted: bool | None,
+    expected: tuple[str, str],
+) -> None:
+    """AC-1 (#1235): a fault on a probe's path never ends in a benign report.
+
+    Once the fault cleared, the untainted pointer still named a build holding the
+    withdrawn rows, and retrieval served it: T-17a's channel (the class of #1234).
+    Where a pointer exists to taint (R6a, R6b) it is tainted; for R2b (no readable
+    pointer) only the report can say so. N and N2 refuse the taint (the write, then
+    the taint's own pointer read): the pointer stays untainted and the report says
+    the stale build may still be served. `reason` and `remedy` are published to the
+    caller in `indexPurge`; the untainted remedy must not claim the index is "no
+    longer served" when it is.
+    """
+    reason, remedy = expected
+    paths = _paths(tmp_path)
+    withdrawn = _publish_source(paths, include_withdrawn=True)
+    inject(monkeypatch, paths)
+
+    outcome = _purge_withdrawn(paths, withdrawn)
+    monkeypatch.undo()
+
+    assert outcome.published is False
+    assert outcome.failed is True, outcome
+    assert outcome.reason.startswith(reason), outcome
+    assert outcome.remedy == remedy
+    if pointer_is_tainted is not None:
+        payload = read_active_index_pointer(paths).payload
+        assert payload is not None
+        assert payload.get("purgeFailed", False) is pointer_is_tainted
+
+
+def test_the_untainted_remedy_says_the_index_may_still_be_served_and_names_the_rebuild() -> None:
+    """A remedy that drops either half leaves the operator unwarned or without the cure."""
+    assert "may still be served" in PURGE_FAILED_UNTAINTED_REMEDY
+    assert "`theurian index build`" in PURGE_FAILED_UNTAINTED_REMEDY
+
+
+def test_an_absent_pointer_is_still_no_published_index(tmp_path: Path) -> None:
+    """AC-2 (#1235): R2a, the definitive answer, stays benign and writes nothing."""
+    paths = _paths(tmp_path)
+    withdrawn = _publish_source(paths, include_withdrawn=True)
+    paths.active_index_pointer.unlink()
+
+    outcome = _purge_withdrawn(paths, withdrawn)
+
+    assert outcome == WithdrawalPurge(published=False, reason=NO_PUBLISHED_INDEX)
+    assert not paths.active_index_pointer.exists()
+
+
+def test_an_unreadable_build_in_the_holds_probe_taints_the_pointer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AC-2 (#1235): R7, a raising `holds_any_revision` keeps failing closed."""
+    paths = _paths(tmp_path)
+    withdrawn = _publish_source(paths, include_withdrawn=True)
+    _fault_once(
+        monkeypatch,
+        SqliteIndexStore,
+        "holds_any_revision",
+        lambda: IndexUnreadableError("disk I/O error"),
+    )
+
+    outcome = _purge_withdrawn(paths, withdrawn)
+
+    assert outcome.failed is True, outcome
+    payload = read_active_index_pointer(paths).payload
+    assert payload is not None
+    assert payload["purgeFailed"] is True
+
+
+def test_a_fault_in_derive_purged_taints_with_the_standard_remedy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AC-2 (#1235): R8, the `except` arm with the taint accepted, is unchanged."""
+    paths = _paths(tmp_path)
+    withdrawn = _publish_source(paths, include_withdrawn=True)
+    _fault_once(
+        monkeypatch,
+        SqliteIndexStore,
+        "derive_purged",
+        lambda: IndexUnreadableError("disk I/O error"),
+    )
+
+    outcome = _purge_withdrawn(paths, withdrawn)
+
+    assert outcome.failed is True
+    assert outcome.remedy == PURGE_FAILED_REMEDY
+    payload = read_active_index_pointer(paths).payload
+    assert payload is not None
+    assert payload["purgeFailed"] is True
+
+
+def test_a_schema_mismatched_build_fails_the_purge_and_serve_stands_it_aside_as_purge_failed(
+    tmp_path: Path,
+) -> None:
+    """AC-2 (#1235): R6c, a mismatch is indistinguishable from an unreadable build.
+
+    A False `is_searchable()` is not definitive (a swallowed transient fault reads
+    the same), so the purge fails and taints. Serve then answers `index-purge-failed`,
+    where it answered `index-schema-mismatch` before the taint: a wire-visible
+    `fallbackReason` change the CHANGELOG states.
+    """
+    paths = _paths(tmp_path)
+    withdrawn = _publish_source(paths, include_withdrawn=True)
+    with closing(sqlite3.connect(paths.index_for(BUILD_ID))) as connection:
+        connection.execute("UPDATE index_metadata SET index_schema_version = 999 WHERE id = 1")
+        connection.commit()
+
+    outcome = _purge_withdrawn(paths, withdrawn)
+
+    assert outcome.failed is True, outcome
+    assert outcome.reason == "purge-failed: index-unsearchable"
+    assert outcome.remedy == PURGE_FAILED_REMEDY
+    payload = read_active_index_pointer(paths).payload
+    assert payload is not None
+    assert payload["purgeFailed"] is True
+    served = _published_index(
+        paths,
+        project_id=PROJECT,
+        include_unapproved=False,
+        visible_sensitivities=EVERY_SENSITIVITY,
+        provenance=_AcceptingProvenance(),  # type: ignore[arg-type]
+    )
+    assert isinstance(served, Fallback)
+    assert served.reason == "index-purge-failed"

@@ -270,13 +270,25 @@ not; **absent** — effectively nothing.
   withheld documents and an index that never held them return the same response
   to the same query", pinned by hypothesis tests (SEC-13, T-15, T-17). Purging
   the index on withdrawal is implemented (T-17a,
-  [ADR-0024](adr/0024-a-purge-is-a-build.md)) **for the status axis only**, and
-  the threat model records two residuals with it: a request already in flight at
-  the pointer swap can still answer from the pre-purge build, and a purge that
-  fails now taints the active-index pointer so the stale build is no longer served
-  (GHSA-97q9-xxfg-33r6) — the failure is still reported (`indexPurge` with
-  `published: false`, `failed: true`, and a remedy) rather than silent. The
-  sensitivity axis is #119's work, and Phase 0 states its shape.
+  [ADR-0024](adr/0024-a-purge-is-a-build.md)) for the status axis and, since
+  #119, for the sensitivity axis, where a `changeSensitivity` is a purge trigger
+  beside exclusion at build (ADR-0025 parts 1–2). A request already in flight at
+  the pointer swap can still answer from the pre-purge build. A purge that fails
+  taints the active-index pointer so the stale build is no longer served
+  (GHSA-97q9-xxfg-33r6), and the failure is reported (`indexPurge` with
+  `published: false`, `failed: true`, and a remedy); where the taint is not
+  applied, the stale build can stay served until a rebuild. Residual 2 of
+  [T-17a](security/threat-model.md) lists those cases: a refused taint write and
+  an unreadable pointer are reported as failed, with a remedy saying the index
+  may still be served, and two open cases are not
+  ([#1237](https://github.com/theurian/theurian/issues/1237),
+  [#1244](https://github.com/theurian/theurian/issues/1244)). Until 2026-12-19
+  this bullet said the purge was implemented "**for the status axis only**" and
+  that "The sensitivity axis is #119's work, and Phase 0 states its shape"; both
+  were stale, since #119 is closed and T-17a records the sensitivity axis closed
+  in it. It also said "the threat model records two residuals", with a failed
+  purge's stale build "no longer served" and the failure reported "rather than
+  silent"; that was false for the cases residual 2 now lists.
 - **A RAPTOR forest** — implemented and opt-in (`raptor.enabled` defaults to
   `false` in `schemas/config/project-config.schema.json`). Summaries are
   **routing-only**: ADR-0008 decision 8 states that search may traverse a summary

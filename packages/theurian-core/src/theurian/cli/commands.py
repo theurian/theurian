@@ -2889,7 +2889,8 @@ def migrate_apply(  # noqa: PLR0911, PLR0912, PLR0915 -- one early return (and n
     # the serve path would stand the fresh, correct index aside as unbuilt. Only a
     # purge that ran over a source this installation built reaches here published
     # (`_purge_withdrawal` declines an unprovenanced source), so this never
-    # provenances a copy laundered out of a committed, doctored index.
+    # provenances a copy laundered out of a committed, doctored index -- except
+    # across a fault on the gate's own pointer read, which skips the gate (#1242).
     if purge.published and purge.index_build_id is not None:
         provenance.record_index(context.paths.root, purge.index_build_id)
 
@@ -2937,9 +2938,14 @@ def _purge_withdrawal(
     ``migrate_apply``: every provenance check in this codebase lives at a
     composition root or a serve entry point, never inside a use case, so the
     application-layer purge stays free of the installation's build record. A
-    withdrawal-free apply reads no pointer here -- it has nothing to launder -- and
-    the empty ``source_build_id`` (no pointer, or a pointer naming no build) falls
-    through to the use case, which reports the benign ``no-published-index`` state.
+    withdrawal-free apply reads the pointer here too, but is not checked: it has
+    nothing to launder. ``read_active_index`` answers ``None`` for an absent and an
+    unreadable pointer alike, so an empty ``source_build_id`` falls through to the
+    use case. With withdrawal candidates, the use case reads the pointer again and
+    tells the two apart: an absent pointer is the benign ``no-published-index``,
+    and an unreadable one, including a pointer naming no build, fails as
+    ``purge-failed: unreadable-pointer`` with ``failed`` set (#1235). Without
+    them, it returns ``no-withdrawal`` before it reads the pointer.
 
     **The read is graded here because nothing above it can be** (#525).
     ``read_active_index`` absorbs the ways the pointer's contents can be wrong --
@@ -2994,7 +3000,7 @@ def _purge_fields(purge: WithdrawalPurge) -> dict[str, object]:
     """What the withdrawal-triggered index purge did, for the apply's payload.
 
     Reported rather than swallowed so a purge that *failed* is visible: the
-    withdrawal is committed, but the still-published build holds the withdrawn
+    withdrawal is committed, but the still-published build may hold the withdrawn
     rows until a rebuild, and a caller acting on the answer has to be able to see
     that (ADR-0024 decision 5). ``published: false`` with a benign ``reason`` is
     the ordinary case -- no withdrawal, or no index to purge.

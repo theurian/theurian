@@ -285,6 +285,19 @@ nothing else.
 > withheld document's text verbatim through a visible sibling's `raptorPath`. The
 > in-flight residual is unchanged; T-17a's residual 2 carries the narrower windows
 > that remain.
+>
+> **Amended 2026-12-19 in [#1240](https://github.com/theurian/theurian/pull/1240).**
+> The Milestone 6 paragraph above counts the "purge that fails" residual among
+> its "content-independent" ones, and the amendment above calls it "now closed".
+> Neither holds where a failed purge's taint is not applied: the stale build can
+> then stay served, feeding RRF the stale `bm25` statistics and, on a `--raptor`
+> build, a withheld document's text verbatim through a visible sibling's
+> `raptorPath`. T-17a's residual 2 lists those cases, among them a refused taint
+> write, which one persistent write-refusing condition can cause together with
+> the purge's own failure, and two open cases that are not reported as failed
+> ([#1237](https://github.com/theurian/theurian/issues/1237),
+> [#1244](https://github.com/theurian/theurian/issues/1244)). RRF's "ranks in,
+> ranks out" contract is unaffected.
 
 For the amendment to point 5 (dense off by default):
 

@@ -2898,7 +2898,7 @@ def write_active_index_pointer(  # noqa: PLR0913 - one keyword per published poi
     was *excluded* from it.
 
     ``purge_failed`` records that a withdrawal-triggered purge against *this*
-    build did not complete, so the build still holds rows a migration removed from
+    build did not complete, so the build may still hold rows a migration removed from
     canonical state (:func:`mark_active_index_purge_failed`, GHSA-97q9-xxfg-33r6).
     A published build the serve path reads is clean by default; it is set only on
     the failure path, and one rebuild clears it because a fresh publish writes the
@@ -2938,19 +2938,22 @@ def mark_active_index_purge_failed(paths: ProjectPaths, *, expected_build_id: st
 
     A withdrawal's or reclassification's index purge can fail while the migration
     it follows is already committed (:func:`~theurian.application.withdrawal_purge.
-    publish_purge_for_withdrawal`). The stale build then stays published and goes
+    publish_purge_for_withdrawal`). The stale build then stays published and may go
     on holding rows the withdrawal removed from canonical state, so a ``--raptor``
-    build hands a withheld document's text to a caller through a visible sibling's
-    ``raptorPath`` and the FTS5 collection statistics still price every visible
+    build can hand a withheld document's text to a caller through a visible sibling's
+    ``raptorPath`` and the FTS5 collection statistics can still price every visible
     row against it (GHSA-97q9-xxfg-33r6, T-17a). This taints the pointer so the
     serve path stands the build aside whole (``mcp.search._published_index``).
 
     Returns whether the taint applied, and never raises:
 
-    - ``False`` when there is no pointer, or it does not parse: a build that names
-      nothing serves nothing, and overwriting a corrupt pointer would replace a
-      diagnosable fault with a fabricated build id (see
-      :func:`read_active_index_pointer`).
+    - ``False`` when the pointer read yields no payload: there is no pointer, it
+      does not parse, or the read itself faults. Overwriting a corrupt pointer
+      would replace a diagnosable fault with a fabricated build id (see
+      :func:`read_active_index_pointer`). An absent or unparsable pointer names
+      no build, so none is served; after a transient fault at this read the
+      pointer may still name the stale build, which can then stay served, and the
+      caller reports ``PURGE_FAILED_UNTAINTED_REMEDY``.
     - ``False`` when the pointer no longer names ``expected_build_id``. The purge
       holds no index-write lock (ADR-0022, #113), so a concurrent ``index build``
       may have published a clean build in the window between the purge failing and
@@ -2978,10 +2981,16 @@ def mark_active_index_purge_failed(paths: ProjectPaths, *, expected_build_id: st
       a build is already stood aside by the flavor gate, so it serves nobody the
       withdrawn rows and there is nothing here to close by tainting it.
     - ``False`` when the write itself is refused (``OSError``). The only caller is
-      already inside the purge's failure path handling one exception; a second one
+      the purge's failure path (``withdrawal_purge._failed``), reached from its
+      ``except`` arm or from a build ``is_searchable`` rejected; an exception
       escaping here would report a ``migrate apply`` failed for a migration that is
-      already committed. A double disk failure degrades to today's not-silent
-      behaviour -- the purge's own ``failed``/``remedy`` still stands.
+      already committed. A refused write can leave the stale build served until a
+      rebuild, whichever purge failure preceded it, and needs no second fault: one
+      persistent condition that refuses writes under ``.theurian/state/``, such
+      as a read-only remount or ``chmod 0555``, can refuse this write and, before
+      it, the purge's copy or the build's open or first read, which
+      ``is_searchable`` then rejects. The caller reports
+      ``PURGE_FAILED_UNTAINTED_REMEDY`` rather than the standard remedy.
 
     Otherwise re-publishes the pointer with every field preserved from the current
     payload and ``purge_failed=True``, and returns ``True``.

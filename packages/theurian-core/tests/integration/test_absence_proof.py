@@ -3094,7 +3094,7 @@ def test_migrate_apply_reports_the_index_purge_it_ran(
     """The `indexPurge` block on `migrate apply --json`, pinned field by field.
 
     It is the operator's only signal that a withdrawal's purge fired -- or, when
-    ``failed`` is true, that a stale build still holds the withdrawn rows. Nothing
+    ``failed`` is true, that a stale build may still hold the withdrawn rows. Nothing
     read it, so every field was hardcodable. Two applies: the one that adds and
     approves the secret reports the no-op state; the one that deprecates it reports
     a published purge that removed something and did not fail.

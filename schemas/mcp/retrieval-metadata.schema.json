@@ -111,7 +111,7 @@
         },
         {
           "const": "index-purge-failed",
-          "description": "The published build still holds rows a withdrawal removed from the knowledge state, because the purge that follows a withdrawal did not complete (GHSA-97q9-xxfg-33r6, T-17a). The build is this project's, of the right schema, built here and under the profile in force, so no other gate stands it aside — but serving it prices every visible row against text no caller may read, and a `--raptor` build carries that withheld text verbatim into a visible sibling's `raptorPath`. No read-time filter can undo either, so the build is not served at all. Remedy: `theurian index build`."
+          "description": "The published build may still hold rows a withdrawal removed from the knowledge state, because the purge that follows a withdrawal could not remove or check them (GHSA-97q9-xxfg-33r6, T-17a). This is checked before every other gate, so the build is stood aside whatever they would say. Serving it can price visible rows against text no caller may read, and a `--raptor` build can carry that withheld text verbatim into a visible sibling's `raptorPath`. No read-time filter can undo either, so the build is not served at all. Remedy: `theurian index build`."
         }
       ]
     },
