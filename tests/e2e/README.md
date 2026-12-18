@@ -14,10 +14,8 @@ which prints nothing).
 [requirements-analysis §20](../../docs/architecture/requirements-analysis.md#20-theuriansetup-test-strategy)
 and this said it "lands with Milestones 3 and 4, when the daemon and setup
 service exist". Both milestones are done and it did not land. What exists is
-five test modules (key: `git ls-files 'tests/e2e/test_*.py'`) —
-`test_accept_operation_bounds.py`, `test_daemon_single_instance.py`,
-`test_migrate_apply_concurrency.py`, `test_migration_workflow.py` and
-`test_write_intent_session.py`; of the acceptance criteria below, the daemon
+the modules `git ls-files 'tests/e2e/test_*.py'` lists; of the acceptance
+criteria below, the daemon
 ones are covered under different names —
 `test_many_concurrent_clients_share_one_daemon` and
 `test_concurrent_starts_produce_one_winner` — and the setup, uninstall and

@@ -1095,9 +1095,10 @@ class SqliteCanonicalStore:
         #
         # `INDEXED BY` forces `idx_migration_history_sequence(project_id,
         # sequence)`, which serves this as `USING COVERING INDEX
-        # (project_id=?)` -- a scan of one project's index entries, O(migrations)
-        # and never the table, so calling it on every `knowledge.search` reopens
-        # none of the O(withheld) timing channels #158 and #19 closed. The force
+        # (project_id=?)` -- a scan of one project's index entries, O(this
+        # project's migrations) and never the table. `migration_history` holds no
+        # knowledge items, so calling it on every `knowledge.search` reopens none
+        # of the O(withheld) timing channels #158 and #19 closed. The force
         # is structural like `list_items_by_status`'s: drop or rename the index
         # and the query fails loudly.
         # `COUNT(*)` returns exactly one row, so `_read_one` never yields None

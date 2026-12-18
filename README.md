@@ -102,7 +102,7 @@ Everything below follows from that boundary:
   (ADR-0013, ADR-0032). Approval stays a human merging a pull request.
 - **Vendor-neutral by construction, not by intention.** Anything that speaks MCP
   over Streamable HTTP gets the same tools and the same schemas. Core needs no
-  API key and no account, and a CI job runs the suite — every test except the 25
+  API key and no account, and a CI job runs the suite — every test except the
   end-to-end ones — with the network blocked, on every commit that touches Core.
 - **Every answer carries its evidence.** Status, trust level, validity window,
   and a source anchor — or, for knowledge authored in Theurian rather than
