@@ -50,7 +50,7 @@ NormalizedDocument(
     content_type=MediaType("text/markdown"),
     content_hash=ContentHash(...),  # over the body bytes, exactly
     anchors=(SourceAnchor(...),),   # at least one
-    structured={...},               # native fields, for structured queries
+    structured={...},               # native fields; designed for structured queries, none ships
     metadata={"parser": "markdown", ...},
 )
 ```

@@ -253,9 +253,7 @@ def test_project_truncates_the_same_document_project_checked_refuses() -> None:
 
     ``project`` truncates where ``project_checked`` raises, so a document that
     raises above must carry a marker here. Ingest calls ``project``, and nothing
-    in shipped code reaches ``project_checked``; a document accepted whole by one
-    and marked incomplete by the other would make the two disagree about whether
-    it fits.
+    in shipped code reaches ``project_checked``.
     """
     truncated = project(_EXACTLY_SEVENTEEN, max_chars=_SEVENTEEN - 1)
 
@@ -473,7 +471,7 @@ def test_the_node_ceiling_stops_a_sequence_walk_too() -> None:
 
     ``201`` exactly, not ``> 200``: the ceiling is charged on entry and stops the
     whole walk, so the first over-visit is the last one -- the same ``limit + 1``
-    the shipped defaults publish as
+    that the default limits produce as
     ``InputTooLargeError('projected node count', 1000000, 1000001)``. A ``>``
     here would pass with the propagation removed.
     """

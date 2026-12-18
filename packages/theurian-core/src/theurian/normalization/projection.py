@@ -66,7 +66,7 @@ MAX_PROJECTION_CHARS: Final = 2 * 1024 * 1024
 #: with its 200-character scalar first, and on the *nodes* with the identical
 #: content ordered so that scalar came last.
 #:
-#: The ceiling is reachable under the shipped defaults regardless, which is what
+#: The ceiling is reachable under the default limits regardless, which is what
 #: makes it a second and coarser bound rather than a backstop the character
 #: budget always reaches first. Measured 2026-08-24: a 422,040-byte
 #: YAML document (one 23-deep anchor chain, aliased from 41,667 one-codepoint
@@ -235,8 +235,8 @@ def project_checked(
     the spend at the stop rather than the size of a projection this no longer
     builds.
 
-    **The node ceiling is a new refusal class, reachable under the shipped
-    defaults.** A document whose walk reaches ``max_nodes`` while the characters
+    **The node ceiling is a new refusal class, reachable under the default
+    limits.** A document whose walk reaches ``max_nodes`` while the characters
     it has emitted are still inside ``max_chars`` is refused here although its
     whole projection would have fitted. That is a property of the prefix the walk
     covers, not of the document's overall ratio -- :data:`MAX_PROJECTION_NODES`
