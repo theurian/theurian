@@ -11,7 +11,9 @@ report itself failed.
 
 from __future__ import annotations
 
+import errno
 import json
+import os
 import sqlite3
 from collections.abc import Sequence
 from contextlib import closing
@@ -779,3 +781,63 @@ def test_a_dangling_edge_is_seen_by_the_pre_check_and_purged(tmp_path: Path) -> 
     assert not _published_store(paths).holds_any_revision(["no-such-revision"]), (
         "and it is gone from the published build"
     )
+
+
+@pytest.mark.parametrize("code", [errno.EACCES, errno.EIO])
+def test_a_source_the_os_will_not_stat_fails_the_purge_and_taints_the_pointer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int
+) -> None:
+    """AC-11 (#1042 1d-1): a non-ENOENT `stat` fault on the source fails the purge.
+
+    `INDEX_UNUSABLE` leaves the pointer untainted, and `mcp/search.py` gates a stale
+    build on the taint (read there, not driven here). Once a transient fault clears, an
+    untainted pointer would still name the build holding the withdrawn rows: T-17a's
+    channel (GHSA-97q9-xxfg-33r6's class), which a bare `Path.is_file` reopened on 3.14,
+    where it no longer raises.
+    """
+    paths = _paths(tmp_path)
+    withdrawn = _publish_source(paths, include_withdrawn=True)
+    source = os.fspath(paths.index_for(BUILD_ID))
+    real_stat = os.stat
+
+    def stat(path: str, *args: object, **kwargs: object) -> os.stat_result:
+        if os.fspath(path) == source:
+            raise OSError(code, os.strerror(code), source)
+        return real_stat(path, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(os, "stat", stat)
+    outcome = publish_purge_for_withdrawal(
+        paths,
+        withdrawal_candidates=_deprecated_candidates(withdrawn),
+        ids=UlidGenerator(),
+        index_factory=SqliteIndexStore,
+    )
+    monkeypatch.setattr(os, "stat", real_stat)
+
+    assert outcome.published is False
+    assert outcome.reason.startswith("purge-failed"), outcome
+    payload = read_active_index_pointer(paths).payload
+    assert payload is not None
+    assert payload["indexBuildId"] == BUILD_ID
+    assert payload["purgeFailed"] is True
+
+
+def test_a_source_removed_from_under_the_pointer_is_unusable_and_leaves_it_untainted(
+    tmp_path: Path,
+) -> None:
+    """AC-11's control: ENOENT is the benign "pointer outlived its file", which never taints."""
+    paths = _paths(tmp_path)
+    withdrawn = _publish_source(paths, include_withdrawn=True)
+    paths.index_for(BUILD_ID).unlink()
+
+    outcome = publish_purge_for_withdrawal(
+        paths,
+        withdrawal_candidates=_deprecated_candidates(withdrawn),
+        ids=UlidGenerator(),
+        index_factory=SqliteIndexStore,
+    )
+
+    assert outcome == WithdrawalPurge(published=False, reason=INDEX_UNUSABLE)
+    payload = read_active_index_pointer(paths).payload
+    assert payload is not None
+    assert payload["purgeFailed"] is False

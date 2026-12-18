@@ -59,6 +59,24 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   list-member's key, which is the whole member when it has no `=` (read, not
   timed). The URI row was measured on 0.6.0 only.
 
+- **On Python 3.14, a withdrawal purge whose existence check of the published
+  build met a transient error left that build published and untainted; that
+  check fails closed there now, as on 3.13**
+  ([#1042](https://github.com/theurian/theurian/issues/1042); T-17a in
+  [the threat model](../../docs/security/threat-model.md)). 3.14's
+  `Path.is_file()` answers `False` for any `OSError`, so a transient `EACCES`
+  or `EIO` at the check's `stat`, during a purge, read as "the build is gone": the
+  purge reported `index-unusable` with `failed: false` and left the pointer
+  untainted, so the build holding the withdrawn rows could be served again
+  once the fault cleared (the class of GHSA-97q9-xxfg-33r6). No adversary is
+  needed. The check now reads only `ENOENT` and `ENOTDIR` as absent, so any
+  other `OSError` fails the purge, which taints the pointer. Graded HIGH, with
+  no advisory. Core 0.6.0 installs on 3.14 and carries the unfixed check.
+  Upgrading does not taint a pointer an earlier purge left untainted, so an
+  affected installation runs `theurian index build` to replace that build. A
+  transient fault at the build's open or first read, or at the pointer read,
+  still ends the purge untainted, on 3.13 too ([#1235](https://github.com/theurian/theurian/issues/1235)).
+
 ### Added
 
 - **`knowledge.trace`, a bounded walk over the recorded traceability edges and
@@ -836,6 +854,43 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   `PermissionError` traceback they already end in on 3.13, with no JSON
   document; [#1167](https://github.com/theurian/theurian/issues/1167) tracks
   that traceback.
+
+- **The review stores' `dump()`, the state database's read opener and `migrate
+  apply`'s write-lock refusal now answer a path the operating system would not
+  answer for with the real error, on Python 3.13 and 3.14**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). Measured at
+  8e91fce1; `connection.py`, `findings_store.py` and `review_search_store.py`
+  there are unchanged from 0.6.0.
+  - `SqliteReviewFindingStore.dump()` and `SqliteReviewSearchStore.dump()`
+    returned an empty dump, `FindingsDump((), ())` and `()`, for a store path
+    whose `stat` failed: on 3.14 with `EACCES`, `ENAMETOOLONG` or `ELOOP`, and
+    on 3.13 with `ELOOP`. Each now raises its store error, `FindingsStoreError`
+    or `ReviewSearchStoreError`, as its docstring says an unreadable store
+    does; a missing store still dumps empty. Nothing in Core's source calls
+    either `dump()`.
+  - `open_read_connection`, through which `SqliteCanonicalStore` opens the
+    state database, raised `FileNotFoundError` "No state database at <path>"
+    for such a path: on 3.14 with `EACCES`, `ENAMETOOLONG` or `ELOOP`, and on
+    3.13 with `ELOOP`. It now raises the `OSError` with its errno. With the
+    database's directory at mode `000`, `SqliteCanonicalStore` on 3.14 now
+    raises `StateDatabaseUnreadableError`, "This project's state database
+    cannot be read (PermissionError)", as on 3.13, and on 3.14
+    `walk_recorded_in`, `migrate apply`'s read of the stored walk
+    ([#1101](https://github.com/theurian/theurian/issues/1101)), answers that
+    the walk could not be read, where it answered as for a database that does
+    not exist. That error's cure, to delete `.theurian/state/` and run
+    `theurian migrate apply`, is written for a damaged database, not for a
+    permission fault. [#1159](https://github.com/theurian/theurian/issues/1159)
+    records that cure, and is closed under the criterion that a trigger must be
+    reachable in normal operation or by an untrusted actor. Which commands
+    reach the opener past their own earlier checks of `.theurian/state` was not
+    enumerated.
+  - On 3.13, `theurian migrate apply --json` with `.theurian/runtime/` at mode
+    `000` ended in a Rich traceback at exit 1, with stdout empty and no JSON:
+    choosing its remedy, the lock refusal asked `Path.exists()` about the lock
+    path, which raised the same `EACCES` that had failed the open. It now exits
+    4, as on 3.14, with stdout empty and a JSON document on stderr whose
+    `remedy` names `.theurian/runtime/write.lock`.
 
 - **`theurian auth rotate`, `daemon stop` and `uninstall` no longer report a
   service-manager command that did not exit 0 as done**
