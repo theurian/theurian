@@ -45,7 +45,7 @@ authorises it.
 - [ ] No file under `plugins/` imports `theurian`
 - [ ] The plugin manifest still declares no `mcpServers` entry
 - [ ] The `SessionStart` hook still performs no install, rebuild, or mutation
-- [ ] No test calls an external service
+- [ ] No test needs an external service to pass
 - [ ] Every new dependency is pinned with `==`
 
 ## Security

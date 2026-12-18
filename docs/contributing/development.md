@@ -128,7 +128,9 @@ Conventions:
   the happy path works.
 - Contract tests run against the *installed* binary. Importing Core would pass
   even if the console script or packaging were broken.
-- **No test calls an external service.** Ever.
+- **No test needs an external service, a network or an account to pass.** The
+  one live test, `test_github_adapter_e2e.py` (marked `e2e`), reads the public
+  repository through an authenticated `gh` and skips without one.
 
 ## Determinism
 
