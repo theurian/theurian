@@ -162,6 +162,16 @@ PURGE_FAILED_REMEDY: str = (
     "which clears the taint; the index is derived, so nothing authored is lost."
 )
 
+#: The taint could not be applied (the pointer is unreadable, the write was refused,
+#: or the pointer no longer names this build), so the stale build is still served.
+#: Deliberately silent on cause: one persistent condition, such as a full disk or a
+#: read-only filesystem, can refuse both the purge's copy and the taint write.
+PURGE_FAILED_UNTAINTED_REMEDY: str = (
+    "The purge failed and the pointer could not be tainted, so the current index "
+    "is still served and still holds the withdrawn rows. Run `theurian index build` "
+    "now to produce a clean build; the index is derived, so nothing authored is lost."
+)
+
 
 @dataclass(frozen=True, slots=True)
 class WithdrawalPurge:
@@ -236,11 +246,19 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
     if not withdrawal_candidates:
         return WithdrawalPurge(published=False, reason=NO_WITHDRAWAL)
 
-    published = read_active_index_pointer(paths).payload
+    pointer = read_active_index_pointer(paths)
+    if pointer.unreadable:
+        # Not an absent pointer: the read failed, so a build may still be named and
+        # served. There is no pointer to taint; the report is all that can say so.
+        return WithdrawalPurge(
+            published=False,
+            reason="purge-failed: unreadable-pointer",
+            failed=True,
+            remedy=PURGE_FAILED_UNTAINTED_REMEDY,
+        )
+    published = pointer.payload
     if published is None:
-        # No build, or a pointer that names none: nothing holds the withdrawn
-        # rows. A corrupt pointer takes this branch too -- its remedy is a
-        # rebuild, which produces a clean build without the withdrawn rows anyway.
+        # No build, or a pointer that names none: nothing holds the withdrawn rows.
         return WithdrawalPurge(published=False, reason=NO_PUBLISHED_INDEX)
 
     build_id = str(published.get("indexBuildId", ""))
@@ -296,7 +314,12 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
             # retrieval already falls back past (mcp.search), so it never scores
             # the withdrawn rows and carries no T-17a channel. Purging it would
             # only fail on the missing tables; a rebuild is the standing remedy.
-            return WithdrawalPurge(published=False, reason=INDEX_UNUSABLE)
+            #
+            # False is not definitive: the probe swallows a transient fault, which
+            # then clears and leaves a readable build serving the withdrawn rows.
+            # Taint on any False; for a true mismatch the serve path already stands
+            # the build aside and the remedy is the same rebuild.
+            return _failed("purge-failed: index-unreadable", paths, build_id)
         if not current.holds_any_revision(deduped):
             # The published build holds nothing `derive_purged` would remove:
             # neither a chunk of the withdrawn revisions nor a node the purge
@@ -386,17 +409,21 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
         # A concurrent `index build` may have published a clean build in the
         # meantime, which is why the taint is conditional on the pointer still
         # naming this build and never raises (`mark_active_index_purge_failed`):
-        # its return is not consulted, because the purge already failed and this
-        # report stands whether the taint applied or degraded to it.
-        mark_active_index_purge_failed(paths, expected_build_id=build_id)
-        return WithdrawalPurge(
-            published=False,
-            reason=f"purge-failed: {type(exc).__name__}",
-            failed=True,
-            remedy=PURGE_FAILED_REMEDY,
-        )
+        # its return picks the remedy, because a refused taint leaves the stale
+        # build served.
+        return _failed(f"purge-failed: {type(exc).__name__}", paths, build_id)
 
     return WithdrawalPurge(published=True, index_build_id=new_id, removed=removed)
+
+
+def _failed(reason: str, paths: ProjectPaths, build_id: str) -> WithdrawalPurge:
+    tainted = mark_active_index_purge_failed(paths, expected_build_id=build_id)
+    return WithdrawalPurge(
+        published=False,
+        reason=reason,
+        failed=True,
+        remedy=PURGE_FAILED_REMEDY if tainted else PURGE_FAILED_UNTAINTED_REMEDY,
+    )
 
 
 def _discard(build: Path) -> None:
