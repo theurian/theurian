@@ -461,9 +461,9 @@ def test_setup_halts_on_a_refused_systemd_enable(home: Path) -> None:
     assert "Failed to connect to bus" in detail
 
 
-def test_setup_on_a_linux_host_with_no_user_manager_reaches_mcp_connection(home: Path) -> None:
-    """A host answering `offline` gets no manager from `detect_manager`, so
-    daemon-service is not applicable and the run reaches mcp-connection (#1223)."""
+def test_setup_on_a_linux_host_whose_pid_1_is_not_systemd_reaches_mcp_connection(
+    home: Path,
+) -> None:
     runner = _Runner(
         {
             "is-system-running": CommandResult(exit_code=1, stdout="offline\n"),

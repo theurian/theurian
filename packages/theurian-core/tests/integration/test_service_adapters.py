@@ -823,17 +823,16 @@ _REAL_MANAGER = [
 ]
 
 
-def test_systemctl_without_a_user_manager_is_unsupported(home: Path) -> None:
-    """A container whose PID 1 is not systemd answers `offline`. Installing a
-    unit there produces a service that can never start (#1223)."""
+def test_a_host_whose_pid_1_is_not_systemd_is_unsupported(home: Path) -> None:
+    """Installing a unit there produces a service that can never start (#1223)."""
     runner = RecordingRunner({"is-system-running": _OFFLINE})
     manager = SystemdUserManager(executable="/opt/theurian", home=home, runner=runner)
 
     assert not manager.is_supported()
 
 
-def test_a_systemctl_that_cannot_be_executed_is_unsupported(home: Path) -> None:
-    """Exit 127 is a `systemctl` that cannot be executed, not a manager state."""
+def test_a_systemctl_not_found_when_run_is_unsupported(home: Path) -> None:
+    """Exit 127 is a `systemctl` that is not found when run, not a manager state."""
     runner = RecordingRunner(
         {"is-system-running": CommandResult(exit_code=127, stderr="not found")}
     )
@@ -901,7 +900,7 @@ def test_linux_gets_the_systemd_user_unit(home: Path) -> None:
     assert manager.platform_id == "systemd-user"
 
 
-def test_linux_without_a_user_manager_yields_no_manager(home: Path) -> None:
+def test_linux_whose_pid_1_is_not_systemd_yields_no_manager(home: Path) -> None:
     manager = detect_manager(
         executable="/opt/theurian",
         home=home,
