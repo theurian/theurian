@@ -59,38 +59,21 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   list-member's key, which is the whole member when it has no `=` (read, not
   timed). The URI row was measured on 0.6.0 only.
 
-- **On Python 3.14, a withdrawal purge that met a transient error reading the
-  published build left that build published and untainted; the purge's
-  fail-closed answer is restored there, as on 3.13**
+- **On Python 3.14, a withdrawal purge whose existence check of the published
+  build met a transient error left that build published and untainted; that
+  check fails closed there now, as on 3.13**
   ([#1042](https://github.com/theurian/theurian/issues/1042); T-17a in
-  [the threat model](../../docs/security/threat-model.md)). Before it copies the
-  published build, `migrate apply`'s withdrawal purge checks that the build's
-  file exists. 3.14's `Path.is_file()` answers `False` for any `OSError`, so a
-  transient `EACCES` or `EIO` at that `stat` read as "the build is gone":
-  `migrate apply` reported the purge in `indexPurge` as `reason:
-  "index-unusable"`, a benign outcome with `failed: false` and an empty
-  `remedy`, and the active-index pointer was left untainted. Once the fault
-  cleared, that pointer still named the build that holds the withdrawn rows,
-  and the serve path's gate for a purge-failed build reads that taint, so the
-  build could be served again: T-17a's channel, the class of
-  GHSA-97q9-xxfg-33r6. On 3.13 the same `stat` raised, and the purge failed,
-  reported `purge-failed: PermissionError` or `purge-failed: OSError`, and
-  tainted the pointer. The check now goes through the errno-graded probe, which
-  reads only `ENOENT` and `ENOTDIR` as absent and raises any other error into
-  the purge's failure arm, so on both interpreters the purge fails and taints
-  the pointer.
-  - **Reach, as measured.** The fault has to strike that one `stat`, during a
-    purge, and then clear; it needs no same-UID adversary. Measured in process
-    at 8e91fce1, on CPython 3.13.18 and 3.14.10, by injecting `EACCES` and `EIO`
-    into that `stat` alone and reading the pointer and the build once the fault
-    was lifted. That the serve path then answers from the build was read in
-    `mcp/search.py`, not driven end to end. Graded HIGH, with no advisory.
-  - **Whom it affects.** Installations running Core on Python 3.14. Core 0.6.0
-    declares `requires-python >=3.13` with no upper bound, so it installs on
-    3.14, though its classifiers list only 3.13; its `withdrawal_purge.py` is
-    identical to the one measured. Upgrading changes no pointer an earlier
-    purge left untainted: to replace that build, run `theurian index build`,
-    the rebuild the purge-failed remedy prescribes.
+  [the threat model](../../docs/security/threat-model.md)). 3.14's
+  `Path.is_file()` answers `False` for any `OSError`, so a transient `EACCES`
+  or `EIO` at the check's `stat`, during a purge, read as "the build is gone": the
+  purge reported `index-unusable` with `failed: false` and left the pointer
+  untainted, so the build holding the withdrawn rows could be served again
+  once the fault cleared (the class of GHSA-97q9-xxfg-33r6). No adversary is
+  needed. The check now reads only `ENOENT` and `ENOTDIR` as absent, so any
+  other `OSError` fails the purge, which taints the pointer. Graded HIGH, with
+  no advisory. Core 0.6.0 installs on 3.14 and carries the unfixed check. A
+  transient fault at the build's open or at the pointer read still ends the
+  purge untainted, on 3.13 too ([#1235](https://github.com/theurian/theurian/issues/1235)).
 
 ### Added
 

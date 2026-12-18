@@ -974,8 +974,13 @@ def _prepare(connection: sqlite3.Connection, database_path: Path) -> None:
     permissions face never arrives here at all. A database at mode ``0000``
     fails at ``sqlite3.connect``, outside this conversion, and the CLI's own
     backstop grades it (measured 2026-09-06, ``SQLITE_CANTOPEN``). A state
-    directory that refuses even the lookup fails earlier still, at
-    :func:`open_read_connection`'s existence probe, which raises ``OSError``.
+    directory that refuses even the lookup fails earlier still, on each opener's
+    own route (measured 2026-12-18 with the database's directory at mode ``000``).
+    The read opener fails at :func:`open_read_connection`'s existence probe,
+    which raises ``OSError``. The write opener fails in :func:`_connect`: on 3.13
+    :func:`_database_path_shape`'s ``is_dir()`` raises ``PermissionError``, and
+    on 3.14, where that probe answers ``False``, ``sqlite3.connect`` raises
+    ``sqlite3.OperationalError``.
     """
     try:
         _configure(connection)
@@ -1036,13 +1041,13 @@ def open_read_connection(database_path: Path) -> sqlite3.Connection:
             state directory that denies the lookup (``EACCES``), an over-long
             name, a symbolic-link loop. Never reported as "missing".
         sqlite3.Error: If ``sqlite3.connect`` itself refuses -- a database file
-            at mode ``0000``. Raised
-            **before** the ``try`` below and so deliberately unconverted here
-            (round one, adv LOW-1): the ``except`` covers ``_prepare``, and
-            widening it to the connect would put a second opinion beside the
-            one ``store.py::_reading`` already forms for the one caller that
-            reaches this function. What must not arrive this way is an artefact
-            at the path -- that is refused by shape, above the connect.
+            at mode ``0000``. Raised **before** the ``try`` below and so
+            deliberately unconverted here (round one, adv LOW-1): the ``except``
+            covers ``_prepare``, and widening it to the connect would put a
+            second opinion beside the one ``store.py::_reading`` already forms
+            for the one caller that reaches this function. What must not arrive
+            this way is an artefact at the path -- that is refused by shape,
+            above the connect.
     """
     if not exists(database_path):
         raise FileNotFoundError(f"No state database at {database_path}")

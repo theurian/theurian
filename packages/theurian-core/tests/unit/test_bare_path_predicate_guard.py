@@ -319,7 +319,7 @@ ALLOWED: Final[dict[Key, str]] = {
         "EACCES, ENAMETOOLONG, ELOOP or EIO reaches `sqlite3.connect` on the same path, which "
         "raises `sqlite3.OperationalError` (measured on 3.14 at 8e91fce1), which "
         "`store.py::_reading` and `migrate apply`'s `except (OSError, sqlite3.Error)` arms "
-        "grade it. No artefact is opened unbounded."
+        "grade. No artefact is opened unbounded."
     ),
     ("infrastructure/sqlite/connection.py", "create_database", "exists", 1): (
         "Its callers create into a location they hold: `migrate apply` after its own errno-graded "
@@ -330,9 +330,10 @@ ALLOWED: Final[dict[Key, str]] = {
     ("infrastructure/sqlite/findings_store.py", "SqliteReviewFindingStore._read", "is_dir", 1): (
         "It runs after `irregular_shape_at` answered `None` for a failed `stat`. A `False` reaches "
         "`sqlite3.connect(mode=ro)`, which raises `sqlite3.OperationalError` (measured on 3.14 at "
-        "8e91fce1). Its three callers convert every exception into `None` or `FindingsStoreError`, "
-        "which the `review.findings` tool renders as one constant refusal; a raise would put "
-        "`str(OSError)`, holding the absolute path, into that message."
+        "8e91fce1), and that lands where a raise would: its three callers convert both into "
+        "`None` or `FindingsStoreError`, which the `review.findings` tool renders as one constant "
+        "refusal. A raise would put `str(OSError)`, holding the absolute path, into the store "
+        "error's own message, which the tool never forwards."
     ),
     ("infrastructure/sqlite/index_purge.py", "_copy", "is_symlink", 1): (
         "`lstat` fails only when an ancestor fails: `.theurian/state/`, which the purge just read "
@@ -346,7 +347,9 @@ ALLOWED: Final[dict[Key, str]] = {
         "ENAMETOOLONG cannot arise. On ELOOP, a `False` lets the purge proceed and `os.replace` "
         "replaces the link's own entry (measured on both: published, `purgeFailed: false`). On "
         "EACCES the copy fails inside the `try`, publishes nothing, and the caller taints the "
-        "pointer (T-17a; measured on 3.14 at 8e91fce1)."
+        "pointer (T-17a; measured on 3.14 at 8e91fce1). No behavioural tripwire holds either "
+        "outcome, and none is added. Converting the probe would fail closed: its raise reaches "
+        "the caller's taint arm."
     ),
     ("infrastructure/sqlite/index_purge.py", "purge_into", "exists", 2): (
         "`<target>.building` sits beside the minted target, so EACCES needs a race and "
@@ -370,9 +373,10 @@ ALLOWED: Final[dict[Key, str]] = {
     ): (
         "It runs after `irregular_shape_at` answered `None` for a failed `stat`. A `False` reaches "
         "`sqlite3.connect(mode=ro)`, which raises `sqlite3.OperationalError` (measured on 3.14 at "
-        "8e91fce1). Its three callers convert every exception into `ReviewSearchStoreError`, which "
-        "the review tools render as one constant refusal; a raise would put `str(OSError)`, "
-        "holding the absolute path, into that message."
+        "8e91fce1), and that lands where a raise would: its three callers convert every exception "
+        "into `ReviewSearchStoreError`, which the review tools render as one constant refusal. A "
+        "raise would put `str(OSError)`, holding the absolute path, into the store error's own "
+        "message, which the tools never forward."
     ),
 }
 

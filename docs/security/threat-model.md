@@ -6489,6 +6489,21 @@ the dense path, which T-6 enumerates as the second member of that class.
 > which goes RED because its `ALLOWED` table holds no row for a bare predicate
 > in this function.
 >
+> This fix reaches the existence check alone, and residual 2's list above does
+> not cover what follows it. Its "three narrower residuals", its "double disk
+> fault" and its "remains not silent" leave out a transient fault at the open of
+> the published build, such as SQLite's `disk I/O error`, or at the read of the
+> active-index pointer. Either needs one fault, not two, and the purge reports
+> it as `index-unusable` or `no-published-index` with `failed: false` and no
+> remedy, leaving the pointer untainted and still naming the build that holds
+> the withdrawn rows once the fault clears, on 3.13 and 3.14 alike. Measured on
+> CPython 3.13.18 and 3.14.10 with the SQLite error injected at the open, and
+> with mode `000` on the build or on the pointer standing in for a disk fault;
+> no fault was produced on a disk. That is
+> [#1235](https://github.com/theurian/theurian/issues/1235), open and graded
+> HIGH, which records residual 2 and the T-17a row of the summary table as
+> false and owns their correction.
+>
 > **GHSA-97q9-xxfg-33r6 was graded High, not Critical — a recorded design
 > decision.** The verbatim `raptorPath` disclosure it closed is a HIGH converted
 > to a recorded CRITICAL-free decision, not a CRITICAL: reproducing it needs two
