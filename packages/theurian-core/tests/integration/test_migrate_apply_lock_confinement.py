@@ -1378,7 +1378,8 @@ def test_an_unsearchable_runtime_directory_is_refused_with_an_envelope(project: 
 def test_an_entry_the_lock_open_cannot_take_is_refused_with_the_remove_remedy(
     project: Path, shape: str, open_error: type[OSError], open_errno: int
 ) -> None:
-    """A mode-0000 file or a directory at the lock path is a thing to remove, not a directory to make writable.
+    """A mode-0000 file or a directory at the lock path is a thing to remove, not a
+    directory to make writable.
 
     `WriteLockUnusableError.__init__` leads "Remove whatever is at" only where the path
     exists. Leading "Make the directory ... writable" over such an entry sends the
