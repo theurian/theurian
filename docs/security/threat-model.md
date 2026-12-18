@@ -6950,8 +6950,9 @@ the ceiling-narrowed `itemCount`/`itemsByStatus`, never the above-ceiling total
 the timing reflects, so there is no published number to calibrate it against. The exact flattening is known and is a schema change:
 adding `sensitivity` as a third column of `idx_items_status` measured flat (2,032
 VM steps at both 0 and 1,000 above the ceiling), which bumps `SCHEMA_VERSION` and
-invalidates every existing state database — owned by
-[#338](https://github.com/theurian/theurian/issues/338). The `GROUP BY` form's
+invalidates every existing state database; the term is an accepted residual — no
+phase owns the flattening; the analysis is on #338, closed 2026-09-05 by the
+tracker sweep. The `GROUP BY` form's
 temp b-tree is its own and is not flattened by that index; the trade that bought
 it is a *damaged* `sensitivity` cell refusing rather than counting as zero, argued
 at `count_surfaceable_by_status`.

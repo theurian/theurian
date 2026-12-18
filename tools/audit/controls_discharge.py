@@ -379,6 +379,15 @@ PROSE_ONLY: Final[tuple[tuple[str, str, str], ...]] = (
     ),
     (
         THREAT_MODEL,
+        "**Controls, such as they are.**",
+        "T-22 has no control that removes the term, and what bounds it is described by "
+        "behaviour. The residual was accepted on #119 (2026-08-24, the entry's 'Accepted, "
+        "with the acceptance recorded'), and the tracker sweep's comment closing #338 "
+        "(2026-09-05) leaves the flattening unowned: 'the filed analysis is the record; "
+        "reopen when a phase pulls this family'.",
+    ),
+    (
+        THREAT_MODEL,
         "write-time enforcement of INV-2",
         "A list opener: `append_revision`, `InvariantViolationError` and the pointer guard "
         "are named in the bullets beneath it, past the blank line the extent rule stops at.",
