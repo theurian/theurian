@@ -5087,13 +5087,22 @@ holding the same migration and the same three approved items and differing only 
 twenty-five `rejected` items, and asserts that whether `integrity` appears is
 identical between them — a detector counting `knowledge_items` instead would make
 the key's *presence* a withheld-count oracle. The added per-request read on
-`knowledge.search` stays off the channel #19 and #158 closed for the same reason
-and one more: SQLite answers it from the covering index, planned as
+`knowledge.search` stays off the channel #19 and #158 closed for the same reason.
+SQLite answers it from the covering index, planned as
 `SEARCH migration_history USING COVERING INDEX idx_migration_history_sequence
-(project_id=?)`, so its cost is O(migrations) and independent of the corpus.
+(project_id=?)`, so its cost is O(this project's migrations).
 `test_the_search_integrity_count_is_answered_by_a_covering_index` pins both halves
 — the `INDEXED BY` hint in the statement the store really runs, and the plan SQLite
 produces for it — so a dropped index fails loudly.
+
+> **Corrected in [#1228](https://github.com/theurian/theurian/issues/1228)
+> (2026-12-18): the paragraph above said the read stays off that channel "for the
+> same reason and one more", the covering-index plan, which made its cost
+> "independent of the corpus".** The plan is not a second reason. The
+> column-reversed index below plans a `SCAN` of `migration_history` that also
+> reads no knowledge item; it is slower, and just as independent of the withheld
+> set. The one reason is that the table holds no knowledge items. The plan sets
+> only the read's cost, which is all the paragraph now says of it.
 
 **Both plan assertions now pin the *seek*, not the index name.** This one and the
 `idx_items_status` assertion #19 left behind
