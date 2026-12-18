@@ -1,0 +1,38 @@
+apiVersion: theurian.dev/v1
+id: 01MA4M5MAAC1A7MMXYVSFXJQ1G
+createdAt: '2026-12-18T13:06:27+00:00'
+author: Takehide Uchida
+description: 'Re-seed the served ADR-0020 twin from its current source: the corpus pins docs/adr/0020-deterministic-text-projection.md
+  as it stood at 2a98d4c8, and 6ea86078 (#1236, #1068) moved the tracked document since.'
+operations:
+- op: createItem
+  itemId: architecture.deterministic-text-projection
+  kind: architecture
+  namespace: architecture
+  owner: theurian-maintainers
+- op: upsertRevision
+  itemId: architecture.deterministic-text-projection
+  revisionId: 01MA4M5MAAC1A7MMXYVSFXJQ1H
+  expectedRevision: 01M0D5H31TEGB24YAN0JPJ6WGC
+  contentFile: ../knowledge/architecture/deterministic-text-projection.01MA4M5MAAC1A7MMXYVSFXJQ1H.md
+  contentSha256: 4d3bc72e6f3ceda31831183467a62127598890d2a1e441822331c423e95f0141
+  metadata:
+    title: 'ADR-0020: Text projection of structured sources is a deterministic pure function'
+    contentType: text/markdown
+    kind: architecture
+    namespace: architecture
+    status: approved
+    owner: theurian-maintainers
+    trustLevel: reviewed
+    sensitivity: public
+    labels:
+    - adr
+    - adr-0020
+    scope:
+      paths:
+      - packages/theurian-core/**
+    sourceAnchors:
+    - provider: git
+      sourceUri: https://github.com/theurian/theurian.git
+      commitSha: 6ea8607836c50910e2a0679bc78e7202737515f2
+      filePath: docs/adr/0020-deterministic-text-projection.md

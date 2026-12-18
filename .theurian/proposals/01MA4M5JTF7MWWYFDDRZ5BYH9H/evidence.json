@@ -1,0 +1,17 @@
+{
+  "proposalId": "01MA4M5JTF7MWWYFDDRZ5BYH9H",
+  "migrationId": "01MA4M5JTF7MWWYFDDRZ5BYH9J",
+  "itemId": "architecture.three-layer-knowledge-model",
+  "agentId": "claude-code-theurian-tests",
+  "taskId": "1068-reseed-0010",
+  "model": "claude-sonnet-5-5",
+  "reasoning": "the revision this supersedes pins the body as it stood at 2a98d4c8, and 6ea86078 (#1236, #1068) moved the source since",
+  "sourceAnchors": [
+    {
+      "provider": "git",
+      "sourceUri": "https://github.com/theurian/theurian.git",
+      "commitSha": "6ea8607836c50910e2a0679bc78e7202737515f2",
+      "filePath": "docs/adr/0010-three-layer-knowledge-model.md"
+    }
+  ]
+}

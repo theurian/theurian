@@ -1,0 +1,38 @@
+apiVersion: theurian.dev/v1
+id: 01MA4M5JTF7MWWYFDDRZ5BYH9J
+createdAt: '2026-12-18T13:06:25+00:00'
+author: Takehide Uchida
+description: 'Re-seed the served ADR-0010 twin from its current source: the corpus pins docs/adr/0010-three-layer-knowledge-model.md
+  as it stood at 2a98d4c8, and 6ea86078 (#1236, #1068) moved the tracked document since.'
+operations:
+- op: createItem
+  itemId: architecture.three-layer-knowledge-model
+  kind: architecture
+  namespace: architecture
+  owner: theurian-maintainers
+- op: upsertRevision
+  itemId: architecture.three-layer-knowledge-model
+  revisionId: 01MA4M5JTF7MWWYFDDRZ5BYH9K
+  expectedRevision: 01M0D5GXW29QDKV4HY400MWJ4W
+  contentFile: ../knowledge/architecture/three-layer-knowledge-model.01MA4M5JTF7MWWYFDDRZ5BYH9K.md
+  contentSha256: 9866e0abce69f2a10ca1aec3c046e9770fbe8644fa797caea17aa74b5f98dd97
+  metadata:
+    title: 'ADR-0010: Source, Canonical, and Index are three distinct layers'
+    contentType: text/markdown
+    kind: architecture
+    namespace: architecture
+    status: approved
+    owner: theurian-maintainers
+    trustLevel: reviewed
+    sensitivity: public
+    labels:
+    - adr
+    - adr-0010
+    scope:
+      paths:
+      - packages/theurian-core/**
+    sourceAnchors:
+    - provider: git
+      sourceUri: https://github.com/theurian/theurian.git
+      commitSha: 6ea8607836c50910e2a0679bc78e7202737515f2
+      filePath: docs/adr/0010-three-layer-knowledge-model.md

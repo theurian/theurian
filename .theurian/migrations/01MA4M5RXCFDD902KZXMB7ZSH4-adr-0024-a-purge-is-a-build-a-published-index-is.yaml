@@ -1,0 +1,38 @@
+apiVersion: theurian.dev/v1
+id: 01MA4M5RXCFDD902KZXMB7ZSH4
+createdAt: '2026-12-18T13:06:31+00:00'
+author: Takehide Uchida
+description: 'Re-seed the served ADR-0024 twin from its current source: the corpus pins docs/adr/0024-a-purge-is-a-build.md
+  as it stood at fffa6b18, and 6ea86078 (#1236, #1068) moved the tracked document since.'
+operations:
+- op: createItem
+  itemId: architecture.a-purge-is-a-build
+  kind: architecture
+  namespace: architecture
+  owner: theurian-maintainers
+- op: upsertRevision
+  itemId: architecture.a-purge-is-a-build
+  revisionId: 01MA4M5RXCFDD902KZXMB7ZSH5
+  expectedRevision: 01M1QMNGMGTG80W1K04DD9T2K2
+  contentFile: ../knowledge/architecture/a-purge-is-a-build.01MA4M5RXCFDD902KZXMB7ZSH5.md
+  contentSha256: 606f7d8570befdbdd80b75f5b779b87ab0c820cb091066eeb502a39b7a633d03
+  metadata:
+    title: 'ADR-0024: A purge is a build; a published index is never written'
+    contentType: text/markdown
+    kind: architecture
+    namespace: architecture
+    status: approved
+    owner: theurian-maintainers
+    trustLevel: reviewed
+    sensitivity: public
+    labels:
+    - adr
+    - adr-0024
+    scope:
+      paths:
+      - packages/theurian-core/**
+    sourceAnchors:
+    - provider: git
+      sourceUri: https://github.com/theurian/theurian.git
+      commitSha: 6ea8607836c50910e2a0679bc78e7202737515f2
+      filePath: docs/adr/0024-a-purge-is-a-build.md
