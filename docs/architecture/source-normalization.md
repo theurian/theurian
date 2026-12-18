@@ -56,10 +56,10 @@ NormalizedDocument(
 ```
 
 `structured` is what separates normalization from conversion. An OpenAPI document
-yields both a searchable text rendering *and* its parsed operations, parameters,
-and schemas. Discarding the latter is what makes coverage and drift detection
-impossible later — and it is impossible to add back afterwards without
-reprocessing everything.
+yields both a text rendering meant for lexical search *and* its parsed
+operations, parameters, and schemas. Discarding the latter is what makes coverage
+and drift detection impossible later — and it is impossible to add back
+afterwards without reprocessing everything.
 
 ## Anchors
 

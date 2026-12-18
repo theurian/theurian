@@ -74,7 +74,7 @@ flowchart LR
 > **Amended 2026-12-18 ([#1068](https://github.com/theurian/theurian/issues/1068)).**
 > The "every record anchors to" edge is not universal. INV-8 in
 > `domain/knowledge.py` exempts a revision labelled `authored-in-theurian`,
-> which carries no `SourceAnchor`
+> which then needs no `SourceAnchor`
 > ([ADR-0010](../adr/0010-three-layer-knowledge-model.md), amended 2026-12-18).
 
 - **Source** is never rewritten by Theurian — only read, hashed, and anchored.

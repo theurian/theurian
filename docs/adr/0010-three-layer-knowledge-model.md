@@ -112,8 +112,8 @@ The authority rules:
 > universal. INV-8 in `domain/knowledge.py` lets a revision labelled
 > `authored-in-theurian` carry no `SourceAnchor`;
 > `test_revision_authored_in_theurian_needs_no_anchor`, in the Compliance
-> section, holds that branch. An anchor need not reach a commit, file and line either:
-> `SourceAnchor` requires only `provider` and `source_uri`.
+> section, holds that branch. An anchor need not reach a commit, file and line
+> either: `SourceAnchor` requires only `provider` and `source_uri`.
 
 ## Consequences
 
@@ -125,6 +125,12 @@ The authority rules:
   fix commit, CI outcome.
 - New formats are new parsers. The canonical model does not change.
 - The provenance chain index → canonical → source is complete and testable.
+
+> **Amended 2026-12-18 ([#1068](https://github.com/theurian/theurian/issues/1068)).**
+> "The provenance chain index → canonical → source is complete" is not
+> universal. INV-8 in `domain/knowledge.py` exempts a revision labelled
+> `authored-in-theurian`, which then needs no `SourceAnchor`, and for such a
+> revision carrying none the chain stops at canonical.
 
 ### Negative
 
