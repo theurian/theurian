@@ -143,10 +143,13 @@ property.
 `packages/theurian-core/tests/unit/test_scope_isolation.py::test_all_scope_pairs_are_distinguishable`
 asserts that all **64** combinations of two values per component produce 64
 distinct digests, and pins the product itself (`assert len(scopes) == 64`) so
-that a dropped component cannot pass as a smaller exhaustive run. Three tests
-beside it reject a separator in each free-form component — `acl_group`,
-`tenant_id`, `namespace` — and a fourth pins that neither half of the measured
-colliding pair can be constructed at all.
+that a dropped component cannot pass as a smaller exhaustive run. Beside it,
+`test_scope_isolation.py::test_an_acl_group_containing_the_separator_is_rejected`,
+`test_scope_isolation.py::test_a_tenant_id_containing_the_separator_is_rejected`
+and `test_scope_isolation.py::test_a_namespace_containing_the_separator_is_rejected`
+reject a separator in each free-form component, and
+`test_scope_isolation.py::test_scope_key_components_cannot_collide_by_concatenation`
+pins that neither half of the measured colliding pair can be constructed at all.
 
 ## Three levels
 
