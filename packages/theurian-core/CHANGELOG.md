@@ -114,8 +114,9 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   `index-purge-failed`, where it gave `index-schema-mismatch`, and such an apply
   now reports `failed: true` until the rebuild. The `index-purge-failed`
   description in `schemas/mcp/retrieval-metadata.schema.json` said the build
-  "still holds" the withdrawn rows and is "of the right schema"; it now matches
-  what is emitted. A refused unlink of the orphaned
+  "still holds" the withdrawn rows and is "of the right schema"; it now states
+  only what the taint gate itself does, because that gate runs ahead of every
+  other gate. A refused unlink of the orphaned
   copy still escapes the purge before the taint
   ([#1237](https://github.com/theurian/theurian/issues/1237), open), and a fault
   on the provenance read of `migrate apply`'s purge gate still skips the purge

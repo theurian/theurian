@@ -266,7 +266,8 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
     ``carry_index_secret_scan_forward`` after the swap reports a failure while the
     clean copy is served: a false failure, in the safe direction. The ``except``
     arm's own ``_discard(orphan)`` runs ahead of the taint and is not caught, so a
-    refused unlink escapes the purge untainted (#1237, open).
+    refused unlink escapes the purge untainted (#1237, open); so does a taint that
+    raises again inside the ``except`` arm's own ``_failed``.
     """
     if not withdrawal_candidates:
         return WithdrawalPurge(published=False, reason=NO_WITHDRAWAL)
@@ -346,8 +347,8 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
             # umbrella over unreadable and mismatched builds because telling them
             # apart is the distinction a raising `schema_version` variant on the
             # port would draw, rejected because it changes no remedy. Inside the
-            # `try` on purpose: a taint that raises is retried once by the `except`
-            # arm below, which fails closed (#1240 round two).
+            # `try` on purpose: a taint that raises once is retried by the `except`
+            # arm below, which taints if the retry succeeds (#1240 round two).
             return _failed("purge-failed: index-unsearchable", paths, build_id)
         if not current.holds_any_revision(deduped):
             # The published build holds nothing `derive_purged` would remove:

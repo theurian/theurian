@@ -1,7 +1,7 @@
 """Tainting ``active-index.json`` when a purge fails (GHSA-97q9-xxfg-33r6).
 
 When a withdrawal's or a reclassification's index purge fails, the withdrawn
-rows stay in the published build and the build stays published
+rows may stay in the published build and the build stays published
 (``withdrawal_purge.publish_purge_for_withdrawal``). Nothing in the pointer said
 so, so ``knowledge.search`` went on ranking visible rows against withheld text
 and a ``--raptor`` build handed that text to a caller verbatim through a visible

@@ -7,7 +7,7 @@ they are *not* the same message: the purge-failed arm has to say **why** the
 index is unusable -- it may still hold rows a withdrawal removed from canonical
 state -- because the bare rebuild the plain ``stale`` arm prints reads as a
 routine refresh, and an operator who reads "refresh" does not learn that their
-build was serving withheld rows through a visible sibling's ``raptorPath``.
+build may have been serving withheld rows through a visible sibling's ``raptorPath``.
 
 **Why this is pinned here as a unit call rather than left to the integration
 tests.** The integration tests in

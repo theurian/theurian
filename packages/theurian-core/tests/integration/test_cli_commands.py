@@ -3251,7 +3251,7 @@ def _purge_failed(root: Path) -> None:
     The state hash is left matching deliberately: the taint has to make the
     build stale on its own axis, which is the whole point of the field. Every
     other axis here is clean, so a verdict that misses this one reports a fresh
-    index for a build that still holds withdrawn rows.
+    index for a build tainted as purge-failed.
     """
     assert _invoke("index", "build")[0] == 0
     _edit_index_pointer(root, purgeFailed=True)
