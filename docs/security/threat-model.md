@@ -1312,9 +1312,19 @@ axis, in the window where a published build still predates a withdrawal,
 the ranked path's `|ranking|` term costs a measured 14.7 µs per withheld
 row (T-17's ranked-reads face); `_PURGE_FAILED` is the *control* on that
 window's failure case — a build whose purge failed is stood aside, not
-served — and the residual T-17a records is its three remaining
-conditions: an in-flight request, a double disk fault, and a concurrent
-clean build reverted by the non-atomic taint write. Neither term has been
+served — and the residual T-17a records is what that control does not
+reach: an in-flight request; a refused taint write, or a transient fault
+at the pointer read, either of which the purge reports as failed while
+the stale build stays served; a refused unlink of the purge's orphaned
+copy, which escapes the purge before the taint
+([#1237](https://github.com/theurian/theurian/issues/1237), open); and a
+concurrent clean build reverted by the non-atomic taint write. (Until
+2026-12-18 this read "its three remaining conditions", one of them "a
+double disk fault", and both were false: a single transient read fault
+also ended the purge untainted
+([#1235](https://github.com/theurian/theurian/issues/1235)), and one
+persistent condition can refuse both the purge copy and the taint write,
+as T-10's correction records.) Neither term has been
 measured to move the refusal outcome, and neither was measured here in
 the shape where it is live. One further term is cross-project by
 construction: under the accepted per-daemon denial, the in-flight
@@ -4432,6 +4442,20 @@ in [#1235](https://github.com/theurian/theurian/issues/1235)'s fix. "Only" is
 incomplete as well: #1235 records single-fault faces that end the purge
 untainted.
 
+**Decided 2026-12-18 in [#1240](https://github.com/theurian/theurian/pull/1240),
+#1235's fix.** The report names the refused taint: the purge returns `failed`
+with `PURGE_FAILED_UNTAINTED_REMEDY`, which says the current index is still
+served and still holds the withdrawn rows and asks for `theurian index build`
+now, in place of the standard remedy's "it is no longer served". The taint
+write is not retried, because a retry only narrows the window and adds a loop.
+So the face is reported, not closed: the stale build stays served until that
+rebuild. Of #1235's single-fault faces, a fault at the build's open or first
+read now fails the purge and taints the pointer; a transient fault at the
+pointer read leaves nothing to taint and is reported with the same untainted
+remedy. A refused unlink of the purge's orphaned copy still escapes the purge
+before the taint, and is open as
+[#1237](https://github.com/theurian/theurian/issues/1237).
+
 #### T-17 — Search accounting is a truth oracle for withheld content (Information disclosure, **Critical**)
 
 An unprivileged caller — no `includeUnapproved`, no elevated token — issues
@@ -6471,7 +6495,7 @@ the dense path, which T-6 enumerates as the second member of that class.
 >
 > **Two residuals remain, both measured. The first is content-independent and not
 > an extraction channel; the second is a purge failure, now closed by
-> GHSA-97q9-xxfg-33r6 except for the three narrow windows named under it:**
+> GHSA-97q9-xxfg-33r6 except for the cases named under it:**
 >
 > 1. A request already in flight at the pointer swap finishes against the
 >    pre-purge build. Bounded to that one request — the swap protects the next
@@ -6486,17 +6510,31 @@ the dense path, which T-6 enumerates as the second member of that class.
 >    canonical scan until a manual `theurian index build`, which re-derives a clean
 >    build and clears the taint. This remains **not silent**: `migrate apply`
 >    reports the failure in `indexPurge` (`published: false`, `failed: true`, and a
->    `remedy` naming the rebuild). Three narrower residuals replace the old one:
+>    `remedy` naming the rebuild). Since
+>    [#1240](https://github.com/theurian/theurian/pull/1240), a fault that one of
+>    the purge's probes swallows fails the purge as well: a fault at the pointer
+>    read, or at the published build's open or first read, used to end it as
+>    `no-published-index` or `index-unusable` with `failed: false`
+>    ([#1235](https://github.com/theurian/theurian/issues/1235)). What remains:
 >    - A request already in flight at the moment the taint is written finishes
 >      against the pre-taint build — the same bound as residual #1 above, and
 >      independent of what was withdrawn.
->    - A *double* failure: the purge fails **and** the taint write itself is refused
->      (`OSError`, so `mark_active_index_purge_failed` returns `False`). This
->      degrades to the prior not-silent behaviour — the stale build stays served, so
->      for a `--raptor` build the verbatim `raptorPath` channel this GHSA closed is
->      open again — with the purge's own `failed`/`remedy` still reported, so an
->      operator acting on the answer still sees the withdrawn rows are held. It
->      needs two independent disk faults, not one.
+>    - The purge fails **and** the taint write itself is refused (`OSError`, so
+>      `mark_active_index_purge_failed` returns `False`). The stale build stays
+>      served until a rebuild — T-17a's statistics, and for a `--raptor` build the
+>      verbatim `raptorPath` channel this GHSA closed. It is an environmental
+>      fail-open with no adversary-reachable trigger: one persistent condition that
+>      refuses writes under `.theurian/state/`, such as a full disk or a read-only
+>      remount, can refuse both the purge copy and the taint write, because builds
+>      and `active-index.json` share that directory and the pointer write is a
+>      temporary file followed by `os.replace`. Not silent: the purge returns
+>      `failed: true` with `PURGE_FAILED_UNTAINTED_REMEDY`, which says the current
+>      index is still served and still holds the withdrawn rows, and asks for
+>      `theurian index build` now. The taint write is not retried.
+>    - A transient fault at the pointer read (`read_active_index_pointer` answers
+>      `unreadable`) leaves no pointer to taint. The purge returns `failed: true`
+>      with the same `PURGE_FAILED_UNTAINTED_REMEDY`, but once the fault clears the
+>      pointer still names the stale build, which stays served until the rebuild.
 >    - The taint write is itself a non-atomic read-check-write holding no
 >      index-write lock, so a clean build published by a concurrent `theurian index
 >      build` in the window between `mark_active_index_purge_failed`'s read and its
@@ -6536,6 +6574,26 @@ the dense path, which T-6 enumerates as the second member of that class.
 >      compare-and-swap pointer write that would close it, and none is filed, by
 >      design, because its worst outcome is availability and not disclosure; the
 >      analysis is on #439, closed 2026-09-05 by the tracker sweep.
+>    - A refused unlink of the purge's orphaned copy, open as
+>      [#1237](https://github.com/theurian/theurian/issues/1237). When the pointer
+>      swap is refused, the failure arm's `_discard(orphan)` runs ahead of the
+>      taint and is not caught; the same persistent condition can refuse the
+>      unlink, which then raises out of the purge with no `failed` or `remedy`,
+>      `migrate apply` ends in that exception, and the stale build stays served
+>      untainted.
+>
+>    **Corrected 2026-12-18 in [#1240](https://github.com/theurian/theurian/pull/1240).**
+>    This residual's lead said it was closed "except for the three narrow windows
+>    named under it", and this item that "Three narrower residuals replace the old
+>    one", and both were false: the list left out the single-fault faces the note
+>    below records. The refused-taint bullet above read "A *double* failure" that
+>    "needs two independent disk faults, not one", a false premise, since one
+>    persistent condition can refuse both writes
+>    ([#1236](https://github.com/theurian/theurian/pull/1236) measured it with
+>    `EROFS` injected from the purge copy onward). That bullet also said the
+>    purge's own `failed`/`remedy` was "still reported", which was true, but the
+>    remedy reported said the build "is no longer served", which was false while
+>    the taint was refused. #1240 rewrites the list against its per-return table.
 >
 > **Noted 2026-12-18, in #1042's slice 1d-1: on CPython 3.14 the taint in
 > residual 2 did not apply when the purge's existence check of the published
@@ -6584,7 +6642,11 @@ the dense path, which T-6 enumerates as the second member of that class.
 > no fault was produced on a disk. That is
 > [#1235](https://github.com/theurian/theurian/issues/1235), open and graded
 > HIGH, which records residual 2 and the T-17a row of the summary table as
-> false and owns their correction.
+> false and owns their correction. On 2026-12-18,
+> [#1240](https://github.com/theurian/theurian/pull/1240) fixes those faces: a
+> fault at the build's open or first read now fails the purge and taints the
+> pointer, and a transient fault at the pointer read, which leaves nothing to
+> taint, fails it with a remedy saying the stale build is still served.
 >
 > **GHSA-97q9-xxfg-33r6 was graded High, not Critical — a recorded design
 > decision.** The verbatim `raptorPath` disclosure it closed is a HIGH converted
@@ -6656,11 +6718,16 @@ the dense path, which T-6 enumerates as the second member of that class.
 >   (`mark_active_index_purge_failed`), GHSA-97q9-xxfg-33r6's gate then refuses to
 >   serve the build, and the next `knowledge.search` answers from the canonical
 >   scan: `indexed` false, `mode` `substring`, `fallbackReason`
->   `index-purge-failed`, `indexBuildId` and `stale` null. Failure is reached only
->   once the reduced set is non-empty. A failure in `derive_purged` or the pointer
+>   `index-purge-failed`, `indexBuildId` and `stale` null. A failure that taints
+>   is reached only once the reduced set is non-empty; since
+>   [#1240](https://github.com/theurian/theurian/pull/1240) an unreadable pointer
+>   also fails the purge, before the reduction, but it writes nothing, so no field
+>   moves. A failure in `derive_purged` or the pointer
 >   write comes after `holds_any_revision` answered true; one raised at or before
 >   that check taints the build without it having answered. Where the taint write
->   is itself refused — the double fault above — nothing moves and the bit reads
+>   is itself refused — residual 2's refused-taint case above, which one
+>   persistent write-refusing condition can cause (this called it "the double
+>   fault" until 2026-12-18, a false premise) — nothing moves and the bit reads
 >   as "did not hold".
 >
 > **Graded LOW, informational, and recorded as a design decision; no issue is
@@ -8866,7 +8933,7 @@ fix.
 | T-15 | Secret becomes indexed knowledge | I | High | SEC-11 — `theurian propose accept` scans every body it would land **and the migration document's author-written fields** ([#336](https://github.com/theurian/theurian/issues/336)), `block` by default per `security.secretScan`, with a best-effort in-house detector; human review of the authored migration (ADR-0013) and supersede/retire with the withdrawal→purge trigger stand beside it, and a proposal's `evidence.json` is scanned whole-text at accept even though the command lands it nowhere, because the command tells the author to commit the directory it sits in ([#361](https://github.com/theurian/theurian/issues/361)). Refusals on the accept path bound and redact every author-controlled name they print, within `proposal_service.py` ([#360](https://github.com/theurian/theurian/issues/360), [#339](https://github.com/theurian/theurian/issues/339); `migration_loader.py`'s own echo is a different producer's population, [#537](https://github.com/theurian/theurian/issues/537)). The document's derived fields are not read, each barred by a mechanism rather than by choice, and draft-time advisory scanning remains owed ([#330](https://github.com/theurian/theurian/issues/330)). `theurian index build` is SEC-11's second control and scans every body it indexes, with the source anchors and relation notes served beside it — every text channel of the approved, in-ceiling corpus this deployment serves by default, on every rebuild — and it reports and never refuses, because by then the content is already served whatever the index holds; an unapproved body reachable through `includeUnapproved` and a superseded revision in the store are outside that population and are recorded as residuals in the threat model and `SECURITY.md` ([#329](https://github.com/theurian/theurian/issues/329); #198 is closed, having shipped the `propose accept` half). `theurian ingest` runs no scan of its own |
 | T-16 | Compromised release artifact | T | Critical | OSS-11 — publication only; install-time verification unmet ([#80](https://github.com/theurian/theurian/issues/80); #39 is closed, on its documentation half only) |
 | T-17 | Search accounting leaks withheld content | I | Critical | FR-R1, SEC-13 |
-| T-17a | BM25 statistics count withheld documents | I | High | Closed for the status axis by the withdrawal→purge trigger, M6 (#15); closed for the sensitivity axis in #119 by exclusion at build plus a `changeSensitivity` purge trigger (ADR-0025 parts 1–2). The unpurged-build (purge-failed) cell — including its verbatim `--raptor` `raptorPath` face — is closed by GHSA-97q9-xxfg-33r6, which refuses to serve a purge-failed build (graded High: two non-default operator conditions), leaving an in-flight request, bounded to that one request; a double disk fault (the purge fails and the taint write is refused), which leaves the stale build served — T-17a's statistics, and on a `--raptor` build the verbatim `raptorPath` — while the purge still reports `failed` and a `remedy`, an environmental fail-open with no adversary-reachable trigger: one persistent condition that refuses writes under `.theurian/state/`, such as a full disk or a read-only remount, can refuse both the purge copy and the taint write; whether the report names the refused taint, and whether the taint write is retried or escalated, is decided in [#1235](https://github.com/theurian/theurian/issues/1235)'s fix; and a concurrent clean build reverted by the non-atomic taint write (SAFE-direction, an accepted residual of the derived index's single-writer contract, ADR-0022/ADR-0018 — no phase owns its compare-and-swap pointer write; the analysis is on #439, closed 2026-09-05 by the tracker sweep; merged PR #113 stood here until #427's sweep). A purge that one transient read fault ends untainted is open as [#1235](https://github.com/theurian/theurian/issues/1235); the byte residue ([#344](https://github.com/theurian/theurian/issues/344)) is recorded. **The segment-level face is closed: [#499](https://github.com/theurian/theurian/issues/499), merged in PR #545 on 2026-09-04.** FTS5 `'delete'` tombstones the postings rather than removing them, and nothing in the purge merged them, so before the fix about three quarters of a purged build's growth was live segment blocks (587 free pages of 2,372) and query duration on the trigram path was monotone in the withdrawn count — at 5,950 withdrawn, **+27.4 ms** end to end (the round-one measurement, +27.36 ms; six later re-runs give +27.59…+28.18 ms, so the delta is stable across runs), which is 5.08–5.67× the baseline depending on the run, median 5.41×, crossing TB-1's 1.40 ms floor between 500 and 1,000 withdrawn rows, with the withdrawn **count** readable off the clock at 3 of 5 and **no content recovered** (responses byte-identical, because `'delete'` does decrement the averages record). `index_purge._merge_full_text` now issues an FTS5 `optimize` over every full-text table it discovers in the build's own schema, after `_restamp` and before `_verify`: a purged build's posting bytes sit at 0.91× and 0.95× a never-held build's on the chunk tables and 0.75× and 0.89× on the node tables, and are flat across the withdrawn sweep — spread 1.01× and 1.00× over 0/100/400 withdrawn, against 6.40× and 9.52× on the same key before the merge (`tests/integration/test_purged_build_structure.py`) — and the clock is flat with them — 0.84–0.99× on one instrument and a non-monotonic spread of ≤5.7% on another, against control arms at 3.61×, 4.22× and 12.18×, three independent instruments in PR #545's round one. **What remains is #344's byte face, whose composition inverts**: the purged file is byte-identical in size with the merge and without it, still ~24× a never-held build, but its growth is now 95.9% free-list pages (7,986 of 8,327 at 5,950 withdrawn; it was 25% free, three quarters live) because the merge moves the postings *into* the free list. A withdrawn-only marker survives 119 times in the published file's raw bytes (down from 213) and reaches no caller: `fts5vocab` over the published build returns nothing for it, and no MCP surface publishes an index size. Both measured by two reviewers independently and recorded on [#344](https://github.com/theurian/theurian/issues/344#issuecomment-5537204162), where `secure_delete`/`VACUUM` remain the design space — explicitly not taken in #545. A new face of this entry's own root cause at the FTS5 segment level rather than a new class; the postings and the clock are closed, and the disk-forensics remainder is open under #344 |
+| T-17a | BM25 statistics count withheld documents | I | High | Closed for the status axis by the withdrawal→purge trigger, M6 (#15); closed for the sensitivity axis in #119 by exclusion at build plus a `changeSensitivity` purge trigger (ADR-0025 parts 1–2). The unpurged-build (purge-failed) cell — including its verbatim `--raptor` `raptorPath` face — is closed by GHSA-97q9-xxfg-33r6, which refuses to serve a purge-failed build (graded High: two non-default operator conditions), leaving an in-flight request, bounded to that one request; a refused taint write after the purge fails, which leaves the stale build served — T-17a's statistics, and on a `--raptor` build the verbatim `raptorPath` — an environmental fail-open with no adversary-reachable trigger: one persistent condition that refuses writes under `.theurian/state/`, such as a full disk or a read-only remount, can refuse both the purge copy and the taint write; [#1240](https://github.com/theurian/theurian/pull/1240), #1235's fix, reports it as `failed` with `PURGE_FAILED_UNTAINTED_REMEDY`, which says the stale build is still served and asks for a rebuild now, and does not retry the taint write; a transient fault at the pointer read, which leaves no pointer to taint and is reported the same way while the stale build stays served; a refused unlink of the purge's orphaned copy, which escapes the purge before the taint ([#1237](https://github.com/theurian/theurian/issues/1237), open); and a concurrent clean build reverted by the non-atomic taint write (SAFE-direction, an accepted residual of the derived index's single-writer contract, ADR-0022/ADR-0018 — no phase owns its compare-and-swap pointer write; the analysis is on #439, closed 2026-09-05 by the tracker sweep; merged PR #113 stood here until #427's sweep). A fault at the build's open or first read, which ended the purge untainted ([#1235](https://github.com/theurian/theurian/issues/1235)), now fails it and taints the pointer; the byte residue ([#344](https://github.com/theurian/theurian/issues/344)) is recorded. **The segment-level face is closed: [#499](https://github.com/theurian/theurian/issues/499), merged in PR #545 on 2026-09-04.** FTS5 `'delete'` tombstones the postings rather than removing them, and nothing in the purge merged them, so before the fix about three quarters of a purged build's growth was live segment blocks (587 free pages of 2,372) and query duration on the trigram path was monotone in the withdrawn count — at 5,950 withdrawn, **+27.4 ms** end to end (the round-one measurement, +27.36 ms; six later re-runs give +27.59…+28.18 ms, so the delta is stable across runs), which is 5.08–5.67× the baseline depending on the run, median 5.41×, crossing TB-1's 1.40 ms floor between 500 and 1,000 withdrawn rows, with the withdrawn **count** readable off the clock at 3 of 5 and **no content recovered** (responses byte-identical, because `'delete'` does decrement the averages record). `index_purge._merge_full_text` now issues an FTS5 `optimize` over every full-text table it discovers in the build's own schema, after `_restamp` and before `_verify`: a purged build's posting bytes sit at 0.91× and 0.95× a never-held build's on the chunk tables and 0.75× and 0.89× on the node tables, and are flat across the withdrawn sweep — spread 1.01× and 1.00× over 0/100/400 withdrawn, against 6.40× and 9.52× on the same key before the merge (`tests/integration/test_purged_build_structure.py`) — and the clock is flat with them — 0.84–0.99× on one instrument and a non-monotonic spread of ≤5.7% on another, against control arms at 3.61×, 4.22× and 12.18×, three independent instruments in PR #545's round one. **What remains is #344's byte face, whose composition inverts**: the purged file is byte-identical in size with the merge and without it, still ~24× a never-held build, but its growth is now 95.9% free-list pages (7,986 of 8,327 at 5,950 withdrawn; it was 25% free, three quarters live) because the merge moves the postings *into* the free list. A withdrawn-only marker survives 119 times in the published file's raw bytes (down from 213) and reaches no caller: `fts5vocab` over the published build returns nothing for it, and no MCP surface publishes an index size. Both measured by two reviewers independently and recorded on [#344](https://github.com/theurian/theurian/issues/344#issuecomment-5537204162), where `secure_delete`/`VACUUM` remain the design space — explicitly not taken in #545. A new face of this entry's own root cause at the FTS5 segment level rather than a new class; the postings and the clock are closed, and the disk-forensics remainder is open under #344 |
 | T-18 | Reused revision id resolves to a withheld item's body | I | Critical | Closed in 0.1.0.dev3 — item-scoped `append_revision` + `put_item` store guards, `SCHEMA_VERSION` gate (GHSA-7997-g35f-q59h) |
 | T-19 | A repository ships a doctored `.theurian/state/` served without a local build | I | Critical | Closed in 0.1.0.dev4 — out-of-tree `BuildProvenance` anchor, enforced at every serve path (GHSA-266v-fcj2-qggx, ADR-0004, SEC-7) |
 | T-20 | A body file shared across two revisions is served past the status gate | I | Critical | Closed in 0.1.0.dev5 — whole-set refusal keyed on body filesystem identity (`st_dev`/`st_ino`), `DuplicateContentFileError` (GHSA-w5cm-cqf9-vm7r) |

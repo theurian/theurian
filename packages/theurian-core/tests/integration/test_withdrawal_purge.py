@@ -277,12 +277,13 @@ def test_no_published_index_is_a_state_not_a_failure(tmp_path: Path) -> None:
 
 
 def test_a_pointer_naming_a_missing_or_unreadable_build_is_unusable(tmp_path: Path) -> None:
-    """A schema this build cannot read is one retrieval already falls back past.
+    """A pointer naming a build whose file was never written is unusable, not failed.
 
-    Such a file never scores the withdrawn rows, so it carries no T-17a channel;
-    trying to purge it would only fail on its missing tables. The pointer is left
-    exactly as it was, and the standing remedy -- a rebuild -- produces a clean
-    build without the withdrawn rows.
+    ``is_file`` answers ``ENOENT``, a definitive absence: no file holds the
+    withdrawn rows, so the purge reports ``index-unusable`` and the pointer still
+    names a build afterwards. An unreadable build is not this return; it fails the
+    purge and taints the pointer
+    (``test_a_fault_swallowed_on_an_early_return_path_still_fails_the_purge``).
     """
     paths = _paths(tmp_path)
     # A pointer naming a build whose file was never written.
@@ -964,7 +965,7 @@ def _inject_refused_taint(mp: pytest.MonkeyPatch, paths: ProjectPaths) -> None:
     [
         pytest.param(_inject_pointer_read_eio, None, id="R2b-pointer-read-EIO"),
         pytest.param(_inject_connect_fault, True, id="R6a-source-connect-fault"),
-        pytest.param(_inject_first_select_fault, True, id="R6b-source-first-select-fault"),
+        pytest.param(_inject_first_select_fault, True, id="R6b-source-first-statement-fault"),
         pytest.param(_inject_refused_taint, None, id="N-purge-fault-then-refused-taint"),
     ],
 )

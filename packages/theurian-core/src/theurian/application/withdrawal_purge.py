@@ -189,7 +189,7 @@ class WithdrawalPurge:
     index_build_id: str | None = None
     removed: int = 0
     #: Empty when a purge published; otherwise why it did not, which is either a
-    #: benign state above or ``failed`` with a purge that raised.
+    #: benign state above or ``failed`` with a purge that could not complete.
     reason: str = ""
     failed: bool = False
     #: The command to run when ``failed``; empty otherwise.
@@ -242,6 +242,26 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
     previously published build serving and no orphan behind. A failure is reported
     through ``failed`` (with a remedy) so the operator can rebuild rather than
     discovering the still-withheld rows in a leak.
+
+    **Every benign early return is reached only by a definitive answer** (#1235):
+
+    - ``no-withdrawal``: no candidates, or none withheld from this build's flavor;
+      both are computed from the arguments and the pointer already read.
+    - ``no-published-index``: the pointer is absent (``ENOENT`` or ``ENOTDIR``).
+    - ``index-unusable``: the pointer's flavor does not decode (the serve path
+      stands that build aside too), or ``is_file`` reads the build as absent --
+      ``ENOENT``, ``ENOTDIR`` or not a regular file; any other errno raises.
+    - ``nothing-to-purge``: ``holds_any_revision`` answered ``False``, or
+      ``derive_purged`` removed nothing. Both raise on a fault.
+
+    Every fault a probe swallows, and every exception raised inside the ``try``,
+    ends ``failed=True``: an unreadable pointer in its own return, since there is
+    nothing to taint, and the rest through ``_failed``, which taints the pointer
+    or else reports ``PURGE_FAILED_UNTAINTED_REMEDY``. So a raise in
+    ``carry_index_secret_scan_forward`` after the swap reports a failure while the
+    clean copy is served: a false failure, in the safe direction. The ``except``
+    arm's own ``_discard(orphan)`` runs ahead of the taint and is not caught, so a
+    refused unlink escapes the purge untainted (#1237, open).
     """
     if not withdrawal_candidates:
         return WithdrawalPurge(published=False, reason=NO_WITHDRAWAL)
@@ -258,7 +278,7 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
         )
     published = pointer.payload
     if published is None:
-        # No build, or a pointer that names none: nothing holds the withdrawn rows.
+        # The pointer is absent: no build is published, so none holds the rows.
         return WithdrawalPurge(published=False, reason=NO_PUBLISHED_INDEX)
 
     build_id = str(published.get("indexBuildId", ""))
@@ -310,15 +330,13 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
             return WithdrawalPurge(published=False, reason=INDEX_UNUSABLE)
         current = index_factory(source)
         if not current.is_searchable():
-            # An unreadable file or a schema this build does not understand is one
-            # retrieval already falls back past (mcp.search), so it never scores
-            # the withdrawn rows and carries no T-17a channel. Purging it would
-            # only fail on the missing tables; a rebuild is the standing remedy.
-            #
-            # False is not definitive: the probe swallows a transient fault, which
-            # then clears and leaves a readable build serving the withdrawn rows.
-            # Taint on any False; for a true mismatch the serve path already stands
-            # the build aside and the remedy is the same rebuild.
+            # Any False taints and fails, because False is not a definitive answer:
+            # `schema_version` maps every `IndexUnreadableError` to 0, so a
+            # transient fault at the open or first read reads as a mismatch, and
+            # once it clears an untainted pointer would serve a build that still
+            # holds the withdrawn rows (T-17a, #1235). For a true mismatch the
+            # serve path already stands the build aside, and the remedy is the
+            # same rebuild.
             return _failed("purge-failed: index-unreadable", paths, build_id)
         if not current.holds_any_revision(deduped):
             # The published build holds nothing `derive_purged` would remove:

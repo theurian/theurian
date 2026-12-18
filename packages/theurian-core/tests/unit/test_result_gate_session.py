@@ -596,29 +596,34 @@ def test_the_canonical_read_count_is_the_ranking_length_and_so_the_withheld_coun
     **This test keeps its own scope, and that is why it is not retired by the
     purge.** It measures ``cleared`` given a ranking that carries withheld rows,
     which is still what happens in the window between a withdrawal and the purge
-    that follows it. Beyond that window, T-17a's structure is **two residuals,
-    the second of which has three windows**, and this gate is reached in three
-    of those four places -- an attribution this docstring got wrong until PR
-    #498's round-two review, which said "two of the three residual cases" and so
-    dropped a real one:
+    that follows it. Beyond that window, T-17a's structure is **two residuals**,
+    and this gate is reached wherever a stale build still answers -- an
+    attribution this docstring got wrong until PR #498's round-two review, which
+    said "two of the three residual cases" and so dropped a real one:
 
     * **residual #1** -- a request already in flight at the pointer swap
       finishes against the pre-purge build;
-    * **residual #2, first window** -- a request already in flight at the moment
-      the taint is written finishes against the pre-taint build, which is the
-      same bound as #1 one step later;
-    * **residual #2, second window** -- a *double* failure, in which the purge
-      fails and the taint write that should have marked the pointer is refused
-      with it, so the stale build stays served. It needs two independent disk
-      faults, not one.
+    * **residual #2, a request in flight at the taint** -- it finishes against
+      the pre-taint build, which is the same bound as #1 one step later;
+    * **residual #2, a refused taint write** -- the purge fails and the taint
+      write that should have marked the pointer is refused, so the stale build
+      stays served until a rebuild. One persistent condition that refuses writes
+      under ``.theurian/state/`` can refuse the purge copy and the taint write
+      alike;
+    * **residual #2, an unreadable pointer** -- a transient fault at the pointer
+      read leaves nothing to taint, so once it clears the stale build stays
+      served;
+    * **residual #2, a refused unlink of the orphaned copy** -- it escapes the
+      purge ahead of the taint, leaving the stale build served (#1237, open).
 
-    **The third window is not this test's**, and saying so is the point of
-    listing them: a clean build published by a concurrent ``theurian index
-    build`` and reverted by the non-atomic taint write leaves a pointer still
-    carrying ``purgeFailed: true``, so the serve path stands that build aside and
-    no ranking reaches this gate at all. T-17a records it **SAFE-direction, no
-    disclosure**, an accepted residual with no owner by design: no phase owns
-    the compare-and-swap pointer write that would close it.
+    **The reverted clean build is not this test's**, and saying so is the point
+    of listing the others: a clean build published by a concurrent ``theurian
+    index build`` and reverted by the non-atomic taint write leaves a pointer
+    still carrying ``purgeFailed: true``, so the serve path stands that build
+    aside and no ranking reaches this gate at all. T-17a records it
+    **SAFE-direction, no disclosure**, an accepted residual with no owner by
+    design: no phase owns the compare-and-swap pointer write that would close
+    it.
 
     **"A purge that failed" is no longer one of them, and this docstring said it
     was until PR #498's round-one review.** GHSA-97q9-xxfg-33r6 inverted it:
@@ -627,8 +632,7 @@ def test_the_canonical_read_count_is_the_ranking_length_and_so_the_withheld_coun
     *before* the id, file, provenance, project and flavor gates, so a
     purge-failed build does not answer at all. A single purge failure therefore
     reaches this gate with no ranking rather than with a stale one. What is left
-    of it are the two windows named above -- the request already in flight when
-    the taint is written, and the double failure -- which is why neither is
+    of it are the residual #2 cases named above, which is why none of them is
     called "a purge that failed" here.
 
     The number this test holds is the price of those windows, not of a healthy

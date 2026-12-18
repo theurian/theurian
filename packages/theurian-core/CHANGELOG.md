@@ -75,7 +75,28 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   Upgrading does not taint a pointer an earlier purge left untainted, so an
   affected installation runs `theurian index build` to replace that build. A
   transient fault at the build's open or first read, or at the pointer read,
-  still ends the purge untainted, on 3.13 too ([#1235](https://github.com/theurian/theurian/issues/1235)).
+  ended the purge untainted on 3.13 too; the next entry is that fix
+  ([#1235](https://github.com/theurian/theurian/issues/1235)).
+- **A withdrawal purge now fails on a fault its probes used to swallow, and
+  taints the pointer or reports that it could not**
+  ([#1235](https://github.com/theurian/theurian/issues/1235); T-17a in
+  [the threat model](../../docs/security/threat-model.md)). A transient fault at
+  the active-index pointer read, or at the published build's open or first read,
+  ended the purge with `failed: false`, so once it cleared the untainted pointer
+  still named a build holding the withdrawn rows, and retrieval served it (the
+  class of GHSA-97q9-xxfg-33r6). A taint write refused after a purge fault was
+  reported with a remedy saying that build "is no longer served". No adversary is
+  needed, nor two faults: one condition that refuses writes under
+  `.theurian/state/`, such as a full disk, can refuse the purge copy and the
+  taint write alike. Core 0.6.0 is affected on 3.13 and 3.14; an installation it
+  left serving such a build runs `theurian index build`. A fault at the build's
+  open or first read now taints the pointer, as does a schema mismatch. A
+  transient fault at the pointer read, which leaves nothing to taint, and a
+  refused taint write, which is not retried, report `failed: true` with a remedy
+  saying the stale build is still served, as it is until that rebuild. A refused
+  unlink of the orphaned copy still escapes the purge before the taint
+  ([#1237](https://github.com/theurian/theurian/issues/1237), open). Graded HIGH,
+  with no advisory.
 
 ### Added
 
