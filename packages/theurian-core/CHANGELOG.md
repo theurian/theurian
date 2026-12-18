@@ -859,7 +859,9 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     loaded the output is as before.
   - Not changed: `daemon start` still discards its command result
     ([#1217](https://github.com/theurian/theurian/issues/1217)). `setup`'s
-    install reads its results; see the next entry.
+    install now reads the results of its registration commands, launchd's
+    `bootout` and `bootstrap` and systemd's `daemon-reload` and `enable`; see
+    the next entry.
 
 - **`setup` no longer reads a refused service registration as registered**
   ([#1194](https://github.com/theurian/theurian/issues/1194)). Install
@@ -875,7 +877,8 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     included, halts before the `bootstrap`.
   - Unchanged: where every command is accepted the output is as before, and an
     identical definition still only starts the service.
-  - Not changed: `daemon start` discards the start command's result
+  - Not changed: `daemon start`, and the start that `setup`'s install issues
+    after registering, discard the start command's result
     ([#1217](https://github.com/theurian/theurian/issues/1217)), and a later
     `setup` reads the definition a refused run left behind as registered
     ([#1218](https://github.com/theurian/theurian/issues/1218)).
