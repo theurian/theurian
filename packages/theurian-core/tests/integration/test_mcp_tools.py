@@ -1472,12 +1472,14 @@ async def test_status_count_seeks_into_the_status_index(
     idx_items_status (project_id=? AND status=?)`` plus ``USE TEMP B-TREE FOR
     GROUP BY``, at 17.0 VM steps and about 0.54 us per above-ceiling row against
     the ungated form's 9.0 -- the acceptance is argued at
-    ``SqliteCanonicalStore.count_surfaceable_by_status`` and flattening it is
-    https://github.com/theurian/theurian/issues/338. What the seek still buys is
-    the property this test is named for: a *retired* row is outside the status
-    range and is never read at all, however many of them the project holds, which
-    is the channel #19 closed. The word ``COVERING`` is therefore not asserted --
-    asserting it would be pinning a cost the issue above intends to change back.
+    ``SqliteCanonicalStore.count_surfaceable_by_status``, and no phase owns
+    flattening it: its analysis is on
+    https://github.com/theurian/theurian/issues/338, closed 2026-09-05 by the
+    tracker sweep. What the seek still buys is the property this test is named
+    for: a *retired* row is outside the status range and is never read at all,
+    however many of them the project holds, which is the channel #19 closed. The
+    word ``COVERING`` is therefore not asserted -- asserting it would be pinning a
+    cost that indexing the column would change back.
     """
     corpora = read_cost_corpora
 

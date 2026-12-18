@@ -765,8 +765,9 @@ class SqliteCanonicalStore:
         # ceiling, on the fixture the earlier note used), which bumps SCHEMA_VERSION
         # and so invalidates every existing state database. That was not a change
         # #119 phase 2 could make, since its contract was that an allow-all
-        # deployment behaves as it did; it is owned by
-        # https://github.com/theurian/theurian/issues/338.
+        # deployment behaves as it did. No phase owns that change: its analysis
+        # is on https://github.com/theurian/theurian/issues/338, closed
+        # 2026-09-05 by the tracker sweep.
         sql = (
             "SELECT * FROM knowledge_items INDEXED BY idx_items_status "  # noqa: S608 - placeholders only
             f"WHERE project_id = ? AND status IN ({placeholders}) "
@@ -844,8 +845,10 @@ class SqliteCanonicalStore:
         # where the predicate form needs about 7,000. The trade is a factor of
         # 2.6 on an accepted residual against a *new* false published claim, and
         # it is taken in that direction deliberately.
-        # https://github.com/theurian/theurian/issues/338 flattens the seek half
-        # of both by indexing the column; the temp b-tree is this form's own.
+        # Indexing the column would flatten the seek half of both, and no phase
+        # owns that change: its analysis is on
+        # https://github.com/theurian/theurian/issues/338, closed 2026-09-05 by
+        # the tracker sweep. The temp b-tree is this form's own.
         #
         # An empty grant short-circuits: nothing can match, and
         # `AuthorizationGrant` refuses to hold an empty set, so this is

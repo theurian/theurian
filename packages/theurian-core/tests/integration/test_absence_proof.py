@@ -202,8 +202,10 @@ Four further things this file does not reach, so nobody has to rediscover them:
   the caller's ask, because that statement carries no ``LIMIT``. It is a recorded
   and accepted residual, not an open defect -- the measurement, the per-row
   comparison against T-17's accepted 14.7 us per withheld row, and what it would
-  take to flatten it are on ``SqliteCanonicalStore.list_items_by_status``, and the
-  flattening is owned by https://github.com/theurian/theurian/issues/338.
+  take to flatten it are on ``SqliteCanonicalStore.list_items_by_status``. No
+  phase owns the flattening: its analysis is on
+  https://github.com/theurian/theurian/issues/338, closed 2026-09-05 by the
+  tracker sweep.
 
   **The 14.7 us the comparison is against is the stale build's, and the two sides
   are not alike in that.** It was taken on a published build that still held the

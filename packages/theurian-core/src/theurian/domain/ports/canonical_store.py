@@ -218,8 +218,10 @@ class CanonicalStore(Protocol):
         the price of a ``SCHEMA_VERSION`` bump, which invalidates every existing
         state database and moves the ``schemaVersion`` ``knowledge.status``
         publishes. That was not a change #119 phase 2 could make, because its
-        contract was that an allow-all deployment behaves exactly as it did; it
-        is owned by https://github.com/theurian/theurian/issues/338.
+        contract was that an allow-all deployment behaves exactly as it did. No
+        phase owns that change: its analysis is on
+        https://github.com/theurian/theurian/issues/338, closed 2026-09-05 by the
+        tracker sweep.
 
         An empty ``statuses`` or an empty ``sensitivities`` returns ``()`` without
         a query: neither can match, so a query would only return zero rows. Both
