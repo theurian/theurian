@@ -246,6 +246,12 @@ overturned by the first implementation attempt.
   cause — *the canonical index does not carry the gate's column* — and the
   flattening is
   [#338](https://github.com/theurian/theurian/issues/338).
+
+  > **Amended 2026-12-18 ([#817](https://github.com/theurian/theurian/issues/817)).**
+  > The bullet above names #338 for the flattening. The tracker sweep closed #338
+  > on 2026-09-05 with no committed horizon, so no phase owns the flattening;
+  > #338 holds its analysis.
+
 - **`knowledge.status` publishes ceiling-narrowed counts; the integrity
   comparison does not.** Recorded 2026-08-24
   ([#119](https://github.com/theurian/theurian/issues/119#issuecomment-5390252745)).

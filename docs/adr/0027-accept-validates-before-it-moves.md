@@ -820,6 +820,12 @@ commit updates it rather than silencing it.
   by default, but it runs on the far side of the disclosure boundary —
   `migrate apply`, not `index build`, is where the content becomes readable — so
   the count of *gates* is unmoved. T-15's entry carries the measurement.
+
+  > **Amended 2026-12-18 ([#1068](https://github.com/theurian/theurian/issues/1068)).**
+  > The point count above is corrected under T-15's decision in the
+  > [threat model](../security/threat-model.md): `theurian ingest` stores no
+  > content, so it is not a point a body enters through.
+
 - **Every `accept` copies the project's bodies through `$TMPDIR`, and this is an
   accepted residual.** The rehearsal (`cli/migration_pipeline.py`) stages every
   landed migration and every referenced body — including `confidential` and
@@ -1104,6 +1110,14 @@ Still owed, with the issue that will satisfy it:
   through `includeUnapproved`, unscanned because reading a withheld row into a
   published count is the T-17 shape; and a superseded revision, unscanned while
   it remains in the store, which is why the remedy rotates before it supersedes.
+
+  > **Amended 2026-12-18 ([#1068](https://github.com/theurian/theurian/issues/1068)).**
+  > The bullet above says the build reaches content that entered through
+  > `theurian ingest`. Ingest stores no content, as the bullet itself says
+  > further on; content reaches the store in a migration that came through
+  > `accept` or was placed by hand. The same correction is recorded under T-15's
+  > decision in the [threat model](../security/threat-model.md).
+
 - ~~**Name hygiene in refusal messages**~~
   ([#360](https://github.com/theurian/theurian/issues/360),
   [#339](https://github.com/theurian/theurian/issues/339)) — **shipped in PR

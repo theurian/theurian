@@ -2509,7 +2509,7 @@ index is built.
 
 **The grade is unchanged by the scanner shipping, and that is a decision rather
 than an omission.** SEC-11's control now runs (below), but the residual it leaves
-— a best-effort detector at one of three points a body can enter, with the merge
+— a best-effort detector at one of the points a body can enter, with the merge
 still unenforced — is the same shape as before with a smaller mouth.
 
 **Decided 2026-08-24, re-measured 2026-09-03 when #329 shipped: T-15 stays High,
@@ -2539,11 +2539,23 @@ through the same three points a body does, so a hand-written migration and
 `theurian ingest` skip the metadata scan exactly as they skip the body scan.
 One gate of three is still one gate of three.
 
+> **Corrected in [#1068](https://github.com/theurian/theurian/issues/1068)
+> (2026-12-18): the decision above, and its paragraph on metadata, count
+> `theurian ingest` among the points through which content enters the canonical
+> store, and it is not one.** `theurian ingest` stores no content: it records a
+> content-hash manifest and holds what it parsed in memory for the run, as its
+> command docstring and the `theurian ingest` bullet below already say.
+> `theurian propose accept` scans before anything moves. A migration written by
+> hand into `.theurian/migrations/` never passes through `accept`, so it reaches
+> the canonical store without that scan. The count was wrong and the grade it
+> supported is not: T-15 stays High because a live write path is unscanned, and
+> the path `accept` scans is held by a detector that disclaims completeness.
+
 **[#329](https://github.com/theurian/theurian/issues/329) shipped the index-time
 control on 2026-09-03, and the re-grade it was owed comes back High.**
 `theurian index build` now scans every body it indexes, over every text channel
 of the approved, in-ceiling corpus this deployment serves by default, on every
-rebuild — so all three entry points are *detected* rather than one. What it does not move is the count of gates, because the build sits on the
+rebuild — so every entry point is *detected* rather than one. What it does not move is the count of gates, because the build sits on the
 far side of the disclosure boundary: a body is readable through
 `knowledge.search` and `knowledge.get` the moment `theurian migrate apply`
 writes it — search degrades to an unranked canonical substring scan, and `get`
@@ -6850,7 +6862,7 @@ named there. The qualification above applies to a build that still holds withdra
 rows — the pre-purge window, and the one request in flight across the swap — not
 to what a caller reads once the purge has published.
 
-#### T-22 — The canonical index does not carry the gate's column, so a read's cost grows with the rows it withholds (Information disclosure, Medium — accepted residual, measured; flattening owned by #338)
+#### T-22 — The canonical index does not carry the gate's column, so a read's cost grows with the rows it withholds (Information disclosure, Medium — accepted residual, measured; no phase owns the flattening, whose analysis is on #338, closed 2026-09-05 by the tracker sweep)
 
 Class: **the canonical index does not carry the gate's column.** Named by root
 cause, and it is *not* a face of T-17a. T-17a is *the index still holds the
@@ -6923,7 +6935,10 @@ ceiling, and this residual is the counterpart channel to that narrowing, which i
 why it is recorded here rather than folded into a performance note.
 
 **Grading, stated rather than assumed.** Medium as an *entry* — the residual after
-its controls and its recorded deferral — because the value is content-independent,
+its controls, its scan term accepted on #119 (below) and both terms in
+[ADR-0025](../adr/0025-sensitivity-is-enforced-before-0-1-0-stable.md)'s Neutral
+consequences, its flattening unowned since the tracker sweep closed #338 on
+2026-09-05 — because the value is content-independent,
 the reach is bounded and recorded, recovery has not been demonstrated, and the
 term sits thousands of rows below the only end-to-end floor this model has
 measured. It would be High if the quantity moved with what a withheld row *says*,
@@ -6937,8 +6952,9 @@ the ceiling-narrowed `itemCount`/`itemsByStatus`, never the above-ceiling total
 the timing reflects, so there is no published number to calibrate it against. The exact flattening is known and is a schema change:
 adding `sensitivity` as a third column of `idx_items_status` measured flat (2,032
 VM steps at both 0 and 1,000 above the ceiling), which bumps `SCHEMA_VERSION` and
-invalidates every existing state database — owned by
-[#338](https://github.com/theurian/theurian/issues/338). The `GROUP BY` form's
+invalidates every existing state database; the term is an accepted residual — no
+phase owns the flattening; the analysis is on #338, closed 2026-09-05 by the
+tracker sweep. The `GROUP BY` form's
 temp b-tree is its own and is not flattened by that index; the trade that bought
 it is a *damaged* `sensitivity` cell refusing rather than counting as zero, argued
 at `count_surfaceable_by_status`.
@@ -6970,7 +6986,8 @@ GHSA-3f65 served-content check (T-23). Three read gates decide-then-withhold on
 neither needing the body — yet ran that body-joining read first, so refusing a
 *withheld* item scaled the refusal's wall-clock with the withheld body's size. A
 caller holding an item id could time whether the item exists and approximate how
-large its content is. Live in shipped Core 0.2.2; closed in 0.2.3.
+large its content is. Live in shipped Core 0.2.2; closed in 0.2.3
+(GHSA-qg39-w622-q4xw).
 
 **The three shipped faces**, one per gate:
 
@@ -6985,8 +7002,8 @@ large its content is. Live in shipped Core 0.2.2; closed in 0.2.3.
 by keeping the rows out of the build. T-22 is *the canonical index does not carry
 the gate's column* — a per-above-ceiling-row **count** term on a non-indexed
 `sensitivity` predicate (0.20 µs/row on the scan, 0.54 µs/row on
-`knowledge.status`'s counts; flattening owned by
-[#338](https://github.com/theurian/theurian/issues/338)). This is a third,
+`knowledge.status`'s counts; no phase owns the flattening, and its analysis is
+on #338, closed 2026-09-05 by the tracker sweep). This is a third,
 distinct thing: not a statistic and not a count, but a **per-item body
 materialisation** on the pointer-row read, whose cost is the withheld item's own
 body size rather than a slope over how many rows the corpus withholds. The
@@ -7304,8 +7321,8 @@ exactly a landed update's `sensitivity` row, `confidential` to `internal`,
 undoing a landed reclassification to `confidential`; that accepting a
 `restricted` raise minted before the update exits 1 with an error naming the
 update's migration id, the item and `sensitivity` and reading "from restricted
-to internal", and a remedy naming the update's migration id and not
-`theurian propose`; that nothing moved under the proposals, migrations or
+to internal", and a remedy naming the update's migration id and not containing
+the backticked `` `theurian propose` ``; that nothing moved under the proposals, migrations or
 knowledge directories; and that after `migrate apply` the report is the one it
 started with.
 
@@ -8692,11 +8709,11 @@ fix.
 | T-19 | A repository ships a doctored `.theurian/state/` served without a local build | I | Critical | Closed in 0.1.0.dev4 — out-of-tree `BuildProvenance` anchor, enforced at every serve path (GHSA-266v-fcj2-qggx, ADR-0004, SEC-7) |
 | T-20 | A body file shared across two revisions is served past the status gate | I | Critical | Closed in 0.1.0.dev5 — whole-set refusal keyed on body filesystem identity (`st_dev`/`st_ino`), `DuplicateContentFileError` (GHSA-w5cm-cqf9-vm7r) |
 | T-21 | An alias key colliding with a live item id resolves a withheld item to an approved item's authority | I | Critical | Closed in 0.1.0.dev6 — non-resolving `get_item_exact` on the read gate (body-free `get_item_exact_metadata` since 0.2.3, T-26), plus a whole-set write refusal (`AliasItemCollisionError`, `deprecated` exempt); ranked face held by T-18 (GHSA-vx8x-rjfj-9x54) |
-| T-22 | A canonical read's cost grows with the above-ceiling rows it withholds | I | Medium | Accepted residual, measured (0.20 µs/row on the scan, 0.54 µs/row on `knowledge.status`'s counts); flattening owned by [#338](https://github.com/theurian/theurian/issues/338), acceptance recorded on #119 |
+| T-22 | A canonical read's cost grows with the above-ceiling rows it withholds | I | Medium | Accepted residual, measured (0.20 µs/row on the scan, 0.54 µs/row on `knowledge.status`'s counts); no phase owns the flattening (analysis on #338, closed 2026-09-05 by the tracker sweep), acceptance recorded on #119 |
 | T-23 | A revision's served content drifts under an unchanged revision id, and a stale index serves it past the gate | I | Critical | Closed in 0.1.0.dev13 — serve gate keyed on `served_content_hash(title, body)` both sides, `INDEX_SCHEMA_VERSION` 6 → 7 forced rebuild; a new face of the derived-state-trust class T-19 (GHSA-3f65-gr36-qqx8); leaf-excerpt only, the `raptorPath[].title` face stays the T-17a residual (GHSA-97q9-xxfg-33r6) |
 | T-24 | A repository ships its own `.theurian/review/` and a local build serves it as review history | T | Medium | Accepted residual, recorded. SEC-15's triple on every row, and the promotion path out of the untrusted plane — ADR-0033's candidate generator, since slice B5 — ends at an unapproved proposal a human reads; the tool description and response schema state that the T-19 check is on the *store* and never on who wrote the records. Verifying evidence provenance is unowned, adjacent to [#575](https://github.com/theurian/theurian/issues/575) |
 | T-25 | An MCP error response names the operator's resolved filesystem layout | I | High | Closed in 0.2.0 — GHSA-923w-f36f-jcfq. Constant refusals interpolating nothing across both tool boundaries, executable cures from fixed vocabulary; pinned by the raise-site population test, the no-resolved-form response sweep and the executable-cure ratchet |
-| T-26 | A canonical read materialises a withheld item's body before the gate, so a refusal's timing carries the body's size | I | High | Closed in 0.2.3 — bodyless `get_item_metadata`/`get_item_exact_metadata` gate the three read paths (`knowledge.get`, `_relation_is_visible`, `_may_surface`) on the pointer row, a body read only after a row clears the gate (GHSA-3f65 preserved). ADR-0032's write-intent surface adds a fourth consumer — `proposeChange`'s caller-scoped lookup (`current_revision`, renamed `current_item` in 0.5.1) — also body-free (`get_item_metadata`), closed on the write path at slice B4 (0.3.0) with a content-independent ~9 µs existence residual ~155× below the same floor. #1034's `knowledge.trace` adds a fifth — its start and recorded-edge hops, through `_gated_endpoint` (`get_item_exact_metadata`), its relation hops through `_relation_is_visible` — its read pinned by `test_knowledge_trace.py::test_every_endpoint_is_read_once_through_the_literal_metadata_read`, and the real handler's body-freeness at its start and recorded-edge hops by `test_pre_gate_body_materialization.py::test_the_real_knowledge_trace_handler_reads_no_body_at_a_start_or_a_hop` (zero `get_item`, `get_item_exact` and `current_revision` calls). Size-independent **by construction**: `_ITEM_METADATA_SQL` projects only `knowledge_items` columns and materialises no body, pinned bidirectionally by the zero-body-read counters (`test_pre_gate_body_materialization.py`: `get_item`, `get_item_exact` and `current_revision` over the paths the real-handler tests drive, `get_revision` only where four tests hand `_BodyReadCounter` to a gate directly, [#1180](https://github.com/theurian/theurian/issues/1180)) and the explicit-column projection fact test (`test_gate_call_sites.py`, RED on a `SELECT *` or a revisions join — closing the counters' `SELECT *` blind spot). Corroborated out of band: refusal identical at 256 B and 8 MiB, ~175× below TB-1's 1.40 ms floor (work log 2026-09-16-t26-timing). A canonical-store body-materialisation channel, distinct from T-17a (derived-index statistics) and T-22 (a per-row count term, #338) |
+| T-26 | A canonical read materialises a withheld item's body before the gate, so a refusal's timing carries the body's size | I | High | Closed in 0.2.3 — GHSA-qg39-w622-q4xw. Bodyless `get_item_metadata`/`get_item_exact_metadata` gate the three read paths (`knowledge.get`, `_relation_is_visible`, `_may_surface`) on the pointer row, a body read only after a row clears the gate (GHSA-3f65 preserved). ADR-0032's write-intent surface adds a fourth consumer — `proposeChange`'s caller-scoped lookup (`current_revision`, renamed `current_item` in 0.5.1) — also body-free (`get_item_metadata`), closed on the write path at slice B4 (0.3.0) with a content-independent ~9 µs existence residual ~155× below the same floor. #1034's `knowledge.trace` adds a fifth — its start and recorded-edge hops, through `_gated_endpoint` (`get_item_exact_metadata`), its relation hops through `_relation_is_visible` — its read pinned by `test_knowledge_trace.py::test_every_endpoint_is_read_once_through_the_literal_metadata_read`, and the real handler's body-freeness at its start and recorded-edge hops by `test_pre_gate_body_materialization.py::test_the_real_knowledge_trace_handler_reads_no_body_at_a_start_or_a_hop` (zero `get_item`, `get_item_exact` and `current_revision` calls). Size-independent **by construction**: `_ITEM_METADATA_SQL` projects only `knowledge_items` columns and materialises no body, pinned bidirectionally by the zero-body-read counters (`test_pre_gate_body_materialization.py`: `get_item`, `get_item_exact` and `current_revision` over the paths the real-handler tests drive, `get_revision` only where four tests hand `_BodyReadCounter` to a gate directly, [#1180](https://github.com/theurian/theurian/issues/1180)) and the explicit-column projection fact test (`test_gate_call_sites.py`, RED on a `SELECT *` or a revisions join — closing the counters' `SELECT *` blind spot). Corroborated out of band: refusal identical at 256 B and 8 MiB, ~175× below TB-1's 1.40 ms floor (work log 2026-09-16-t26-timing). A canonical-store body-materialisation channel, distinct from T-17a (derived-index statistics) and T-22 (a per-row count term, #338) |
 | T-27 | A distributed OKF bundle holds knowledge this deployment has since withdrawn | I | High | Accepted residual, recorded ([ADR-0037](../adr/0037-okf-is-the-knowledge-layer-interchange.md) *What this does not close* item 1). Four controls, three of them operator-side — the bundle is Index-class, `theurian_bundle_digest` makes staleness detectable by regenerate-and-compare, and the shipped guidance is regenerate-never-edit — and **one that travels**: the manifest's mandatory fixed-text holder notice. Export-side surface recorded in the entry: no bundle file carries SEC-15's safety triple (unowned); a body's rendered sections are not authenticated against the front matter ([#814](https://github.com/theurian/theurian/issues/814)); containment is at or under the canonical export target, with ancestor links followed and a dangling one's chain created — bounded to name occupation — and the check-to-use component race left with [#577](https://github.com/theurian/theurian/issues/577). The concurrent-merge face is closed by the atomic publish, not accepted |
 | T-28 | A content update re-asserts an existing item's governance labels, so an accepted proposal lowers its sensitivity or readmits it | T/I | High | Closed in 0.5.1 at draft and `accept` — GHSA-v2qg-23fc-7fqp; the replay-order face closed at `accept` in 0.5.2 — GHSA-wwq9-p8wq-5m68; the redraft-remedy face closed in 0.5.3 — GHSA-fjqq-grr7-53cc. Omitted labels inherit the item's own; a lower sensitivity and a retired item are refused at draft and by two `accept` floors comparing replayed state; `accept` never introduces or re-attributes a `permissiveMoves` row, and refuses a proposal the replay leaves looser than it set. The post-accept merge-order race and a hand-authored migration's replay-order inversion (`reorders`) are detected by `migrate validate`/`migrate apply`'s `permissiveMoves` and not prevented, and an in-place withdrawal to `draft` or `proposed`, undone by the race or by a `dependsOn` replay, is neither refused nor reported (residual 8); ten open residuals and one closed, recorded in the entry, two of the open ones by pointer to T-29 |
 | T-29 | The replay order decides which of two reviewed label writes an item ends with, so a landed migration undoes what a later proposal set | T/I | Critical as shipped (GHSA-wwq9-p8wq-5m68); High after 0.5.2 | Closed at `accept` in 0.5.2 — GHSA-wwq9-p8wq-5m68 — by T-28's control 5 and its residual 10's end-state refusal, but for an in-place withdrawal to `draft` or `proposed` (T-28 residual 8). Without `accept`, or after it, T-28 control 4 reports `reorders` rows and refuses nothing. Four open residuals, recorded in the entry: the post-accept race; two sanctioned operations merged against id order, and a `changeSensitivity` lowering or `restoreItem` replaying last by its larger id; and the tightening inversion ([#897](https://github.com/theurian/theurian/issues/897)) |
