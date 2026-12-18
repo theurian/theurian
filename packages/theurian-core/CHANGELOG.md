@@ -396,17 +396,19 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   releases; the four comments and docstrings that repeated it are corrected in
   place.
 
-- **`[0.1.0.dev15]` said ingestion "indexes" the projection; nothing does, and
-  nothing did at that release**
-  ([#1232](https://github.com/theurian/theurian/issues/1232)). Its T-6 entry
-  says ingestion "calls `projection.project`, which truncates at
-  `MAX_PROJECTION_CHARS` and indexes the result". The truncation is true.
-  `project` has one production caller, `_to_document` in
-  `application/ingestion_service.py`, which stores the result in
-  `Document.text_projection`. The only reader of that field is
-  `Document.searchable_text`, whose one caller is a test; no production code
-  indexes it. The same holds at the tag `core-v0.1.0.dev15`. The entry stands
-  as the record of its release.
+- **Two released entries said the projection is indexed or reachable by lexical
+  search; nothing indexes it, and nothing did at either release**
+  ([#1232](https://github.com/theurian/theurian/issues/1232)).
+  `[0.1.0.dev15]`'s *Documentation* entry for #199 says ingestion "calls
+  `projection.project`, which **truncates** at `MAX_PROJECTION_CHARS` and indexes
+  the result". The truncation is true. `project` has one production caller,
+  `_to_document` in `application/ingestion_service.py`, which stores the result
+  in `IngestedDocument.text_projection`. The only reader of that field is
+  `IngestedDocument.searchable_text`, whose one caller is a test; no production
+  code indexes it. The same holds at the tag `core-v0.1.0.dev15`.
+  `[0.1.0.dev0]`'s *Added* entry says "**Deterministic text projection** so
+  lexical search can reach structured content"; the same facts held at
+  `core-v0.1.0.dev0`. Both stand as the record of their releases.
 
 - **`[0.1.0.dev0]`'s account of why `embeddingModel` left the search outcome is
   not settled by any surviving record**
