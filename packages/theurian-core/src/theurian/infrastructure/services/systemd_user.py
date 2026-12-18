@@ -190,16 +190,19 @@ class SystemdUserManager:
         return self._home / _UNIT_DIRECTORY / UNIT_NAME
 
     def is_supported(self) -> bool:
-        """Whether this machine actually has a systemd user manager.
+        """Whether this machine has a systemd user manager.
 
-        The binary existing is not enough: a container or a WSL install often
-        ships ``systemctl`` with no user manager behind it, and every command
-        then fails with "Failed to connect to bus". Asking is cheaper than
-        installing a unit that can never start.
+        ``is-system-running`` answers ``offline`` with exit 1 where no user
+        manager runs (measured in containers whose PID 1 is not systemd, on
+        systemd 249, 252 and 255; #1223). A degraded real manager also exits 1,
+        so the exit code cannot answer; the state on stdout does. Exit 127 is a
+        ``systemctl`` that cannot be executed. WSL without systemd was not
+        measured.
         """
         if self._runner.which("systemctl") is None:
             return False
-        return self._runner.run(["systemctl", "--user", "is-system-running"]).exit_code != 127  # noqa: PLR2004 - "not found"
+        answer = self._runner.run(["systemctl", "--user", "is-system-running"])
+        return answer.exit_code != 127 and answer.stdout.strip() != "offline"  # noqa: PLR2004 - "not found"
 
     # -- Definition -------------------------------------------------------
 

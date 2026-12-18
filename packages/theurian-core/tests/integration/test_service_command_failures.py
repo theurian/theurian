@@ -22,8 +22,9 @@ from typer.testing import CliRunner
 from theurian.application.setup_service import SetupRequest, SetupService
 from theurian.cli.main import app
 from theurian.domain.ports.daemon_manager import DaemonManager, ServiceCommandError
-from theurian.domain.setup import SetupState, StepId, StepOutcome
+from theurian.domain.setup import SetupState, StepId, StepOutcome, StepStatus
 from theurian.infrastructure.secrets.file_store import TOKEN_KEY
+from theurian.infrastructure.services import detect_manager
 from theurian.infrastructure.services.launchagent import LaunchAgentManager
 from theurian.infrastructure.services.runner import CommandResult, SubprocessRunner
 from theurian.infrastructure.services.systemd_user import SystemdUserManager
@@ -458,3 +459,30 @@ def test_setup_halts_on_a_refused_systemd_enable(home: Path) -> None:
 
     assert "systemctl --user enable" in detail
     assert "Failed to connect to bus" in detail
+
+
+def test_setup_on_a_linux_host_with_no_user_manager_reaches_mcp_connection(home: Path) -> None:
+    """A host answering `offline` gets no manager from `detect_manager`, so
+    daemon-service is not applicable and the run reaches mcp-connection (#1223)."""
+    runner = _Runner(
+        {
+            "is-system-running": CommandResult(exit_code=1, stdout="offline\n"),
+            "systemctl": CommandResult(
+                exit_code=1, stderr="Failed to connect to bus: No medium found"
+            ),
+        }
+    )
+    service = detect_manager(
+        executable=str(home / "bin" / "theurian"),
+        home=home / "home",
+        runner=runner,
+        platform="linux",
+    )
+
+    report = SetupService(_context(home, service=service)).run(SetupRequest())
+
+    daemon = report.step(StepId.DAEMON_SERVICE)
+    mcp = report.step(StepId.MCP_CONNECTION)
+    assert report.state is not SetupState.HALTED
+    assert daemon is not None and daemon.status is StepStatus.NOT_APPLICABLE
+    assert mcp is not None and mcp.outcome is StepOutcome.CHANGED

@@ -812,15 +812,46 @@ async def test_an_active_unit_reports_its_pid(home: Path) -> None:
     assert status.pid == 909
 
 
+# Measured on GitHub runners, probe runs 50232527679 and 50232687293 (#1223):
+# a runner as it starts answers `running` rc 0, the same runner with a failed user
+# unit answers `degraded` rc 1, and a container whose PID 1 is not systemd
+# (ubuntu:22.04, ubuntu:24.04, debian:12) answers `offline` rc 1, stderr empty.
+_OFFLINE = CommandResult(exit_code=1, stdout="offline\n")
+_REAL_MANAGER = [
+    CommandResult(exit_code=0, stdout="running\n"),
+    CommandResult(exit_code=1, stdout="degraded\n"),
+]
+
+
 def test_systemctl_without_a_user_manager_is_unsupported(home: Path) -> None:
-    """A container or WSL install often ships systemctl with no user manager.
-    Installing a unit there produces a service that can never start."""
+    """A container whose PID 1 is not systemd answers `offline`. Installing a
+    unit there produces a service that can never start (#1223)."""
+    runner = RecordingRunner({"is-system-running": _OFFLINE})
+    manager = SystemdUserManager(executable="/opt/theurian", home=home, runner=runner)
+
+    assert not manager.is_supported()
+
+
+def test_a_systemctl_that_cannot_be_executed_is_unsupported(home: Path) -> None:
+    """Exit 127 is a `systemctl` that cannot be executed, not a manager state."""
     runner = RecordingRunner(
         {"is-system-running": CommandResult(exit_code=127, stderr="not found")}
     )
     manager = SystemdUserManager(executable="/opt/theurian", home=home, runner=runner)
 
     assert not manager.is_supported()
+
+
+@pytest.mark.parametrize("answer", _REAL_MANAGER, ids=["running", "degraded"])
+def test_a_real_user_manager_is_supported_even_when_degraded(
+    home: Path, answer: CommandResult
+) -> None:
+    """A degraded manager exits 1 yet is a manager; reading the exit code alone
+    would call it absent."""
+    runner = RecordingRunner({"is-system-running": answer})
+    manager = SystemdUserManager(executable="/opt/theurian", home=home, runner=runner)
+
+    assert manager.is_supported()
 
 
 def test_a_missing_systemctl_is_unsupported(home: Path) -> None:
@@ -868,6 +899,17 @@ def test_linux_gets_the_systemd_user_unit(home: Path) -> None:
 
     assert manager is not None
     assert manager.platform_id == "systemd-user"
+
+
+def test_linux_without_a_user_manager_yields_no_manager(home: Path) -> None:
+    manager = detect_manager(
+        executable="/opt/theurian",
+        home=home,
+        runner=RecordingRunner({"is-system-running": _OFFLINE}),
+        platform="linux",
+    )
+
+    assert manager is None
 
 
 def test_an_unsupported_platform_yields_no_manager(home: Path) -> None:
