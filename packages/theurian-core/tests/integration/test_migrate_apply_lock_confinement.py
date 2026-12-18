@@ -1368,30 +1368,44 @@ def test_an_unsearchable_runtime_directory_is_refused_with_an_envelope(project: 
 
 
 @pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root")
-def test_a_lock_file_the_open_cannot_take_is_refused_with_the_remove_remedy(
-    project: Path,
+@pytest.mark.parametrize(
+    ("shape", "open_error", "open_errno"),
+    [
+        ("mode-0000 file", PermissionError, errno.EACCES),
+        ("directory", IsADirectoryError, errno.EISDIR),
+    ],
+)
+def test_an_entry_the_lock_open_cannot_take_is_refused_with_the_remove_remedy(
+    project: Path, shape: str, open_error: type[OSError], open_errno: int
 ) -> None:
-    """An entry already at the lock path is a thing to remove, not a directory to make writable.
+    """A mode-0000 file or a directory at the lock path is a thing to remove, not a directory to make writable.
 
     `WriteLockUnusableError.__init__` leads "Remove whatever is at" only where the path
-    exists. Leading "Make the directory ... writable" over a mode-0000 lock file sends the
-    reader past the file that is the real cause (#520).
+    exists. Leading "Make the directory ... writable" over such an entry sends the
+    reader past the entry that is the real cause (#520, whose first measured artefact
+    was a directory; a mutant excluding directories from the existence branch survived
+    the file shape alone).
     """
     _write_migration(project)
     lock = _lock_path(project)
     lock.parent.mkdir(parents=True, exist_ok=True)
-    lock.touch()
+    if shape == "directory":
+        lock.mkdir()
+    else:
+        lock.touch()
     commit_migrations()  # ADR-0034: committed before apply (no-op today)
-    lock.chmod(0o000)
+    if shape != "directory":
+        lock.chmod(0o000)
     try:
         assert os.path.lexists(lock)
-        with pytest.raises(PermissionError) as refused:
+        with pytest.raises(open_error) as refused:
             os.open(lock, LOCK_OPEN_FLAGS, 0o600)
-        assert refused.value.errno == errno.EACCES
+        assert refused.value.errno == open_errno
 
         result = runner.invoke(app, ["migrate", "apply", "--json"])
     finally:
-        lock.chmod(0o644)
+        if shape != "directory":
+            lock.chmod(0o644)
 
     assert result.exit_code == EXIT_STATE_ERROR, repr(result.exception)
     assert result.stdout == ""
