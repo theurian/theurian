@@ -16,6 +16,22 @@ That rendering is the **text projection**. It is stored, indexed, chunked, and
 embedded. Which makes its stability a correctness property rather than a
 formatting preference.
 
+> **Amended 2026-12-18 ([#1068](https://github.com/theurian/theurian/issues/1068)).**
+> "It is stored, indexed, chunked, and embedded" is the design's intended use,
+> not shipped behaviour. In shipped code ingestion builds the projection for
+> its in-memory report, and nothing stores, indexes, chunks or embeds it:
+> `project`'s one caller is `_to_document` in
+> `application/ingestion_service.py`, the field it fills is read only by
+> `IngestedDocument.searchable_text`, which nothing in shipped code calls, and
+> `theurian ingest` writes only its content-hash manifest. The sentences that
+> rest on that use state what stability buys once a path indexes the
+> projection, not what it buys today: "so lexical search can match it" above,
+> the three effects of an unstable projection below, the Positive consequences
+> that a rebuilt index equals the original, that staleness detection is exact
+> and that key paths make structured content searchable, and the Negative
+> consequence's lexical search over verbose text. Stability stays recorded as
+> the design's intent.
+
 If the projection varies for identical input:
 
 - the same document produces different chunks on different machines, so an index
