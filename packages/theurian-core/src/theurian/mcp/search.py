@@ -130,10 +130,10 @@ UNAPPROVED_NOT_INDEXED: Final = "unapproved-not-indexed"
 SERVING_PROFILE_MISMATCH: Final = "serving-profile-mismatch"
 #: The published build may still hold rows a withdrawal removed from canonical state,
 #: because the purge that would have removed them from the index did not complete
-#: (GHSA-97q9-xxfg-33r6, T-17a). Distinct from every reason above: this build is
-#: this project's and built here, maybe of a schema this Core does not search --
-#: and unusable anyway, because serving it can price visible rows against withheld
-#: text and a `--raptor` build carries that text verbatim in a sibling's path.
+#: (GHSA-97q9-xxfg-33r6, T-17a). Distinct from every reason above: it is checked
+#: first, so the build is stood aside whatever they would say -- and unusable
+#: anyway, because serving it can price visible rows against withheld
+#: text and a `--raptor` build can carry that text verbatim in a sibling's path.
 INDEX_PURGE_FAILED: Final = "index-purge-failed"
 
 
@@ -424,10 +424,9 @@ def _published_index(  # noqa: PLR0911 - one return per distinguishable fallback
     published = pointer.payload
     # Ahead of every other gate, unconditionally. A build whose withdrawal purge
     # failed may still hold rows a migration removed from canonical state
-    # (`mark_active_index_purge_failed`, GHSA-97q9-xxfg-33r6): the file is this
-    # project's, possibly of a schema this Core does not search, so it is stood
+    # (`mark_active_index_purge_failed`, GHSA-97q9-xxfg-33r6): the file is stood
     # aside whatever the gates below say -- and serving it can price visible rows
-    # against withheld text (T-17a) while a `--raptor` build carries that text
+    # against withheld text (T-17a) while a `--raptor` build can carry that text
     # verbatim into a visible sibling's `raptorPath`. There is no read-time filter
     # for either; the build must not answer at all, so this is checked before the
     # id, the file, provenance, project and flavor gates rather than after them.
