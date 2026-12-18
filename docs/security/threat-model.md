@@ -6916,9 +6916,10 @@ cause, and it is *not* a face of T-17a. T-17a is *the index still holds the
 withdrawn rows* — a derived-index problem, closed on this axis by keeping the rows
 out of the build. This is a **canonical-store** problem and survives that closure
 untouched: `idx_items_status` is `(project_id, status)`, so a statement that also
-filters on `sensitivity` seeks to the in-status rows and then drops the
-above-ceiling ones *after* fetching them from the table. The work is spent on rows
-the caller never sees, and the amount of it is a function of how many there are.
+needs `sensitivity` -- the scan filters on it, the count groups by it -- seeks to
+the in-status rows and fetches the above-ceiling ones from the table before
+setting them aside. The work is spent on rows the caller never sees, and the
+amount of it is a function of how many there are.
 
 Two statements carry this entry's term -- each needs `sensitivity`, which the
 index it seeks on does not carry, so it fetches the above-ceiling rows from the
@@ -6942,7 +6943,11 @@ deployment reads its own ceiling as damage), so it counts the above-ceiling rows
 in a surfaceable status deliberately and takes no grant. The observable is the
 same and the grading is the same -- Medium and accepted for the reasons below --
 but #338's flattening does not reach it: a ceiling-blind count has no `sensitivity`
-predicate for an index column to make covering.
+predicate to seek on, and it is already covering -- `SEARCH knowledge_items USING
+COVERING INDEX idx_items_status (project_id=? AND status=?)` under the shipped
+index and the three-column one alike -- so a third column changes nothing for it:
+4.0 VM steps per above-ceiling row either way (SQLite 3.53.1, 249 and 4,249 steps
+at 0 and 1,000 above the ceiling).
 
 The first two figures are from the in-code notes at those methods in
 `infrastructure/sqlite/store.py`; the third is recorded at `_measure_integrity`
@@ -6999,12 +7004,12 @@ deployment holds.
 absence of a `LIMIT` in the caller's hands, the per-row size, and the fact that
 the tool on this term's always-reached path (`knowledge.status`) publishes only
 the ceiling-narrowed `itemCount`/`itemsByStatus`, never the above-ceiling total
-the timing reflects, so there is no published number to calibrate it against. The exact flattening is known and is a schema change:
+the timing reflects, so there is no published number to calibrate it against. The scan term's exact flattening is known and is a schema change:
 adding `sensitivity` as a third column of `idx_items_status` measured flat (2,032
 VM steps at both 0 and 1,000 above the ceiling), which bumps `SCHEMA_VERSION` and
 invalidates every existing state database; the term is an accepted residual — no
-phase owns the flattening; the analysis is on #338, closed 2026-09-05 by the
-tracker sweep. That index flattens the scan's term. It also makes the
+phase owns the scan term's flattening; the analysis is on #338, closed 2026-09-05
+by the tracker sweep. That index flattens the scan's term. It also makes the
 `GROUP BY` count covering and removes its temp b-tree, but the count has no
 `sensitivity` predicate, so its term falls from 17.0 to 10.0 VM steps per
 above-ceiling row rather than going flat (SQLite 3.53.1, 0 and 1,000 above the
@@ -7025,8 +7030,11 @@ counting as zero, argued at `count_surfaceable_by_status`.
 > count's own, and the flattening those sentences name is the scan's. They now
 > say which term the index flattens. The statement table's lead and T-26's
 > paragraph also called the count's term a `sensitivity` predicate; the count
-> groups by `sensitivity` and has none, and both now say so. The grade and its
-> reasons are unchanged.
+> groups by `sensitivity` and has none, and both now say so. The paragraph
+> naming `count_surfaceable_items` said that count has no `sensitivity` predicate
+> "for an index column to make covering"; it is already covering under both
+> indexes, at 4.0 VM steps per above-ceiling row, and now says so. The grade and
+> its reasons are unchanged.
 
 **Accepted, with the acceptance recorded.** The decision is on
 [#119](https://github.com/theurian/theurian/issues/119)
