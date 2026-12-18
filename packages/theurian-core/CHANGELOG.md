@@ -59,6 +59,39 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   list-member's key, which is the whole member when it has no `=` (read, not
   timed). The URI row was measured on 0.6.0 only.
 
+- **On Python 3.14, a withdrawal purge that met a transient error reading the
+  published build left that build published and untainted; the purge's
+  fail-closed answer is restored there, as on 3.13**
+  ([#1042](https://github.com/theurian/theurian/issues/1042); T-17a in
+  [the threat model](../../docs/security/threat-model.md)). Before it copies the
+  published build, `migrate apply`'s withdrawal purge checks that the build's
+  file exists. 3.14's `Path.is_file()` answers `False` for any `OSError`, so a
+  transient `EACCES` or `EIO` at that `stat` read as "the build is gone":
+  `migrate apply` reported the purge in `indexPurge` as `reason:
+  "index-unusable"`, a benign outcome with `failed: false` and an empty
+  `remedy`, and the active-index pointer was left untainted. Once the fault
+  cleared, that pointer still named the build that holds the withdrawn rows,
+  and the serve path's gate for a purge-failed build reads that taint, so the
+  build could be served again: T-17a's channel, the class of
+  GHSA-97q9-xxfg-33r6. On 3.13 the same `stat` raised, and the purge failed,
+  reported `purge-failed: PermissionError` or `purge-failed: OSError`, and
+  tainted the pointer. The check now goes through the errno-graded probe, which
+  reads only `ENOENT` and `ENOTDIR` as absent and raises any other error into
+  the purge's failure arm, so on both interpreters the purge fails and taints
+  the pointer.
+  - **Reach, as measured.** The fault has to strike that one `stat`, during a
+    purge, and then clear; it needs no same-UID adversary. Measured in process
+    at 8e91fce1, on CPython 3.13.18 and 3.14.10, by injecting `EACCES` and `EIO`
+    into that `stat` alone and reading the pointer and the build once the fault
+    was lifted. That the serve path then answers from the build was read in
+    `mcp/search.py`, not driven end to end. Graded HIGH, with no advisory.
+  - **Whom it affects.** Installations running Core on Python 3.14. Core 0.6.0
+    declares `requires-python >=3.13` with no upper bound, so it installs on
+    3.14, though its classifiers list only 3.13; its `withdrawal_purge.py` is
+    identical to the one measured. Upgrading changes no pointer an earlier
+    purge left untainted: to replace that build, run `theurian index build`,
+    the rebuild the purge-failed remedy prescribes.
+
 ### Added
 
 - **`knowledge.trace`, a bounded walk over the recorded traceability edges and
@@ -836,6 +869,43 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   `PermissionError` traceback they already end in on 3.13, with no JSON
   document; [#1167](https://github.com/theurian/theurian/issues/1167) tracks
   that traceback.
+
+- **The review stores' `dump()`, the state database's read opener and `migrate
+  apply`'s write-lock refusal now answer a path the operating system would not
+  answer for with the real error, on Python 3.13 and 3.14**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). Measured at
+  8e91fce1; `connection.py`, `findings_store.py` and `review_search_store.py`
+  there are unchanged from 0.6.0.
+  - `SqliteReviewFindingStore.dump()` and `SqliteReviewSearchStore.dump()`
+    returned an empty dump, `FindingsDump((), ())` and `()`, for a store path
+    whose `stat` failed: on 3.14 with `EACCES`, `ENAMETOOLONG` or `ELOOP`, and
+    on 3.13 with `ELOOP`. Each now raises its store error, `FindingsStoreError`
+    or `ReviewSearchStoreError`, as its docstring says an unreadable store
+    does; a missing store still dumps empty. Nothing in Core's source calls
+    either `dump()`.
+  - `open_read_connection`, through which `SqliteCanonicalStore` opens the
+    state database, raised `FileNotFoundError` "No state database at <path>"
+    for such a path: on 3.14 with `EACCES`, `ENAMETOOLONG` or `ELOOP`, and on
+    3.13 with `ELOOP`. It now raises the `OSError` with its errno. With the
+    database's directory at mode `000`, `SqliteCanonicalStore` on 3.14 now
+    raises `StateDatabaseUnreadableError`, "This project's state database
+    cannot be read (PermissionError)", as on 3.13, and on 3.14
+    `walk_recorded_in`, `migrate apply`'s read of the stored walk
+    ([#1101](https://github.com/theurian/theurian/issues/1101)), answers that
+    the walk could not be read, where it answered as for a database that does
+    not exist. That error's cure, to delete `.theurian/state/` and run
+    `theurian migrate apply`, is written for a damaged database, not for a
+    permission fault. [#1159](https://github.com/theurian/theurian/issues/1159)
+    records that cure, and is closed under the criterion that a trigger must be
+    reachable in normal operation or by an untrusted actor. Which commands
+    reach the opener past their own earlier checks of `.theurian/state` was not
+    enumerated.
+  - On 3.13, `theurian migrate apply --json` with `.theurian/runtime/` at mode
+    `000` ended in a Rich traceback at exit 1, with stdout empty and no JSON:
+    choosing its remedy, the lock refusal asked `Path.exists()` about the lock
+    path, which raised the same `EACCES` that had failed the open. It now exits
+    4, as on 3.14, with stdout empty and a JSON document on stderr whose
+    `remedy` names `.theurian/runtime/write.lock`.
 
 - **`theurian auth rotate`, `daemon stop` and `uninstall` no longer report a
   service-manager command that did not exit 0 as done**
