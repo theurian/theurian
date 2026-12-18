@@ -7568,12 +7568,10 @@ async def test_the_search_integrity_count_is_answered_by_a_covering_index(
 ) -> None:
     """#30 PR1, M2. The migration `COUNT(*)` is a seek into its covering index.
 
-    `knowledge.search` reads `count_migration_history` on every request. Its cost
-    stays off the corpus because it is served by
-    `idx_migration_history_sequence(project_id, sequence)` as a covering-index
-    scan of one project's migration rows -- O(migrations), never a table scan and
-    never `knowledge_items`, so it cannot carry the withheld count the way the
-    ranked and scan reads once did (#158, #19). Mirrors
+    `knowledge.search` reads `count_migration_history` on every request. It is
+    served by `idx_migration_history_sequence(project_id, sequence)` as a
+    covering-index seek of one project's migration rows -- O(this project's
+    migrations), never a table scan and never `knowledge_items`. Mirrors
     `test_status_count_seeks_into_the_status_index`.
 
     Two halves, because two mutations must each turn it RED:
