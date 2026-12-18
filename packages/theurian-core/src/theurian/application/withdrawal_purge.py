@@ -344,8 +344,11 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
             # running the pre-upgrade code reads the old schema as a match, so
             # without the taint it would serve this build. The token is the
             # umbrella over unreadable and mismatched builds because telling them
-            # apart is the distinction DoR section 3 rejected.
-            raise _UnsearchableError
+            # apart is the distinction a raising `schema_version` variant on the
+            # port would draw, rejected because it changes no remedy. Inside the
+            # `try` on purpose: a taint that raises is retried once by the `except`
+            # arm below, which fails closed (#1240 round two).
+            return _failed("purge-failed: index-unsearchable", paths, build_id)
         if not current.holds_any_revision(deduped):
             # The published build holds nothing `derive_purged` would remove:
             # neither a chunk of the withdrawn revisions nor a node the purge
@@ -408,10 +411,6 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
         # and still served. After the pointer swap, so a purge that failed to
         # publish never restamps a record for a build nobody is being served.
         carry_index_secret_scan_forward(paths, from_build_id=build_id, to_build_id=new_id)
-    except _UnsearchableError:
-        # Outside the try body, so a taint that raises is not caught and re-run
-        # by the arm below under another reason.
-        return _failed("purge-failed: index-unsearchable", paths, build_id)
     except Exception as exc:  # fail closed: any adapter's failure goes to the taint below
         # The withdrawal is already committed to canonical state; only the index
         # follow-up failed. Report it rather than raising, so the command that
@@ -444,10 +443,6 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
         return _failed(f"purge-failed: {type(exc).__name__}", paths, build_id)
 
     return WithdrawalPurge(published=True, index_build_id=new_id, removed=removed)
-
-
-class _UnsearchableError(Exception):
-    """`is_searchable()` answered False; carried out of the try so `_failed` runs once."""
 
 
 def _failed(reason: str, paths: ProjectPaths, build_id: str) -> WithdrawalPurge:
