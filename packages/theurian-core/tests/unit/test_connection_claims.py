@@ -95,10 +95,11 @@ fails both records together instead of failing whichever module its author
 remembered -- the reason ``write_lock_claims.py`` exists, applied to a second
 derivation.
 
-**The port is held by two assertions, because either alone has a hole.**
-https://github.com/theurian/theurian/issues/439 consolidates writes behind a
-single interface -- the contract ADR-0018 records as owed, spelled in its point 1
-as ``CanonicalStore.transaction()``, a context manager yielding a write handle.
+**The port is held by two assertions, because either alone has a hole.** No
+phase owns consolidating writes behind a single interface -- the contract
+ADR-0018 records as owed, spelled in its point 1 as
+``CanonicalStore.transaction()``, a context manager yielding a write handle; the
+analysis is on #439, closed 2026-09-05 by the tracker sweep.
 That interface can *land beside* the existing write methods rather than replacing
 them, which is precisely the state ADR-0018's own Compliance section measured: a
 contract recorded as owed while the port went on publishing every way round it.

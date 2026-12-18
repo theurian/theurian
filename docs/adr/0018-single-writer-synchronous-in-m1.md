@@ -87,6 +87,12 @@ each call site cannot.
 > without a milestone. The sentence is left standing rather than rewritten
 > because it is a dated record of what was believed in Milestone 5.
 >
+> **Amended 2026-12-18 ([#986](https://github.com/theurian/theurian/issues/986)).**
+> The note above names #439 for that work. No phase owns the single write
+> interface, the Protocol-surface pin or the index's own contract; the analysis
+> is on #439, closed 2026-09-05 by the tracker sweep, which said to reopen it
+> when a phase pulls this family.
+>
 > **Corrected on 2026-08-31
 > ([#436](https://github.com/theurian/theurian/issues/436)): the count above said
 > *twelve*, and no revision of the port has ever published twelve.** Counted by
@@ -324,6 +330,11 @@ Still owed, with the issue or milestone that will satisfy it:
   closed on 2026-08-10 without shipping the interface, and #439 is where the work
   now lives ([#436](https://github.com/theurian/theurian/issues/436)).
 
+  > **Amended 2026-12-18 ([#986](https://github.com/theurian/theurian/issues/986)).**
+  > The paragraph above says the work is tracked in, and lives in, #439. No
+  > phase owns the single write interface or a pin on its surface; the analysis
+  > is on #439, closed 2026-09-05 by the tracker sweep.
+
 - **Nothing runs two writers at once.** This section claimed an integration test
   running N concurrent `migrate apply` processes against one project, asserting
   serialisation, a consistent final state, and no error. No such test exists —
@@ -424,6 +435,12 @@ Still owed, with the issue or milestone that will satisfy it:
   rule, that a guarantee behind one interface can change mechanism while a
   guarantee held by convention at each call site cannot, has not been applied to
   it.
+
+  > **Amended 2026-12-18 ([#986](https://github.com/theurian/theurian/issues/986)).**
+  > This bullet's heading names #439 for the index's single-writer contract,
+  > and so do the 2026-09-02 correction and the 2026-08-31 repoint below. No
+  > phase owns that contract; the analysis is on #439, closed 2026-09-05 by the
+  > tracker sweep.
 
   This becomes load-bearing rather than theoretical in Milestone 6. T-17a's root
   fix removes withdrawn rows from the index, and the shape chosen for it is a

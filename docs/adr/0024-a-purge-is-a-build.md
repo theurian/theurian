@@ -22,6 +22,11 @@
   owed and unscheduled, tracked in
   [#439](https://github.com/theurian/theurian/issues/439).
 
+> **Amended 2026-12-18 ([#986](https://github.com/theurian/theurian/issues/986)).**
+> The **Narrows** line above says ADR-0018's contract is tracked in #439. No
+> phase owns that contract; the analysis is on #439, closed 2026-09-05 by the
+> tracker sweep.
+
 ## Context
 
 [ADR-0022](0022-index-lives-in-its-own-database.md) closes by asking a question
@@ -1157,6 +1162,10 @@ gate. Its `CanonicalStore.transaction()` half is not touched here either.
 > writes happen, not of *how many interfaces* perform them, and the single-writer
 > contract is owed and unscheduled under
 > [#439](https://github.com/theurian/theurian/issues/439).
+
+> **Amended 2026-12-18 ([#986](https://github.com/theurian/theurian/issues/986)).**
+> The correction above leaves the single-writer contract under #439. No phase
+> owns it; the analysis is on #439, closed 2026-09-05 by the tracker sweep.
 
 NFR-4 is discharged by points 6 and 7 together, and by neither alone. It is not
 discharged by this ADR being accepted.

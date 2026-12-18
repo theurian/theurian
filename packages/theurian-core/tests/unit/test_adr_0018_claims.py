@@ -892,9 +892,9 @@ CORRECTION_NOTES: Final[dict[str, CorrectionNote]] = {
 #:   :func:`test_every_lock_in_the_package_belongs_to_one_of_the_two_known_families`,
 #:   which go RED the day an index write lock lands -- inside the API reach
 #:   :data:`KNOWN_LOCK_FAMILIES` states. The eleven-writable-opens clause is
-#:   **not pinned anywhere**: it is an anchored measurement, and the census pin
-#:   that would hold it is owed to
-#:   https://github.com/theurian/theurian/issues/439. So this blockquote's
+#:   **not pinned anywhere**: it is an anchored measurement, and no phase owns
+#:   the census pin that would hold it; the analysis is on #439, closed
+#:   2026-09-05 by the tracker sweep. So this blockquote's
 #:   deletion is green partly by design and partly by that gap;
 #: - the 2026-09-01 #140 reconciliation under the NFR-4 bullet, which answers
 #:   "it belongs with the same blue/green work" by naming ADR-0024 points 6 and 7
