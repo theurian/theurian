@@ -83,6 +83,26 @@ The authority rules:
    derived artifacts, git-ignored, and never the only home for anything worth
    keeping.
 
+> **Amended 2026-12-18 ([#1068](https://github.com/theurian/theurian/issues/1068)).**
+> The diagram's `SourceParser: parse` edge and "one internal model every source
+> normalizes into" describe a conceptual normalization and provenance relation,
+> not a write path. In shipped code a canonical item or revision is written
+> only by applying a migration, and `theurian migrate apply` is the command
+> that applies one to the project's state database (ADR-0005, ADR-0013).
+> `theurian ingest` holds what it parsed in an in-memory report and writes only
+> its content-hash manifest. The Compliance section's first bullet said
+> "parse → canonical, with structured fields kept rather than flattened to
+> text". Its two tests read the in-memory documents an ingestion run returns,
+> and neither reads a document's structured fields, so the bullet now says
+> what they assert.
+>
+> Rule 4, and the diagram's "every record anchors back to" edge, are not
+> universal. INV-8 in `domain/knowledge.py` lets a revision labelled
+> `authored-in-theurian` carry no `SourceAnchor`, the branch
+> `test_revision_authored_in_theurian_needs_no_anchor` in the Compliance
+> section holds. An anchor need not reach a commit, file and line either:
+> `SourceAnchor` requires only `provider` and `source_uri`.
+
 ## Consequences
 
 ### Positive
@@ -117,8 +137,10 @@ The authority rules:
 ## Compliance
 
 - `tests/integration/test_ingestion.py::test_every_supported_format_is_ingested`
-  and `test_structured_documents_gain_a_projection` — parse → canonical, with
-  structured fields kept rather than flattened to text.
+  and `test_structured_documents_gain_a_projection` — parse → the in-memory
+  documents an ingestion run returns: one file per format comes back under the
+  `markdown`, `yaml`, `json` and `openapi` parsers, and a structured document's
+  projection renders its key path.
 - `tests/integration/test_ingestion.py::test_every_document_carries_an_anchor`
   and `tests/unit/test_domain_invariants.py::test_revision_authored_in_theurian_needs_no_anchor`
   — INV-8, both branches.
