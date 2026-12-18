@@ -428,8 +428,9 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
             # copy left when the pointer write failed after it. Symmetric with the
             # `removed == 0` path, so a failed swap never strands a build `gc` will
             # not reap (its id sorts above the published one). A refused unlink
-            # strands the copy, which `gc` does not reap either; it holds no
-            # withdrawn rows, so that costs disk, not disclosure.
+            # strands the copy, which `theurian index gc` reaps only once a later
+            # build is published; it holds no withdrawn rows, so that costs disk,
+            # not disclosure.
             with contextlib.suppress(OSError):
                 _discard(orphan)
         # The stale build is still published and may still hold the withdrawn rows,
