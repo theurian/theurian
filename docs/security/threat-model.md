@@ -6534,6 +6534,55 @@ the dense path, which T-6 enumerates as the second member of that class.
 >      design, because its worst outcome is availability and not disclosure; the
 >      analysis is on #439, closed 2026-09-05 by the tracker sweep.
 >
+> **Noted 2026-12-18, in #1042's slice 1d-1: on CPython 3.14 the taint in
+> residual 2 did not apply when the purge's existence check of the published
+> build met a transient error.** At main 8e91fce1,
+> `publish_purge_for_withdrawal` asked `Path.is_file()` whether the published
+> build's file existed before copying it, and 3.14's `Path.is_file()` answers
+> `False` for any `OSError`. A transient `EACCES` or `EIO` at that `stat`
+> therefore read as "the pointer outlived its file": the purge returned
+> `index-unusable`, the benign outcome that does not fail, and left the pointer
+> untainted. Once the fault cleared, the pointer still named, untainted, a build
+> that holds the withdrawn rows, so the purge-failed taint, this entry's
+> serve-time control, did not apply. On 3.13 the same `stat` raised into the
+> `except` arm that taints. Measured in process on CPython 3.13.18 and 3.14.10
+> by injecting `EACCES` and `EIO` into that `stat` alone: 3.13 answered
+> `purge-failed` with `purgeFailed: true`, 3.14 answered `index-unusable` with
+> `purgeFailed: false`, and on both the build still held the withdrawn revision
+> once the fault was lifted. The serve step was read, not demonstrated end to
+> end: `mcp.search._published_index` stands a build aside on `purgeFailed`,
+> which was false. Graded HIGH and handled in public, with no advisory
+> (WatchDog, 2026-12-18).
+>
+> Fixed in the same slice by the errno-graded probe: the check is now
+> `theurian.security.existence.is_file`, which reads only `ENOENT` and
+> `ENOTDIR` as absent and raises any other errno into the taint arm, on both
+> interpreters.
+> `test_withdrawal_purge.py::test_a_source_the_os_will_not_stat_fails_the_purge_and_taints_the_pointer`
+> injects `EACCES` and `EIO` at that `stat` and asserts a `purge-failed`
+> outcome and `purgeFailed: true` on the pointer, which still names the source
+> build. With the bare `Path.is_file()` put back it goes RED on 3.14 and stays
+> GREEN on 3.13, the only interpreter CI runs. On 3.13 that revert is held by
+> `test_bare_path_predicate_guard.py::test_every_bare_predicate_in_the_source_holds_a_row_with_a_reason`,
+> which goes RED because its `ALLOWED` table holds no row for a bare predicate
+> in this function.
+>
+> This fix reaches the existence check alone, and residual 2's list above does
+> not cover the purge's other reads. Its "three narrower residuals", its "A
+> *double* failure" and "two independent disk faults", and its "remains not
+> silent" leave out a transient fault at the open or first read of the published
+> build, such as SQLite's `disk I/O error`, or at the read of the
+> active-index pointer. Either needs one fault, not two, and the purge reports
+> it as `index-unusable` or `no-published-index` with `failed: false` and no
+> remedy, leaving the pointer untainted and still naming the build that holds
+> the withdrawn rows once the fault clears, on 3.13 and 3.14 alike. Measured on
+> CPython 3.13.18 and 3.14.10 with the SQLite error injected at the open, and
+> with mode `000` on the build or on the pointer standing in for a disk fault;
+> no fault was produced on a disk. That is
+> [#1235](https://github.com/theurian/theurian/issues/1235), open and graded
+> HIGH, which records residual 2 and the T-17a row of the summary table as
+> false and owns their correction.
+>
 > **GHSA-97q9-xxfg-33r6 was graded High, not Critical — a recorded design
 > decision.** The verbatim `raptorPath` disclosure it closed is a HIGH converted
 > to a recorded CRITICAL-free decision, not a CRITICAL: reproducing it needs two

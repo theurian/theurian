@@ -51,6 +51,7 @@ from theurian.infrastructure.sqlite.schema import (
     is_supported,
     read_only_uri,
 )
+from theurian.security.existence import exists
 from theurian.security.no_follow import irregular_artefact_remedy, symbolic_link_remedy
 
 #: How long to wait for the write lock before giving up. Long enough for a
@@ -526,7 +527,7 @@ class WriteLockUnusableError(TheurianError):
         # at the path -- and leading "Remove whatever is at <lock path>" there
         # sends the reader to delete a file that does not exist, past the
         # permission that is the real cure.
-        if path.exists() or path.is_symlink():
+        if os.path.lexists(path):
             self.remedy = (
                 f"Remove whatever is at {path}, and make sure the directory holding it is "
                 f"writable, then retry. It is derived state (ADR-0004) that Theurian "
@@ -970,10 +971,17 @@ def _prepare(connection: sqlite3.Connection, database_path: Path) -> None:
 
     What still reaches :class:`StateDatabaseUnreadableError` is what this
     function is actually for: bytes that cannot be interpreted. The *file*
-    permissions face -- a database at mode ``0000``, a state directory that
-    refuses even the lookup -- never arrives here at all: ``sqlite3.connect``
-    fails first, outside this conversion, and the CLI's own backstop grades it
-    (measured 2026-09-06, ``SQLITE_CANTOPEN`` at the connect for both).
+    permissions face never arrives here at all. A database at mode ``0000``
+    fails at ``sqlite3.connect``, outside this conversion, and the CLI's own
+    backstop grades it (measured 2026-09-06, ``SQLITE_CANTOPEN``). A state
+    directory that refuses even the lookup never reaches this conversion either,
+    and fails on each opener's own route (measured 2026-12-18 with the database's
+    directory at mode ``000``).
+    The read opener fails at :func:`open_read_connection`'s existence probe,
+    which raises ``OSError``. The write opener fails in :func:`_connect`: on 3.13
+    :func:`_database_path_shape`'s ``is_dir()`` raises ``PermissionError``, and
+    on 3.14, where that probe answers ``False``, ``sqlite3.connect`` raises
+    ``sqlite3.OperationalError``.
     """
     try:
         _configure(connection)
@@ -1028,17 +1036,21 @@ def open_read_connection(database_path: Path) -> sqlite3.Connection:
             write preparing a connection needs (#530).
         WriteTransactionBusyError: If another process holds the file while the
             connection is prepared.
-        FileNotFoundError: If the database does not exist.
+        FileNotFoundError: If the database does not exist (``ENOENT`` or
+            ``ENOTDIR`` from the existence probe, nothing else).
+        OSError: If :func:`theurian.security.existence.exists` cannot answer -- a
+            state directory that denies the lookup (``EACCES``), an over-long
+            name, a symbolic-link loop. Never reported as "missing".
         sqlite3.Error: If ``sqlite3.connect`` itself refuses -- a database file
-            at mode ``0000``, a state directory that denies the lookup. Raised
-            **before** the ``try`` below and so deliberately unconverted here
-            (round one, adv LOW-1): the ``except`` covers ``_prepare``, and
-            widening it to the connect would put a second opinion beside the
-            one ``store.py::_reading`` already forms for the one caller that
-            reaches this function. What must not arrive this way is an artefact
-            at the path -- that is refused by shape, above the connect.
+            at mode ``0000``. Raised **before** the ``try`` below and so
+            deliberately unconverted here (round one, adv LOW-1): the ``except``
+            covers ``_prepare``, and widening it to the connect would put a
+            second opinion beside the one ``store.py::_reading`` already forms
+            for the one caller that reaches this function. What must not arrive
+            this way is an artefact at the path -- that is refused by shape,
+            above the connect.
     """
-    if not database_path.exists():
+    if not exists(database_path):
         raise FileNotFoundError(f"No state database at {database_path}")
 
     connection = _connect(database_path, read_only=True)

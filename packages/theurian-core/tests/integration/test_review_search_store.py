@@ -29,7 +29,9 @@ only under ``tmp_path``.
 
 from __future__ import annotations
 
+import os
 import sqlite3
+import sys
 from contextlib import closing
 from pathlib import Path
 
@@ -340,6 +342,59 @@ def test_a_non_positive_text_cut_is_refused_rather_than_serving_empty_excerpts(
 
 
 # -- what the store refuses rather than answering -----------------------------
+
+
+#: A `chmod` cannot refuse root, and Windows has no POSIX mode bits at all.
+_CANNOT_BE_REFUSED_BY_A_MODE = sys.platform == "win32" or os.geteuid() == 0
+
+
+def _plant_a_path_the_os_will_not_answer_for(tmp_path: Path, fault: str, name: str) -> Path:
+    """The path of a store whose `stat` fails with ``fault``'s errno.
+
+    ``eacces`` leaves ``tmp_path/state`` at mode 000 (the caller restores it).
+    """
+    state = tmp_path / "state"
+    state.mkdir()
+    if fault == "eacces":
+        state.chmod(0o000)
+        return state / name
+    if fault == "enametoolong":
+        return state / (name * 40)
+    if fault == "eloop-leaf":
+        (state / name).symlink_to(name)
+        return state / name
+    (tmp_path / "loop").symlink_to("loop")
+    return tmp_path / "loop" / name
+
+
+@pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root")
+@pytest.mark.parametrize(
+    "fault", ["eacces", "enametoolong", "eloop-leaf", "eloop-parent", "missing"]
+)
+def test_dump_raises_where_the_os_will_not_answer_for_the_store_path(
+    tmp_path: Path, fault: str
+) -> None:
+    """A store the OS refused to look for is not an empty corpus (AC-2, #1042 1d-1).
+
+    `dump` is the oracle that a rebuilt store equals its evidence; answering `()`
+    for an unreadable store lets any projection "verify" against nothing. Only
+    ENOENT and ENOTDIR mean "absent", which the ``missing`` control keeps answering `()`.
+    """
+    name = "theurian-review-local.sqlite"
+    if fault == "missing":
+        (tmp_path / "state").mkdir()
+        path = tmp_path / "state" / name
+    else:
+        path = _plant_a_path_the_os_will_not_answer_for(tmp_path, fault, name)
+    store = SqliteReviewSearchStore(path)
+    try:
+        if fault == "missing":
+            assert store.dump() == ()
+        else:
+            with pytest.raises(ReviewSearchStoreError):
+                store.dump()
+    finally:
+        (tmp_path / "state").chmod(0o755)
 
 
 def test_a_missing_store_raises_rather_than_answering_with_no_rows(tmp_path: Path) -> None:

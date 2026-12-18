@@ -954,3 +954,27 @@ def test_verify_refuses_a_build_whose_node_derivation_points_at_a_chunk_that_is_
 
     with pytest.raises(IndexPurgeError, match="whose source is gone"):
         _verify(build, [])
+
+
+def test_a_link_at_the_building_name_is_refused_by_the_copy_not_the_existence_check(
+    tmp_path: Path, corpora: tuple[SqliteIndexStore, SqliteIndexStore, list[str]]
+) -> None:
+    """AC-6 (#1042 1d-1): the `.building` existence check stays a bare `exists()` on purpose.
+
+    A self-loop at that name is answered `False` by `exists()` (ELOOP), so the copy's
+    `lstat` is what refuses it with the link-specific `IndexPurgeError`. A probe that
+    raised on ELOOP would pre-empt that with a bare `OSError` before the cleanup `try`,
+    so the row stays KEPT.
+    """
+    stale, _, withdrawn = corpora
+    target = tmp_path / "theurian-index-purged.sqlite"
+    building = Path(f"{target}.building")
+    building.symlink_to(building.name)
+
+    with pytest.raises(IndexPurgeError, match="symbolic link"):
+        stale.derive_purged(
+            target, revision_ids=withdrawn, index_build_id="01K1PURGED", state_hash="state-abc"
+        )
+
+    assert not building.is_symlink(), "the refused link was left at the `.building` name"
+    assert not target.exists()

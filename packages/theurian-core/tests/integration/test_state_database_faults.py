@@ -19,6 +19,7 @@ rather than a stalled suite.
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import sqlite3
@@ -799,3 +800,69 @@ def test_a_bare_read_only_code_over_an_unwritable_directory_is_classified(
         )
     finally:
         state.chmod(0o755)
+
+
+@pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root")
+@pytest.mark.parametrize(
+    ("fault", "code"),
+    [
+        ("eacces", errno.EACCES),
+        ("enametoolong", errno.ENAMETOOLONG),
+        ("eloop-leaf", errno.ELOOP),
+        ("eloop-parent", errno.ELOOP),
+    ],
+)
+def test_the_read_opener_never_reports_a_path_the_os_refused_as_missing(
+    tmp_path: Path, fault: str, code: int
+) -> None:
+    """AC-3 (#1042 1d-1): a `stat` that fails for any errno but ENOENT or ENOTDIR is not "absent".
+
+    `store.py::_ALREADY_ANSWERED` passes `FileNotFoundError` through as "missing", so
+    the opener calling a refused path missing sends `walk_recorded_in` and every
+    canonical read down the absent arm. The control is
+    `test_canonical_store.py::test_a_read_session_reports_a_missing_database_when_it_is_opened`.
+    """
+    from theurian.infrastructure.sqlite.connection import open_read_connection
+
+    state = tmp_path / "state"
+    state.mkdir()
+    name = "theurian-state-x.sqlite"
+    database = {
+        "eacces": state / name,
+        "enametoolong": state / (name * 40),
+        "eloop-leaf": state / name,
+        "eloop-parent": tmp_path / "loop" / name,
+    }[fault]
+    if fault == "eacces":
+        state.chmod(0o000)
+    elif fault == "eloop-leaf":
+        database.symlink_to(name)
+    elif fault == "eloop-parent":
+        (tmp_path / "loop").symlink_to("loop")
+    try:
+        with pytest.raises(OSError) as caught:
+            open_read_connection(database).close()
+    finally:
+        state.chmod(0o755)
+
+    assert not isinstance(caught.value, FileNotFoundError), caught.value
+    assert caught.value.errno == code
+
+
+@pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root")
+def test_an_unreadable_database_is_a_failed_token_read_not_an_absent_one(applied: Path) -> None:
+    """AC-4 (#1042 1d-1, #1101): a database that could not be read is `None`, not an absent one.
+
+    The empty `WalkRecord` is the answer for a database that does not exist, and
+    `migrate apply`'s lock section replaces it where it would keep a recorded walk.
+    """
+    from theurian.cli.migration_pipeline import walk_recorded_in
+
+    database = _state_database(applied)
+    database.parent.chmod(0o000)
+    try:
+        record = walk_recorded_in(database, built_here=True)
+    finally:
+        database.parent.chmod(0o755)
+
+    assert record is None
