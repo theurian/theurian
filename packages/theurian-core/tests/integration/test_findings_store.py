@@ -130,7 +130,7 @@ _UNANSWERED_STAT = ("eacces", "enametoolong", "eloop-leaf", "eloop-parent")
 
 
 def _plant_a_path_the_os_will_not_answer_for(tmp_path: Path, fault: str, name: str) -> Path:
-    """The path of a store whose `stat` fails with ``fault``'s errno; the plant is returned too.
+    """The path of a store whose `stat` fails with ``fault``'s errno.
 
     ``eacces`` leaves ``tmp_path/state`` at mode 000 (the caller restores it).
     """
