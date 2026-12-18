@@ -90,7 +90,7 @@ DEPTH_MARKER: Final = "[truncated: nesting limit]"
 SIZE_MARKER: Final = "[truncated: size limit]"
 
 #: The node ceiling's own marker. Separate from :data:`SIZE_MARKER` because the
-#: two say different things to a reader who finds one in the index: the size
+#: two say different things to a reader who finds one in a projection: the size
 #: marker means the document's text did not fit, this one means its *structure*
 #: was too large to walk, and a document can hit it while producing very little
 #: text at all.
@@ -289,7 +289,7 @@ def _walk_mapping(
     for key, child in value.items():
         # Mapping keys are rendered through the same scalar function as values,
         # so a non-string key (legal in YAML and JSON-adjacent formats) cannot
-        # produce Python's repr in the index.
+        # produce Python's repr in the projection.
         child_path = (*path, _render_scalar(key))
         if not _walk(child, path=child_path, depth=depth + 1, lines=lines, spend=spend):
             return False
@@ -322,8 +322,8 @@ def _render_scalar(value: object) -> str:
     """Render one scalar in a spelling that does not depend on Python.
 
     ``str()`` would emit ``True`` and ``None``, which are Python's spellings
-    rather than the source format's, and would make the index disagree with the
-    document a user is reading.
+    rather than the source format's, and would make the projection disagree with
+    the document a user is reading.
     """
     if value is None:
         return "null"
@@ -344,8 +344,8 @@ def _render_scalar(value: object) -> str:
 def summarize_structure(value: object, *, max_entries: int = 40) -> tuple[str, ...]:
     """List the top-level key paths present, for a compact structural overview.
 
-    Used by ``theurian ingest`` to report what a document contains without
-    printing the whole projection.
+    Meant for reporting what a document contains without printing the whole
+    projection. Nothing in shipped code calls it.
     """
     if not isinstance(value, dict):
         return ()

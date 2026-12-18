@@ -536,7 +536,7 @@ def test_a_symlink_that_leaves_the_project_and_returns_is_not_ingested(project: 
 
     ``ingest`` reads through ``read_source_file`` like the loader and the accept
     path, so the class reaches it too -- and here the consequence is that the
-    document lands in the index and is served, not merely validated. The link
+    document is parsed into the ingestion report, not merely validated. The link
     resolves to a real in-project file, so every check keyed on the destination
     passes it; the route is what refuses it.
 

@@ -14,7 +14,7 @@ class NormalizedDocument:
     """The output of parsing one source document.
 
     ``structured`` is what separates normalization from conversion. An OpenAPI
-    document yields both a text projection for lexical search *and* its parsed
+    document yields both its source text as ``body`` *and* its parsed
     operations, parameters, and schemas. Discarding the latter is what makes
     coverage and contradiction detection impossible (FR-S2, FR-T1).
     """

@@ -467,7 +467,7 @@ def test_yaml_preserves_the_full_document_tree() -> None:
 
 def test_yaml_keeps_timestamps_as_strings() -> None:
     """`yaml.safe_load` would produce a datetime, and the projection would then
-    render Python's spelling into the index rather than the document's text."""
+    render Python's spelling rather than the document's text."""
     document = YamlParser().parse(
         b"when: 2026-08-02T10:00:00+09:00\n", media_type=YAML, anchor=ANCHOR
     )

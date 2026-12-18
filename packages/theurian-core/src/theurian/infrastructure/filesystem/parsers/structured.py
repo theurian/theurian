@@ -1,8 +1,9 @@
 """YAML and JSON parsers (FR-S1, FR-S2, ADR-0010, ADR-0020).
 
-A structured source keeps its structure. The text projection exists so lexical
-search can reach it, not to replace it -- flattening to prose is what makes
-specification coverage and contradiction detection impossible later.
+A structured source keeps its structure. The text projection is designed to
+represent it for lexical search, not to replace it -- flattening to prose is
+what makes specification coverage and contradiction detection impossible later.
+In shipped code ingest builds the projection in memory, and nothing indexes it.
 """
 
 from __future__ import annotations
@@ -47,8 +48,8 @@ class YamlParser:
 
         Uses the safe, timestamp-preserving loader: ``yaml.safe_load`` would
         turn an RFC 3339 string into a ``datetime``, and the projection would
-        then render Python's datetime spelling into the search index rather than
-        the text the document contains.
+        then render Python's datetime spelling rather than the text the document
+        contains.
 
         Raises:
             ValueError: If the bytes are not UTF-8 or the YAML is malformed.
@@ -170,9 +171,10 @@ def _title(structured: dict[str, Any], anchor: SourceAnchor) -> str:
 
 
 def build_projection(structured: dict[str, Any]) -> str:
-    """Project structured data to searchable text (ADR-0020).
+    """Project structured data to text, refusing what does not fit (ADR-0020).
 
     Separate from parsing so a caller that only needs the structure does not pay
-    for the projection, and so the determinism rules live in one place.
+    for the projection, and so the determinism rules live in one place. Nothing
+    in shipped code calls it; ingestion calls ``project``, which truncates.
     """
     return project_checked(structured)

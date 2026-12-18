@@ -1,7 +1,10 @@
 """Specification handling.
 
-Specifications keep their native structure -- YAML, JSON, OpenAPI -- alongside a
-text projection for lexical search. ``spec.getCoverage`` asks which declared
-outcomes have verifying tests, which requires the outcomes to still exist as
-data (ADR-0010, FR-T1).
+The design keeps a specification's native structure -- YAML, JSON, OpenAPI --
+and represents it as a text projection for lexical search. ``spec.getCoverage``
+would ask which declared outcomes have verifying tests, which requires the
+outcomes to still exist as data (ADR-0010, FR-T1). None of that ships: a
+``Specification`` that ``migrate apply`` registers carries no ``structured``,
+``spec.getCoverage`` is Planned, and the projection ingest builds in memory is
+not indexed or stored.
 """

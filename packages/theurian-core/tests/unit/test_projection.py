@@ -1,8 +1,9 @@
 """Deterministic text projection (ADR-0020).
 
-The projection is stored, chunked, and embedded, so its stability is a
-correctness property rather than a formatting preference: an unstable projection
-means a rebuilt index does not equal the original.
+ADR-0020 designs the projection to be stored, chunked and embedded, which makes
+its stability a correctness property rather than a formatting preference: an
+unstable projection would mean a rebuilt index does not equal the original. In
+shipped code ingest builds it in memory, and nothing indexes or stores it.
 """
 
 from __future__ import annotations
@@ -90,8 +91,8 @@ def test_document_order_is_preserved() -> None:
     ],
 )
 def test_scalars_render_in_the_source_format_spelling(value: object, expected: str) -> None:
-    """`str()` would emit Python's `True` and `None`, making the index disagree
-    with the document a user is reading."""
+    """`str()` would emit Python's `True` and `None`, making the projection
+    disagree with the document a user is reading."""
     assert project({"k": value}) == f"k: {expected}"
 
 
@@ -165,8 +166,8 @@ def test_truncation_cuts_on_a_line_boundary() -> None:
 
 
 def test_project_checked_raises_instead_of_truncating() -> None:
-    """Used where indexing a fraction of a document would be worse than
-    reporting that it does not fit."""
+    """For a caller where projecting a fraction of a document would be worse
+    than reporting that it does not fit; nothing in shipped code reaches it."""
     with pytest.raises(InputTooLargeError):
         project_checked({"k": "x" * 5000}, max_chars=100)
 
@@ -198,11 +199,12 @@ _SEVENTEEN: Final = 17
 def test_a_projection_that_fits_exactly_is_neither_marked_nor_refused() -> None:
     """The lower edge of the budget, where an off-by-one is a false refusal.
 
-    ``project_checked`` refuses a document Theurian cannot faithfully index, and
-    a document whose projection is exactly ``max_chars`` characters long *is*
-    faithfully indexable. Charging the separator for the first line too, or
-    stopping on ``>=`` instead of ``>``, makes this exact document raise -- and
-    at the shipped 2 MiB that is a refusal an author cannot see the cause of.
+    ``project_checked`` refuses a document Theurian cannot faithfully represent,
+    and a document whose projection is exactly ``max_chars`` characters long
+    *is* faithfully representable. Charging the separator for the first line
+    too, or stopping on ``>=`` instead of ``>``, makes this exact document raise
+    -- and at the shipped 2 MiB that would be a refusal an author could not see
+    the cause of.
     """
     unbounded = project(_EXACTLY_SEVENTEEN, max_chars=10**9)
 
@@ -220,10 +222,10 @@ def test_one_character_over_is_refused_and_the_separator_is_what_makes_it_over()
     17 characters against a 16-character budget is over by exactly the one
     separator ``"\\n".join`` inserts, and nothing else. An ``emit`` that charges
     only ``len(line)`` counts this document at 15 and hands
-    ``project_checked`` -- the path ingest uses where truncation would be wrong
-    -- all 17 characters with no refusal at all (measured 2026-08-24 against that
-    mutation: ``project_checked(..., max_chars=16)`` returned ``'aa: 1\\nbb:
-    2\\ncc: 3'``).
+    ``project_checked`` -- the entry point for a caller where truncation would be
+    wrong, which nothing in shipped code reaches -- all 17 characters with no
+    refusal at all (measured 2026-08-24 against that mutation:
+    ``project_checked(..., max_chars=16)`` returned ``'aa: 1\\nbb: 2\\ncc: 3'``).
 
     ``project`` is *not* where this shows, which is why the assertion is on
     ``project_checked``: it re-measures ``len(text)`` after the walk and
@@ -249,9 +251,10 @@ def test_project_truncates_the_same_document_project_checked_refuses() -> None:
     """The two entry points must agree on *which* documents are over the line.
 
     ``project`` truncates where ``project_checked`` raises, so a document that
-    raises above must carry a marker here: the ingest path calls one and the
-    validate path the other, and a document accepted whole by one and marked
-    incomplete by the other would make the index disagree with the report.
+    raises above must carry a marker here. Ingest calls ``project``, and nothing
+    in shipped code reaches ``project_checked``; a document accepted whole by one
+    and marked incomplete by the other would make the two disagree about whether
+    it fits.
     """
     truncated = project(_EXACTLY_SEVENTEEN, max_chars=_SEVENTEEN - 1)
 
