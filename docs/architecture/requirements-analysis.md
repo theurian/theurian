@@ -1122,6 +1122,13 @@ Layer rules:
 5. Anything under `.theurian/generated/` is a projection of the Index or Canonical
    layer and is git-ignored.
 
+> **Amended 2026-12-18 ([#1233](https://github.com/theurian/theurian/issues/1233)).**
+> Rule 4 is the design, not shipped behaviour. A revision `theurian migrate
+> apply` writes carries no `structured`, and nothing stores or indexes the text
+> projection that ingestion builds in memory
+> ([ADR-0010](../adr/0010-three-layer-knowledge-model.md) and
+> [ADR-0020](../adr/0020-deterministic-text-projection.md), as amended).
+
 ---
 
 ## 12. Core / Plugin boundary
