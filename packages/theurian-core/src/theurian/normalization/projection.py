@@ -1,9 +1,9 @@
 """Deterministic text projection of structured data (ADR-0020).
 
-The projection is what lexical search indexes. It is stored, chunked, and
-embedded, so its stability is a correctness property: an unstable projection
-means a rebuilt index does not equal the original one, and staleness detection
-stops working.
+Ingestion builds the projection for its in-memory report. Nothing in shipped
+code indexes, stores or embeds it; ADR-0020 records the intended use, where
+stability is a correctness property: an unstable projection would mean a rebuilt
+index does not equal the original one, and staleness detection stops working.
 
 Everything here is a pure function of the parsed document. No process state, no
 environment, no locale, no reliance on Python's own repr conventions.

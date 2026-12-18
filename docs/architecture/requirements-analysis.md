@@ -1370,6 +1370,11 @@ flowchart TB
     end
 ```
 
+> A repository can also ship its own `.theurian/review/` (the threat model's
+> T-24, whose provenance is not verified) and `.theurian/state/` (T-19, refused
+> without the out-of-tree `BuildProvenance` anchor). Both are graded under trust
+> boundary 3, so the redraw draws neither as a boundary-2 path.
+
 | ID | Threat | STRIDE | Severity | Control |
 | :-- | :-- | :-- | :-- | :-- |
 | T-1 | A local process without the token reads all knowledge | Information disclosure | High | SEC-3, SEC-4 |

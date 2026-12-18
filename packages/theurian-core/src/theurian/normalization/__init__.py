@@ -1,4 +1,4 @@
-"""Normalization: Source Layer to Canonical Layer.
+"""Normalization: source bytes to a ``NormalizedDocument`` (ADR-0010).
 
 A mechanical transformation. It never summarises, never infers, and never calls
 a model -- a normalized document must be reproducible from its source bytes, or

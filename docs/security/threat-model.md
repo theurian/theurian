@@ -92,6 +92,11 @@ flowchart TB
     end
 ```
 
+> A repository can also ship its own `.theurian/review/` (T-24, whose provenance
+> is not verified) and `.theurian/state/` (T-19, refused without the out-of-tree
+> `BuildProvenance` anchor). Both are graded under TB-3, so the redraw draws
+> neither as a TB-2 path.
+
 **TB-1 — the loopback interface.** The most commonly underestimated boundary.
 `127.0.0.1` is not a private channel: every process running as the user can reach
 it, and a web page can attempt to via DNS rebinding.
@@ -812,6 +817,17 @@ pinned by tests that fail when the guard is removed.
 > alias-structure shape to a token-density one. The bound is counted
 > and sized, not timed; the decision below that no ingestion-side timeout is
 > filed is unchanged, and what this amendment closes is the missing number.
+
+> **Corrected in [#1068](https://github.com/theurian/theurian/issues/1068)
+> (2026-12-18): the amendment above says `project` returns its text "to be
+> indexed", that "a truncated projection of it enters the index", that every row
+> "truncates and indexes" its projection, and that the RSS is spent "before its
+> truncated projection is indexed".** `project`'s one caller is
+> `_to_document` in `application/ingestion_service.py`, on `theurian ingest`'s
+> path, and that command writes only its manifest. The projection is held in
+> memory for the run, and nothing indexes or stores it. The CPU and RSS figures
+> stand, and so does the cost they put on `theurian ingest`; only the consequence
+> for what is admitted to the index was wrong.
 
 **Discharged: the `$ref` walk's path strings
 ([#328](https://github.com/theurian/theurian/issues/328)).** #245's memo

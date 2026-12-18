@@ -218,7 +218,7 @@ sequenceDiagram
     C->>M: read known_hashes
     C->>S: ingest the knowledge directory with known_hashes
     S->>S: read each file within the project root, size-limited
-    S->>S: hash the bytes, and skip the file if known_hashes holds that hash
+    S->>S: hash the bytes, and skip the file if known_hashes records that hash for this path
     S->>P: bytes + media type + anchor
     P->>P: parse with limits and a safe loader
     P-->>S: NormalizedDocument
