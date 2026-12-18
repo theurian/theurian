@@ -600,7 +600,7 @@ def test_a_purge_failed_build_is_not_served(project: Project) -> None:
     build stood aside for ``serving-profile-mismatch`` or ``index-file-missing``
     would satisfy a vaguer assertion while saying nothing about a purge, and a
     client branching on the code needs the one that means "rebuild, your index
-    still holds withdrawn rows".
+    may still hold withdrawn rows".
 
     The precondition is the same build answering the same query a moment earlier,
     so ``indexed: false`` here is the reclassification's doing and not a project
@@ -688,7 +688,7 @@ def test_index_status_reports_a_purge_failed_build_as_stale(project: Project) ->
     asserted anyway because a fix that reported ``stale: false`` would be a
     regression, but the load-bearing assertions are ``purgeFailed`` -- which is
     the only thing here that distinguishes "your index is one migration behind"
-    from "your index still holds rows that were withdrawn from it" -- and the
+    from "your index may still hold rows that were withdrawn from it" -- and the
     remedy. ``stale``'s own dependence on the taint is pinned separately by
     :func:`test_the_purge_failed_flag_alone_makes_an_otherwise_fresh_build_stale`,
     where nothing else has moved.
