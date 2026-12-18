@@ -79,6 +79,7 @@ from theurian.infrastructure.sqlite.schema import (
     irregular_shape_at,
     read_only_uri,
 )
+from theurian.security.existence import exists
 
 #: The read-path remedy. The store is derived from the evidence files (ADR-0030
 #: decision 3), which are still on disk, so the cure for a damaged, stale or
@@ -282,10 +283,10 @@ class SqliteReviewSearchStore:
         presence is checked before any content row is read.
         """
         try:
-            exists = self._path.exists()
+            present = exists(self._path)
         except OSError as exc:
             raise ReviewSearchStoreError(f"reading {self._path.name}: {exc}") from exc
-        if not exists:
+        if not present:
             return ()
         try:
             with self._read() as connection:

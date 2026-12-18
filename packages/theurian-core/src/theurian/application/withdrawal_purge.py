@@ -58,6 +58,7 @@ from theurian.domain.ports.determinism import IdGenerator
 from theurian.domain.ports.embedding import EmbeddingProvider
 from theurian.domain.ports.index_store import ForestRecompute
 from theurian.domain.raptor import IndexableNode
+from theurian.security.existence import is_file
 
 
 class PurgeableIndex(Protocol):
@@ -282,9 +283,12 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
     orphan: Path | None = None
     try:
         source = paths.index_for(build_id)
-        if not source.is_file():
+        if not is_file(source):
             # The pointer outlived its file. Nothing published holds the rows, so
-            # this is a benign state, not a failure to purge.
+            # this is a benign state, not a failure to purge -- for ENOENT and
+            # ENOTDIR only. The probe raises any other errno into the taint arm
+            # below (T-17a): a transient EACCES/EIO must not leave an untainted
+            # pointer at a build that still holds the withdrawn rows.
             return WithdrawalPurge(published=False, reason=INDEX_UNUSABLE)
         current = index_factory(source)
         if not current.is_searchable():

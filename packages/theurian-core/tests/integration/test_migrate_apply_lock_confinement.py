@@ -1339,3 +1339,27 @@ def test_a_real_write_fault_inside_the_transaction_leaves_the_state_untouched(
         # with a `FileNotFoundError` from `chmod` and hide what went wrong.
         with contextlib.suppress(OSError):
             database.chmod(0o644)
+
+
+@pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root")
+def test_an_unsearchable_runtime_directory_is_refused_with_an_envelope(project: Path) -> None:
+    """AC-5 (#1042 1d-1): an unsearchable runtime directory is one envelope, not a traceback.
+
+    `WriteLockUnusableError.__init__` picks its remedy by asking whether the lock path
+    exists. Where that probe raises on the same EACCES that failed the open (CPython
+    3.13's `Path.exists`), the constructor itself raised a bare `OSError` and
+    `migrate apply --json` ended in a Rich traceback at exit 1 (measured at 8e91fce1).
+    """
+    _write_migration(project)
+    runtime = _lock_path(project).parent
+    runtime.mkdir(parents=True, exist_ok=True)
+    commit_migrations()  # ADR-0034: committed before apply (no-op today)
+    runtime.chmod(0o000)
+    try:
+        result = runner.invoke(app, ["migrate", "apply", "--json"])
+    finally:
+        runtime.chmod(0o755)
+
+    assert result.exit_code == EXIT_STATE_ERROR, repr(result.exception)
+    assert result.stdout == ""
+    assert ".theurian/runtime/write.lock" in json.loads(result.stderr)["remedy"]

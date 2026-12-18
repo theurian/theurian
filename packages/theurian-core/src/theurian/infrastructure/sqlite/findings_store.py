@@ -55,6 +55,7 @@ from theurian.infrastructure.sqlite.schema import (
     irregular_shape_at,
     read_only_uri,
 )
+from theurian.security.existence import exists
 
 #: One inserted findings row: the eleven columns of the ``findings`` table, in
 #: order. Named so the insert statement and the row builder cannot drift on arity.
@@ -503,10 +504,10 @@ class SqliteReviewFindingStore:
         A missing file, a missing metadata row, an unreadable one, an artefact at
         the path, or an OS-level failure merely checking whether the file exists
         (an untraversable parent directory raises ``PermissionError`` from
-        :meth:`Path.exists`, which does not treat every ``OSError`` as "missing")
-        all answer ``None`` -- each means the same thing to a staleness check:
-        there is no trustworthy stamp, so a rebuild is owed. A corrupt file is
-        *not* raised here for that reason; :meth:`dump`, which promises real
+        :func:`theurian.security.existence.exists`, which treats only ``ENOENT``
+        and ``ENOTDIR`` as "missing") all answer ``None`` -- each means the same
+        thing to a staleness check: there is no trustworthy stamp, so a rebuild is
+        owed. A corrupt file is *not* raised here for that reason; :meth:`dump`, which promises real
         content, is where a damaged store becomes loud.
 
         **``FindingsStoreError`` is in the caught tuple, and leaving it out was a
@@ -518,10 +519,10 @@ class SqliteReviewFindingStore:
         "there is no trustworthy stamp"; that is exactly this method's ``None``.
         """
         try:
-            exists = self._path.exists()
+            present = exists(self._path)
         except OSError:
             return None
-        if not exists:
+        if not present:
             return None
         try:
             with self._read() as connection:
@@ -571,10 +572,10 @@ class SqliteReviewFindingStore:
         store, so a test can assert the projection equals its git source. A missing
         store dumps empty; a damaged or otherwise unreadable one -- including an
         OS-level failure merely checking whether the file exists, since
-        :meth:`Path.exists` does not treat every ``OSError`` as "missing", and a
-        file whose schema committed but whose data transaction never did -- raises
-        rather than returning a partial dump that would read as a smaller-but-valid
-        corpus.
+        :func:`theurian.security.existence.exists` treats only ``ENOENT`` and
+        ``ENOTDIR`` as "missing", and a file whose schema committed but whose data
+        transaction never did -- raises rather than returning a partial dump that
+        would read as a smaller-but-valid corpus.
 
         ``replace_all``'s ``executescript`` commits the DDL before the data
         transaction that lands the rows and the metadata row share (see its
@@ -585,10 +586,10 @@ class SqliteReviewFindingStore:
         empty.
         """
         try:
-            exists = self._path.exists()
+            present = exists(self._path)
         except OSError as exc:
             raise FindingsStoreError(f"reading {self._path.name}: {exc}") from exc
-        if not exists:
+        if not present:
             return FindingsDump(findings=(), rejected=())
         try:
             with self._read() as connection:

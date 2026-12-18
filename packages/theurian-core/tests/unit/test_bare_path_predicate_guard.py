@@ -302,36 +302,78 @@ ALLOWED: Final[dict[Key, str]] = {
     ("application/setup_steps.py", "probe_token", "is_symlink", 1): _1D,
     ("application/setup_steps.py", "probe_token_storage", "is_file", 1): _1D,
     ("application/setup_steps.py", "probe_token_storage", "is_symlink", 1): _1D,
-    ("application/withdrawal_purge.py", "publish_purge_for_withdrawal", "is_file", 1): _1D,
-    ("infrastructure/sqlite/connection.py", "WriteLockUnusableError.__init__", "exists", 1): _1D,
     (
         "infrastructure/sqlite/connection.py",
         "WriteLockUnusableError.__init__",
-        "is_symlink",
+        "os.path.lexists",
         1,
-    ): _1D,
-    ("infrastructure/sqlite/connection.py", "_database_path_shape", "is_dir", 1): _1D,
-    ("infrastructure/sqlite/connection.py", "create_database", "exists", 1): _1D,
-    ("infrastructure/sqlite/connection.py", "open_read_connection", "exists", 1): _1D,
-    ("infrastructure/sqlite/findings_store.py", "SqliteReviewFindingStore._read", "is_dir", 1): _1D,
-    ("infrastructure/sqlite/findings_store.py", "SqliteReviewFindingStore.dump", "exists", 1): _1D,
-    ("infrastructure/sqlite/findings_store.py", "SqliteReviewFindingStore.stamp", "exists", 1): _1D,
-    ("infrastructure/sqlite/index_purge.py", "_copy", "is_symlink", 1): _1D,
-    ("infrastructure/sqlite/index_purge.py", "purge_into", "exists", 1): _1D,
-    ("infrastructure/sqlite/index_purge.py", "purge_into", "exists", 2): _1D,
-    ("infrastructure/sqlite/index_store.py", "SqliteIndexStore.create", "exists", 1): _1D,
+    ): (
+        "It only picks one of two remedy strings after the lock `open` has failed with a graded "
+        "`cause`. `lexists` answers `False` for every `OSError` on 3.13 and 3.14, so an "
+        "unsearchable `.theurian/runtime/` selects the cure that makes the directory usable. A "
+        "raise here replaced that refusal with a traceback on 3.13 (measured at 8e91fce1). A link "
+        "at the lock path never arrives, because `O_NOFOLLOW` fails the open with `ELOOP`."
+    ),
+    ("infrastructure/sqlite/connection.py", "_database_path_shape", "is_dir", 1): (
+        "It runs after `irregular_shape_at` answered `None` for a failed `stat`. A `False` on "
+        "EACCES, ENAMETOOLONG, ELOOP or EIO reaches `sqlite3.connect` on the same path, which "
+        "raises `sqlite3.OperationalError` (measured on 3.14 at 8e91fce1), which "
+        "`store.py::_reading` and `migrate apply`'s `except (OSError, sqlite3.Error)` arms "
+        "grade it. No artefact is opened unbounded."
+    ),
+    ("infrastructure/sqlite/connection.py", "create_database", "exists", 1): (
+        "Its callers create into a location they hold: `migrate apply` after its own errno-graded "
+        "probe under the write lock, the replay paths inside a `TemporaryDirectory` made in the "
+        "same call. A non-ENOENT errno here is a race, and a `False` reaches `mkdir` and "
+        "`sqlite3.connect`, which raise (measured on 3.14 at 8e91fce1) rather than overwrite."
+    ),
+    ("infrastructure/sqlite/findings_store.py", "SqliteReviewFindingStore._read", "is_dir", 1): (
+        "It runs after `irregular_shape_at` answered `None` for a failed `stat`. A `False` reaches "
+        "`sqlite3.connect(mode=ro)`, which raises `sqlite3.OperationalError` (measured on 3.14 at "
+        "8e91fce1). Its three callers convert every exception into `None` or `FindingsStoreError`, "
+        "which the `review.findings` tool renders as one constant refusal; a raise would put "
+        "`str(OSError)`, holding the absolute path, into that message."
+    ),
+    ("infrastructure/sqlite/index_purge.py", "_copy", "is_symlink", 1): (
+        "`lstat` fails only when an ancestor fails: `.theurian/state/`, which the purge just read "
+        "the source from, so EACCES needs a race, and ENAMETOOLONG cannot arise (SQLite refuses a "
+        "510-character path on both interpreters). A `False` reaches the writer `connect`, whose "
+        "failure publishes nothing and taints the pointer. A link at the leaf answers `True` and "
+        "is refused (measured on both: `purge-failed: IndexPurgeError`, `purgeFailed: true`)."
+    ),
+    ("infrastructure/sqlite/index_purge.py", "purge_into", "exists", 1): (
+        "The target is the minted name in `.theurian/state/`, so EACCES needs a race and "
+        "ENAMETOOLONG cannot arise. On ELOOP, a `False` lets the purge proceed and `os.replace` "
+        "replaces the link's own entry (measured on both: published, `purgeFailed: false`). On "
+        "EACCES the copy fails inside the `try`, publishes nothing, and the caller taints the "
+        "pointer (T-17a; measured on 3.14 at 8e91fce1)."
+    ),
+    ("infrastructure/sqlite/index_purge.py", "purge_into", "exists", 2): (
+        "`<target>.building` sits beside the minted target, so EACCES needs a race and "
+        "ENAMETOOLONG cannot arise. On ELOOP a `False` hands the link to `_copy`'s `lstat`, "
+        "which refuses it with `IndexPurgeError` (measured on both: `purgeFailed: true`, no "
+        "`.building` left). A raising probe would pre-empt that with a bare `OSError`; "
+        "`test_a_link_at_the_building_name_is_refused_by_the_copy_not_the_existence_check` pins it."
+    ),
+    ("infrastructure/sqlite/index_store.py", "SqliteIndexStore.create", "exists", 1): (
+        "Its one shipped caller, `IndexBuilder._build`, passes a minted `.building` name in "
+        "`.theurian/state/` after `read_active_state`'s errno-graded probe read that directory, so "
+        "EACCES needs a race. A `False` reaches `sqlite3.connect`, which raises "
+        "`sqlite3.OperationalError` (measured on 3.14 at 8e91fce1) and overwrites nothing; "
+        "`_run_build` grades it."
+    ),
     (
         "infrastructure/sqlite/review_search_store.py",
         "SqliteReviewSearchStore._read",
         "is_dir",
         1,
-    ): _1D,
-    (
-        "infrastructure/sqlite/review_search_store.py",
-        "SqliteReviewSearchStore.dump",
-        "exists",
-        1,
-    ): _1D,
+    ): (
+        "It runs after `irregular_shape_at` answered `None` for a failed `stat`. A `False` reaches "
+        "`sqlite3.connect(mode=ro)`, which raises `sqlite3.OperationalError` (measured on 3.14 at "
+        "8e91fce1). Its three callers convert every exception into `ReviewSearchStoreError`, which "
+        "the review tools render as one constant refusal; a raise would put `str(OSError)`, "
+        "holding the absolute path, into that message."
+    ),
 }
 
 

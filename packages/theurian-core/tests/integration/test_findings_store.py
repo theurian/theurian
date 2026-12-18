@@ -123,6 +123,31 @@ def _store(tmp_path: Path) -> SqliteReviewFindingStore:
     return SqliteReviewFindingStore(tmp_path / "state" / "theurian-findings-test.sqlite")
 
 
+#: A `chmod` cannot refuse root, and Windows has no POSIX mode bits at all.
+_CANNOT_BE_REFUSED_BY_A_MODE = sys.platform == "win32" or os.geteuid() == 0
+
+_UNANSWERED_STAT = ("eacces", "enametoolong", "eloop-leaf", "eloop-parent")
+
+
+def _plant_a_path_the_os_will_not_answer_for(tmp_path: Path, fault: str, name: str) -> Path:
+    """The path of a store whose `stat` fails with ``fault``'s errno; the plant is returned too.
+
+    ``eacces`` leaves ``tmp_path/state`` at mode 000 (the caller restores it).
+    """
+    state = tmp_path / "state"
+    state.mkdir()
+    if fault == "eacces":
+        state.chmod(0o000)
+        return state / name
+    if fault == "enametoolong":
+        return state / (name * 40)
+    if fault == "eloop-leaf":
+        (state / name).symlink_to(name)
+        return state / name
+    (tmp_path / "loop").symlink_to("loop")
+    return tmp_path / "loop" / name
+
+
 def test_the_sqlite_store_satisfies_the_review_finding_store_port(tmp_path: Path) -> None:
     """The concrete adapter satisfies the runtime-checkable port structurally."""
     assert isinstance(_store(tmp_path), ReviewFindingStore)
@@ -138,6 +163,27 @@ def test_a_missing_store_is_not_current_and_dumps_empty(tmp_path: Path) -> None:
     assert store.stamp() is None
     assert not store.is_current()
     assert store.dump() == FindingsDump(findings=(), rejected=())
+
+
+@pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="POSIX permission bits, and not as root")
+@pytest.mark.parametrize("fault", _UNANSWERED_STAT)
+def test_dump_raises_where_the_os_will_not_answer_for_the_store_path(
+    tmp_path: Path, fault: str
+) -> None:
+    """A store the OS refused to look for is not an empty corpus (AC-1, #1042 1d-1).
+
+    `dump` is the verification oracle that a rebuilt store equals its git source;
+    answering `FindingsDump((), ())` for an unreadable store lets any projection
+    "verify" against an empty source. Only ENOENT and ENOTDIR mean "absent".
+    """
+    path = _plant_a_path_the_os_will_not_answer_for(tmp_path, fault, "theurian-findings.sqlite")
+    store = SqliteReviewFindingStore(path)
+    try:
+        with pytest.raises(FindingsStoreError):
+            store.dump()
+        assert store.stamp() is None
+    finally:
+        (tmp_path / "state").chmod(0o755)
 
 
 def test_double_rebuild_is_logically_identical(tmp_path: Path) -> None:
