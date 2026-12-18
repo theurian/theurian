@@ -1,7 +1,9 @@
 """Source ingestion (FR-S1 .. FR-S6, ADR-0010).
 
 Walks a project's knowledge directory, dispatches each file to a parser, and
-normalizes the result into the Canonical Layer.
+returns what it parsed in an ``IngestionReport``, in memory. Nothing here writes
+the canonical store; what persists is the source hashes, in the manifest
+:func:`manifest_from` builds.
 
 Two properties shape the design:
 
@@ -84,7 +86,7 @@ class IngestionRequest:
 
 
 class IngestionService:
-    """Normalizes a project's sources into canonical documents."""
+    """Parses a project's sources into an in-memory ``IngestionReport``."""
 
     def __init__(self, resolver: ParserResolver) -> None:
         self._resolver = resolver

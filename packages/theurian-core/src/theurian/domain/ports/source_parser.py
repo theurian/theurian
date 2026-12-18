@@ -1,4 +1,4 @@
-"""SourceParser port: Source Layer to Canonical Layer (ADR-0010)."""
+"""SourceParser port: parse source bytes into a ``NormalizedDocument`` (ADR-0010)."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ class NormalizedDocument:
 
 @runtime_checkable
 class SourceParser(Protocol):
-    """Parses one family of source formats into the canonical shape.
+    """Parses one family of source formats into a ``NormalizedDocument``.
 
     Parsers never trust their input (§34). Every implementation:
 
@@ -62,7 +62,7 @@ class SourceParser(Protocol):
     def parse(
         self, data: bytes, *, media_type: MediaType, anchor: SourceAnchor
     ) -> NormalizedDocument:
-        """Parse ``data`` into canonical form.
+        """Parse ``data`` into a ``NormalizedDocument``.
 
         Raises:
             InputTooLargeError: If a configured parser limit is exceeded.
