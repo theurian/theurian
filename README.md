@@ -246,9 +246,10 @@ CLI and the migration engine and nothing that can serve
 why the split is deliberate). `[all]` also works and is what a contributor
 checkout installs; it adds `sqlite_vec`, the OpenTelemetry stack and their
 dependencies, which no module under `src/` imports, so it buys nothing here
-yet. `--python 3.13` makes the interpreter explicit: Core requires 3.13, and `uv tool install 'theurian[all]'` was observed failing on a
-machine whose default `python3` is 3.9, under a `pre-releases weren't enabled`
-hint that is not the cause. Passing the version is the way past it.
+yet. `--python 3.13` makes the interpreter explicit: Core requires 3.13, and
+`uv tool install 'theurian[all]'` was observed failing on a machine whose
+default `python3` is 3.9, under a `pre-releases weren't enabled` hint that is
+not the cause. Passing the version is the way past it.
 `--prerelease=allow` is not, and it would widen what uv accepts across every
 dependency rather than fixing this.
 
