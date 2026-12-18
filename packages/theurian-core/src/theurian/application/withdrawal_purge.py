@@ -163,12 +163,15 @@ PURGE_FAILED_REMEDY: str = (
 )
 
 #: The taint could not be applied (the pointer is unreadable, the write was refused,
-#: or the pointer no longer names this build), so the stale build is still served.
+#: or the pointer no longer names this build), so the stale build may still be served.
+#: "May": the pointer can name a clean build by then (a concurrent `index build`, or
+#: a post-swap fault after the clean copy was published), or serve can refuse an
+#: unparsable pointer; the rebuild is then merely unneeded, never unsafe.
 #: Deliberately silent on cause: one persistent condition, such as a full disk or a
 #: read-only filesystem, can refuse both the purge's copy and the taint write.
 PURGE_FAILED_UNTAINTED_REMEDY: str = (
-    "The purge failed and the pointer could not be tainted, so the current index "
-    "is still served and still holds the withdrawn rows. Run `theurian index build` "
+    "The purge failed and the pointer could not be tainted, so the index it names "
+    "may still be served with the withdrawn rows. Run `theurian index build` "
     "now to produce a clean build; the index is derived, so nothing authored is lost."
 )
 
@@ -602,6 +605,7 @@ __all__ = [
     "NO_PUBLISHED_INDEX",
     "NO_WITHDRAWAL",
     "PURGE_FAILED_REMEDY",
+    "PURGE_FAILED_UNTAINTED_REMEDY",
     "UNTRUSTED_SOURCE_INDEX",
     "ForestRecomputeStore",
     "PurgeableIndex",

@@ -276,7 +276,7 @@ def test_no_published_index_is_a_state_not_a_failure(tmp_path: Path) -> None:
     assert outcome == WithdrawalPurge(published=False, reason=NO_PUBLISHED_INDEX)
 
 
-def test_a_pointer_naming_a_missing_or_unreadable_build_is_unusable(tmp_path: Path) -> None:
+def test_a_pointer_naming_a_missing_build_is_unusable(tmp_path: Path) -> None:
     """A pointer naming a build whose file was never written is unusable, not failed.
 
     ``is_file`` answers ``ENOENT``, a definitive absence: no file holds the
@@ -930,7 +930,8 @@ def _inject_connect_fault(mp: pytest.MonkeyPatch, paths: ProjectPaths) -> None:
     )
 
 
-def _inject_first_select_fault(mp: pytest.MonkeyPatch, paths: ProjectPaths) -> None:
+def _inject_first_statement_fault(mp: pytest.MonkeyPatch, paths: ProjectPaths) -> None:
+    """Fail the first statement on the source connection (a pragma in ``_connect_to``)."""
     source = str(paths.index_for(BUILD_ID))
     real_connect = sqlite3.connect
     _FirstExecuteFails.fired = False
@@ -965,7 +966,7 @@ def _inject_refused_taint(mp: pytest.MonkeyPatch, paths: ProjectPaths) -> None:
     [
         pytest.param(_inject_pointer_read_eio, None, id="R2b-pointer-read-EIO"),
         pytest.param(_inject_connect_fault, True, id="R6a-source-connect-fault"),
-        pytest.param(_inject_first_select_fault, True, id="R6b-source-first-statement-fault"),
+        pytest.param(_inject_first_statement_fault, True, id="R6b-source-first-statement-fault"),
         pytest.param(_inject_refused_taint, None, id="N-purge-fault-then-refused-taint"),
     ],
 )
