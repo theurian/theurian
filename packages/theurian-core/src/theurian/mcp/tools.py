@@ -2306,7 +2306,7 @@ def register(  # noqa: PLR0915 -- one registration per tool; splitting hides the
         # residual T-17a records is what that control does not reach: an
         # in-flight request; a refused taint write, or a transient fault at
         # the pointer read, either of which the purge reports as failed while
-        # the stale build stays served; a refused unlink of the purge's
+        # the stale build can stay served; a refused unlink of the purge's
         # orphaned copy, which escapes it before the taint (#1237, open); a
         # fault on the provenance read of `migrate apply`'s purge gate, which
         # skips the purge as `untrusted-source-index` without failing or

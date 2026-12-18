@@ -202,7 +202,7 @@ def index_staleness(
     index_project = (published or {}).get("projectId")
     orphaned = published is not None and index_project != project_id
     profile = profile_state(published)
-    # A build whose withdrawal purge failed still holds rows the withdrawal
+    # A build whose withdrawal purge failed may still hold rows the withdrawal
     # removed from canonical state, and `knowledge.search` stands it aside whole
     # rather than serving them (GHSA-97q9-xxfg-33r6). Its own axis, independently
     # of the state-hash comparison -- which is `true` here anyway because a purge
@@ -233,7 +233,7 @@ def index_staleness(
             # Always present, `false` on a healthy build, so a reader never
             # branches on the key's absence -- the discipline every other field
             # here holds to, and what lets a client tell "one migration behind"
-            # (`stale` alone) from "still holds withdrawn rows" (`purgeFailed`).
+            # (`stale` alone) from "may still hold withdrawn rows" (`purgeFailed`).
             "purgeFailed": purge_failed,
             **profile.payload,
         },
@@ -306,7 +306,7 @@ def remedy_for(  # noqa: PLR0911, PLR0913 - one keyword per axis, one return per
     arm (GHSA-97q9-xxfg-33r6). ``needs_apply`` still comes first: if the database
     is itself behind, applying must precede any rebuild. But a purge-failed build
     is served by nothing (``mcp.search._published_index`` stands it aside whole),
-    so its remedy has to say *why* the index is unusable -- it still holds rows a
+    so its remedy has to say *why* the index is unusable -- it may still hold rows a
     withdrawal removed -- rather than the bare rebuild ``stale`` prints, which
     reads as an ordinary refresh. One rebuild re-derives a clean build from
     canonical state and clears the taint.

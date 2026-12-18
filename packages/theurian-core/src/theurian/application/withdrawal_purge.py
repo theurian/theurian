@@ -438,7 +438,7 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
         # A concurrent `index build` may have published a clean build in the
         # meantime, which is why the taint is conditional on the pointer still
         # naming this build and never raises (`mark_active_index_purge_failed`):
-        # its return picks the remedy, because a refused taint leaves the stale
+        # its return picks the remedy, because a refused taint can leave the stale
         # build served.
         return _failed(f"purge-failed: {type(exc).__name__}", paths, build_id)
 

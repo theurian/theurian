@@ -4,7 +4,7 @@
 ``cli.index_status_report.remedy_for`` from one keyword per axis. A purge-failed
 build and an ordinary stale build both end in "run ``theurian index build``", but
 they are *not* the same message: the purge-failed arm has to say **why** the
-index is unusable -- it still holds rows a withdrawal removed from canonical
+index is unusable -- it may still hold rows a withdrawal removed from canonical
 state -- because the bare rebuild the plain ``stale`` arm prints reads as a
 routine refresh, and an operator who reads "refresh" does not learn that their
 build was serving withheld rows through a visible sibling's ``raptorPath``.
@@ -77,7 +77,7 @@ def test_the_purge_failed_remedy_differs_from_the_plain_stale_remedy() -> None:
 
     assert purge_failed != plain_stale, (
         "a purge-failed build was handed the plain stale remedy, so an operator whose index "
-        "still holds withdrawn rows is told only to refresh it: "
+        "may still hold withdrawn rows is told only to refresh it: "
         f"{purge_failed!r} == {plain_stale!r}"
     )
 
@@ -96,7 +96,7 @@ def test_only_the_purge_failed_remedy_carries_its_own_reason() -> None:
     plain_stale = _remedy(stale=True, purge_failed=False)
 
     assert _PURGE_FAILED_PHRASE in purge_failed, (
-        f"the purge-failed remedy no longer explains that the index still holds withdrawn "
+        f"the purge-failed remedy no longer explains that the index may still hold withdrawn "
         f"rows, so it is indistinguishable from an ordinary refresh: {purge_failed!r}"
     )
     assert _PURGE_FAILED_PHRASE not in plain_stale, (

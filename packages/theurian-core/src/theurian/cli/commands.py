@@ -3000,7 +3000,7 @@ def _purge_fields(purge: WithdrawalPurge) -> dict[str, object]:
     """What the withdrawal-triggered index purge did, for the apply's payload.
 
     Reported rather than swallowed so a purge that *failed* is visible: the
-    withdrawal is committed, but the still-published build holds the withdrawn
+    withdrawal is committed, but the still-published build may hold the withdrawn
     rows until a rebuild, and a caller acting on the answer has to be able to see
     that (ADR-0024 decision 5). ``published: false`` with a benign ``reason`` is
     the ordinary case -- no withdrawal, or no index to purge.

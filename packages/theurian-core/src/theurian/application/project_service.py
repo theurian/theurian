@@ -2898,7 +2898,7 @@ def write_active_index_pointer(  # noqa: PLR0913 - one keyword per published poi
     was *excluded* from it.
 
     ``purge_failed`` records that a withdrawal-triggered purge against *this*
-    build did not complete, so the build still holds rows a migration removed from
+    build did not complete, so the build may still hold rows a migration removed from
     canonical state (:func:`mark_active_index_purge_failed`, GHSA-97q9-xxfg-33r6).
     A published build the serve path reads is clean by default; it is set only on
     the failure path, and one rebuild clears it because a fresh publish writes the
@@ -2952,7 +2952,7 @@ def mark_active_index_purge_failed(paths: ProjectPaths, *, expected_build_id: st
       would replace a diagnosable fault with a fabricated build id (see
       :func:`read_active_index_pointer`). An absent or unparsable pointer names
       no build, so none is served; after a transient fault at this read the
-      pointer may still name the stale build, which then stays served, and the
+      pointer may still name the stale build, which can then stay served, and the
       caller reports ``PURGE_FAILED_UNTAINTED_REMEDY``.
     - ``False`` when the pointer no longer names ``expected_build_id``. The purge
       holds no index-write lock (ADR-0022, #113), so a concurrent ``index build``
@@ -2984,7 +2984,7 @@ def mark_active_index_purge_failed(paths: ProjectPaths, *, expected_build_id: st
       the purge's failure path (``withdrawal_purge._failed``), reached from its
       ``except`` arm or from a build ``is_searchable`` rejected; an exception
       escaping here would report a ``migrate apply`` failed for a migration that is
-      already committed. A refused write leaves the stale build served until a
+      already committed. A refused write can leave the stale build served until a
       rebuild, whichever purge failure preceded it, and needs no second fault: one
       persistent condition that refuses writes under ``.theurian/state/``, such
       as a read-only remount or ``chmod 0555``, can refuse this write and, before

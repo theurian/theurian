@@ -648,7 +648,7 @@ the pointer, exactly as ADR-0022 points 5 and 6 describe.**
    > the purge, and taints the pointer when the taint write succeeds; one
    > write-refusing condition can fault that read and refuse the taint write
    > alike. Residual 2 records these cases, none of which needs two faults: a request in flight when the taint is
-   > written; a refused taint write, which leaves the stale build served until a
+   > written; a refused taint write, which can leave the stale build served until a
    > rebuild and is reported `failed` with `PURGE_FAILED_UNTAINTED_REMEDY`; a
    > transient fault at the pointer read, which leaves nothing to taint and is
    > reported the same way; a clean build that a concurrent

@@ -607,14 +607,14 @@ def test_the_canonical_read_count_is_the_ranking_length_and_so_the_withheld_coun
       the pre-taint build, which is the same bound as #1 one step later;
     * **residual #2, a refused taint write** -- the purge fails and the taint
       write that should have marked the pointer is refused, so the stale build
-      stays served until a rebuild. One persistent condition that refuses writes
+      can stay served until a rebuild. One persistent condition that refuses writes
       under ``.theurian/state/`` can refuse the purge copy and the taint write
       alike;
     * **residual #2, an unreadable pointer** -- a transient fault at the pointer
-      read leaves nothing to taint, so once it clears the stale build stays
+      read leaves nothing to taint, so once it clears the stale build can stay
       served;
     * **residual #2, a refused unlink of the orphaned copy** -- it escapes the
-      purge ahead of the taint, leaving the stale build served (#1237, open);
+      purge ahead of the taint, which can leave the stale build served (#1237, open);
     * **residual #2, a faulted provenance read at ``migrate apply``'s purge gate**
       -- it skips the purge as a benign ``untrusted-source-index`` and leaves the
       stale build served (#1244, open).

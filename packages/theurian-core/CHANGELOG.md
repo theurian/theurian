@@ -106,13 +106,16 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   untainted remedy below. A transient fault at the pointer read, which leaves
   nothing to taint, and a refused taint write, which is not retried, report
   `failed: true` with a remedy saying the index the pointer names may still be
-  served with the withdrawn rows; in both cases the stale build is served until
+  served with the withdrawn rows; in both cases the stale build can be served until
   that rebuild. A pointer that persistently does not parse now makes every
   withdrawal-replaying apply report `failed: true`, with that untainted remedy.
   This is wire-visible: once a withdrawal-replaying `migrate apply` taints a
   schema-mismatched build, `knowledge.search` falls back with `fallbackReason`
   `index-purge-failed`, where it gave `index-schema-mismatch`, and such an apply
-  now reports `failed: true` until the rebuild. A refused unlink of the orphaned
+  now reports `failed: true` until the rebuild. The `index-purge-failed`
+  description in `schemas/mcp/retrieval-metadata.schema.json` said the build
+  "still holds" the withdrawn rows and is "of the right schema"; it now matches
+  what is emitted. A refused unlink of the orphaned
   copy still escapes the purge before the taint
   ([#1237](https://github.com/theurian/theurian/issues/1237), open), and a fault
   on the provenance read of `migrate apply`'s purge gate still skips the purge
