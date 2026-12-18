@@ -1,4 +1,4 @@
-"""Filesystem adapters: source parsers, object storage, file watching.
+"""Filesystem adapters: source parsers and the migration loader.
 
 Every path goes through :mod:`theurian.security.paths`. Every parser enforces
 the size, depth, and expansion limits there, uses a safe loader, and never

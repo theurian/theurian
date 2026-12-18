@@ -845,10 +845,15 @@ class SqliteCanonicalStore:
         # where the predicate form needs about 7,000. The trade is a factor of
         # 2.6 on an accepted residual against a *new* false published claim, and
         # it is taken in that direction deliberately.
-        # Indexing the column would flatten the seek half of both, and no phase
-        # owns that change: its analysis is on
+        # Indexing the column -- `sensitivity` as a third column of
+        # `idx_items_status` -- makes this statement covering and removes its
+        # temp b-tree, but does not flatten it: it has no `sensitivity`
+        # predicate, so its term falls from 17.0 to 10.0 VM steps per
+        # above-ceiling row (measured with the shipped DDL on SQLite 3.53.1, at 0
+        # and 1,000 above the ceiling), where `list_items_by_status`'s goes flat.
+        # No phase owns that change: its analysis is on
         # https://github.com/theurian/theurian/issues/338, closed 2026-09-05 by
-        # the tracker sweep. The temp b-tree is this form's own.
+        # the tracker sweep.
         #
         # An empty grant short-circuits: nothing can match, and
         # `AuthorizationGrant` refuses to hold an empty set, so this is

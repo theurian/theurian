@@ -252,6 +252,17 @@ overturned by the first implementation attempt.
   > on 2026-09-05 with no committed horizon, so no phase owns the flattening;
   > #338 holds its analysis.
 
+  > **Amended 2026-12-18 ([#1225](https://github.com/theurian/theurian/issues/1225)).**
+  > The bullet and the note above speak of one flattening over both terms; the
+  > index change they mean flattens only the first. Adding `sensitivity` as a
+  > third column of `idx_items_status` takes `list_items_by_status` flat (2,032
+  > VM steps at both 0 and 1,000 above the ceiling). It also makes
+  > `count_surfaceable_by_status` covering and removes its temp b-tree, but that
+  > statement has no `sensitivity` predicate, so its term falls from 17.0 to 10.0
+  > VM steps per above-ceiling row rather than going flat (measured with the
+  > shipped DDL on SQLite 3.53.1). The flattening the bullet and the note name is
+  > the scan term's; the accepted residual is unchanged.
+
 - **`knowledge.status` publishes ceiling-narrowed counts; the integrity
   comparison does not.** Recorded 2026-08-24
   ([#119](https://github.com/theurian/theurian/issues/119#issuecomment-5390252745)).

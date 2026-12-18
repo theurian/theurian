@@ -1472,8 +1472,11 @@ async def test_status_count_seeks_into_the_status_index(
     idx_items_status (project_id=? AND status=?)`` plus ``USE TEMP B-TREE FOR
     GROUP BY``, at 17.0 VM steps and about 0.54 us per above-ceiling row against
     the ungated form's 9.0 -- the acceptance is argued at
-    ``SqliteCanonicalStore.count_surfaceable_by_status``, and no phase owns
-    flattening it: its analysis is on
+    ``SqliteCanonicalStore.count_surfaceable_by_status``. Indexing the column
+    would make the plan covering again and drop the temp b-tree, but would not
+    flatten the term: the statement has no ``sensitivity`` predicate, and the
+    cost per above-ceiling row falls from 17.0 to 10.0 VM steps (SQLite 3.53.1).
+    No phase owns that change: its analysis is on
     https://github.com/theurian/theurian/issues/338, closed 2026-09-05 by the
     tracker sweep. What the seek still buys is the property this test is named
     for: a *retired* row is outside the status range and is never read at all,

@@ -25,6 +25,11 @@ flowchart LR
     B --> L --> P --> X --> K --> A --> H --> D
 ```
 
+> **Qualified in [#1068](https://github.com/theurian/theurian/issues/1068)
+> (2026-12-18).** The Normalization → Canonical edge is a conceptual
+> normalization and provenance relation, not a write path. The only write path
+> into the canonical store is a migration applied by `theurian migrate apply`.
+
 Normalization is a **mechanical transformation**. It never summarizes, never
 infers, never resolves ambiguity, and never calls a model. Anything that requires
 judgement happens later, explicitly, and leaves a record.
@@ -192,8 +197,38 @@ sequenceDiagram
     Note over I: Indexing happens outside any write transaction
 ```
 
+> **Corrected in [#1068](https://github.com/theurian/theurian/issues/1068)
+> (2026-12-18): the diagram above sends ingestion into `CanonicalStore` and the
+> indexer, and ingestion reaches neither.** It also checks the content hash
+> after parsing, against the store. `theurian ingest` checks it before parsing,
+> against the `known_hashes` it read from its own manifest, holds what it
+> parses in an ingestion report in memory, and writes only
+> `.theurian/cache/ingestion.json`. Nothing is appended to the canonical
+> store and nothing is queued for indexing. No file watcher drives ingestion;
+> `watchfiles` appears only in the extras/compatibility lists. The flow as the
+> code runs it:
+
+```mermaid
+sequenceDiagram
+    participant C as theurian ingest
+    participant S as IngestionService
+    participant P as SourceParser
+    participant M as Manifest
+
+    C->>M: read known_hashes
+    C->>S: ingest the knowledge directory with known_hashes
+    S->>S: read each file within the project root, size-limited
+    S->>S: hash the bytes, and skip the file if known_hashes records that hash for this path
+    S->>P: bytes + media type + anchor
+    P->>P: parse with limits and a safe loader
+    P-->>S: NormalizedDocument
+    S-->>C: ingestion report, documents held in memory
+    C->>M: write source hashes only
+    Note over C,M: No canonical write, nothing queued for indexing
+```
+
 Content-hash comparison is the cheap early exit: touching a file without changing
-it costs one hash, not a reparse and a reindex.
+it costs one hash, not a reparse.
 
 ## Failure isolation
 

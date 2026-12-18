@@ -1,7 +1,9 @@
 """Source ingestion (FR-S1 .. FR-S6, ADR-0010).
 
 Walks a project's knowledge directory, dispatches each file to a parser, and
-normalizes the result into the Canonical Layer.
+returns what it parsed in an ``IngestionReport``, in memory. Nothing here writes
+the canonical store; what persists is the source hashes, in the manifest
+:func:`manifest_from` builds.
 
 Two properties shape the design:
 
@@ -10,8 +12,8 @@ make the other 199 unavailable, so a parse failure becomes a value in the report
 rather than an exception that unwinds the walk.
 
 **Unchanged files cost one hash.** Touching a file without changing it must not
-trigger a reparse and a reindex, so content hashes from the previous run are
-compared before any parsing happens.
+trigger a reparse, so content hashes from the previous run are compared before
+any parsing happens.
 """
 
 from __future__ import annotations
@@ -84,7 +86,7 @@ class IngestionRequest:
 
 
 class IngestionService:
-    """Normalizes a project's sources into canonical documents."""
+    """Parses a project's sources into an in-memory ``IngestionReport``."""
 
     def __init__(self, resolver: ParserResolver) -> None:
         self._resolver = resolver
@@ -123,7 +125,7 @@ class IngestionService:
         content_hash = ContentHash.of_bytes(data)
         if request.known_hashes.get(relative) == content_hash.value:
             # The cheap early exit: touching a file without changing it costs
-            # one hash, not a reparse and a reindex.
+            # one hash, not a reparse.
             report.unchanged.append(relative)
             return
 
