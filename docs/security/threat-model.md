@@ -6882,8 +6882,10 @@ filters on `sensitivity` seeks to the in-status rows and then drops the
 above-ceiling ones *after* fetching them from the table. The work is spent on rows
 the caller never sees, and the amount of it is a function of how many there are.
 
-Two statements carry this entry's term -- a `sensitivity` predicate over an index
-that does not carry the column -- and both take the deployment's grant since #119.
+Two statements carry this entry's term -- each needs `sensitivity`, which the
+index it seeks on does not carry, so it fetches the above-ceiling rows from the
+table: the scan filters on the column, and the count groups by it -- and both
+take the deployment's grant since #119.
 A third statement produces the same *observable*, a per-above-ceiling-row slope,
 from a **different root cause**; it is listed here so a reader timing a request
 meets all three, but named apart below:
@@ -6983,7 +6985,10 @@ counting as zero, argued at `count_surfaceable_by_status`.
 > status=?)` with no temp b-tree, and the count's term falls from 17.0 to 10.0 VM
 > steps per above-ceiling row instead of going flat. The temp b-tree is not the
 > count's own, and the flattening those sentences name is the scan's. They now
-> say which term the index flattens. The grade and its reasons are unchanged.
+> say which term the index flattens. The statement table's lead and T-26's
+> paragraph also called the count's term a `sensitivity` predicate; the count
+> groups by `sensitivity` and has none, and both now say so. The grade and its
+> reasons are unchanged.
 
 **Accepted, with the acceptance recorded.** The decision is on
 [#119](https://github.com/theurian/theurian/issues/119)
@@ -7026,9 +7031,10 @@ large its content is. Live in shipped Core 0.2.2; closed in 0.2.3
 **This is neither T-17a nor T-22, and the difference is the root cause.** T-17a is
 *the index still holds the withdrawn rows* — a derived-FTS5-index problem, closed
 by keeping the rows out of the build. T-22 is *the canonical index does not carry
-the gate's column* — a per-above-ceiling-row **count** term on a non-indexed
-`sensitivity` predicate (0.20 µs/row on the scan, 0.54 µs/row on
-`knowledge.status`'s counts; no phase owns the scan term's flattening, and its
+the gate's column* — a per-above-ceiling-row **count** term from reading a
+`sensitivity` column the index does not carry, which the scan filters on and
+`knowledge.status`'s counts group by (0.20 µs/row on the scan, 0.54 µs/row on
+the counts; no phase owns the scan term's flattening, and its
 analysis is on #338, closed 2026-09-05 by the tracker sweep; the index column
 that flattens the scan's term does not flatten the count's). This is a third,
 distinct thing: not a statistic and not a count, but a **per-item body
