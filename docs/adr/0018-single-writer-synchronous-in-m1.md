@@ -190,6 +190,11 @@ each call site cannot.
 > what this narrowing was about, since a lock, not a shared interface, is
 > what this point's guarantee has always rested on.
 
+> **Amended 2026-12-18 ([#986](https://github.com/theurian/theurian/issues/986)).**
+> The paragraph above was written while #439 was open. No phase owns the
+> single write interface; the analysis is on #439, closed 2026-09-05 by the
+> tracker sweep.
+
 ## Consequences
 
 ### Positive

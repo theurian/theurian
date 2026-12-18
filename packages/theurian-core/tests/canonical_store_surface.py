@@ -6,7 +6,8 @@ derivation is the failure mode this whole file set exists to prevent.**
 - ``tests/unit/test_connection_claims.py`` reads it to hold the write path's
   docstrings: "exclusivity is held by convention at each call site" is only true
   while the port publishes its writes directly, so that module counts them and
-  watches for the single interface #439 owes landing beside them.
+  watches for the single write interface ADR-0018 records as owed landing beside
+  them.
 - ``tests/unit/test_adr_0018_claims.py`` reads it to hold ADR-0018's Milestone 5
   amendment, whose correction note spells the count in prose. Its
   ``test_the_amendment_spells_the_write_method_count_the_port_publishes``
@@ -61,8 +62,8 @@ def public_methods(port: type) -> dict[str, Any]:
     **The walk is over the MRO, not over ``vars(port)``, and that is the whole
     difference between a net and a hole.** ``vars`` reports only what a class
     body declares, so a ``transaction()`` reached through a base Protocol --
-    ADR-0018 point 1's own spelling, and the natural shape for the port #439
-    splits into reads and writes -- was invisible to every rule built on this
+    ADR-0018 point 1's own spelling, and the natural shape for a port split into
+    reads and writes -- was invisible to every rule built on this
     function. Measured 2026-08-31 on a two-line Protocol pair: ``"transaction" in
     vars(port)`` is ``False`` while ``"transaction" in dir(port)`` is ``True``,
     so ``_transaction_shaped_members`` reported a clean port that declared

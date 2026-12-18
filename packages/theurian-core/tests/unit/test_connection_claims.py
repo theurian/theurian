@@ -761,7 +761,7 @@ def _is_a_decorated_generator(method: object, annotation: object) -> bool:
 
 
 def _transaction_shaped_members(port: type) -> dict[str, str]:
-    """Public members shaped like the single write interface #439 owes, and why.
+    """Public members shaped like the single write interface ADR-0018 records as owed, and why.
 
     ADR-0018 point 1 spells that interface as ``CanonicalStore.transaction()``, a
     context manager yielding a write handle, so the rule reads both halves of
@@ -776,8 +776,8 @@ def _transaction_shaped_members(port: type) -> dict[str, str]:
     the module docstring records all three as the shapes both nets miss.
 
     Both nets read :func:`public_methods`, so both see a member declared on a
-    base Protocol. That is not incidental: the interface #439 owes lands beside
-    the reads most plausibly by splitting the port, and a rule reading only a
+    base Protocol. That is not incidental: that interface most plausibly lands
+    beside the reads by splitting the port, and a rule reading only a
     class's own body would report exactly that arrangement as clean.
     """
     shaped: dict[str, str] = {}
@@ -819,8 +819,8 @@ def _names_a_write_path_handle(annotation: object) -> bool:
     that went RED on it would be deleted by whoever met it rather than read. What
     is refused is a ``sqlite3`` object -- the connection ``write_transaction``
     yields -- and any Theurian type from outside ``theurian.domain``, which is
-    where a session, a writer or a transaction token introduced by #439 would
-    have to come from.
+    where a session, a writer or a transaction token introduced by a single write
+    interface would have to come from.
 
     A handle smuggled in as ``object``, or wearing a domain type, escapes it. The
     method-count assertion is the primary trigger; this is the second.
@@ -837,7 +837,7 @@ def _names_a_write_path_handle(annotation: object) -> bool:
 
 
 class _PortWithAdrPoint1Transaction(Protocol):
-    """ADR-0018 point 1's own spelling of the interface #439 owes.
+    """ADR-0018 point 1's own spelling of the interface it records as owed.
 
     Written out as a Protocol rather than described, because the shipped port
     cannot drive the rule that watches for it: ``CanonicalStore`` has no such
@@ -856,7 +856,7 @@ class _PortWithAnInheritedTransaction(_PortWithAdrPoint1Transaction, Protocol):
     """The same declaration reached through a base Protocol rather than declared here.
 
     The shape a port takes when it is split -- a write-side base holding
-    ``transaction()`` and a concrete port inheriting it -- which is how #439's
+    ``transaction()`` and a concrete port inheriting it -- which is how that
     interface most plausibly lands beside the reads. Nothing in its own class body
     is transaction-shaped, so a rule reading ``vars`` reports it clean; that is
     the hole this sample exists to keep closed.
@@ -1219,7 +1219,7 @@ def test_the_member_walk_skips_library_scaffolding_and_reads_a_ports_own_base() 
 
 
 def test_the_canonical_store_port_publishes_more_than_one_write_method() -> None:
-    """RED means the write methods left the port -- one of the two ways #439 lands.
+    """RED means the write methods left the port -- one of the two ways consolidation lands.
 
     The fact half, and **half of the fact**. "Exclusivity is held by convention at
     each call site" is only true while there is no single interface to hold it
@@ -1262,10 +1262,10 @@ def test_the_canonical_store_port_publishes_more_than_one_write_method() -> None
 
 
 def test_the_canonical_store_port_declares_no_single_write_interface() -> None:
-    """RED means the interface appeared -- the other way #439 lands.
+    """RED means the interface appeared -- the other way consolidation lands.
 
-    The complement, and the reason the count above is not enough on its own. #439
-    can add ``CanonicalStore.transaction()`` -- ADR-0018 point 1's own spelling, a
+    The complement, and the reason the count above is not enough on its own. A
+    consolidation can add ``CanonicalStore.transaction()`` -- ADR-0018 point 1's own spelling, a
     context manager yielding a write handle -- **without removing a single one of
     the write methods the port already publishes**, and the "more than one write
     method" pin stays green through it while the docstrings' "held by convention
@@ -1351,7 +1351,7 @@ def test_the_interface_shape_rule_catches_adr_0018_point_1_and_spares_a_streamin
     on a base Protocol and nothing in the port's own class body is
     transaction-shaped, so a rule reading ``vars(port)`` catches the first sample
     and reports this one clean. That is the shape a split port takes, which makes
-    it the likelier of the two ways #439 lands.
+    it the likelier of the two ways consolidation lands.
     """
     by_the_adr_spelling = _transaction_shaped_members(_PortWithAdrPoint1Transaction)
     inherited = _transaction_shaped_members(_PortWithAnInheritedTransaction)
@@ -1413,8 +1413,8 @@ def test_no_canonical_store_write_method_asks_for_a_handle_from_the_write_path()
     The second half of "reachable without the lock". A caller holding domain
     values can call every write method the port declares, which is what makes the
     guarantee a convention rather than a construction. Thread a connection, a
-    session or a transaction token through these signatures -- the shape #439
-    would most likely take -- and the docstring's "held by convention at each call
+    session or a transaction token through these signatures -- the shape a single
+    write interface would most likely take -- and the docstring's "held by convention at each call
     site" stops being the right description.
 
     The premise is that the rule reads something: a walk that returned no
