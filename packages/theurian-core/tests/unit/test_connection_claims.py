@@ -1256,8 +1256,9 @@ def test_the_canonical_store_port_publishes_more_than_one_write_method() -> None
 
     assert len(writes) > 1, (
         f"`CanonicalStore` no longer publishes more than one write method "
-        f"({sorted(writes)}). If #439 has landed, connection.py's docstrings must "
-        f"stop saying exclusivity is held by convention at each call site"
+        f"({sorted(writes)}). If writes were consolidated behind one interface, "
+        f"connection.py's docstrings must stop saying exclusivity is held by "
+        f"convention at each call site"
     )
 
 
