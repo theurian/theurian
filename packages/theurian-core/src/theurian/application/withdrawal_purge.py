@@ -245,9 +245,13 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
     count, and it discards the completed copy if the pointer write itself fails --
     so a purge that raises leaves the previously published build named by the
     pointer, and not served where ``_failed``'s taint applies, while one that would
-    republish an identical build leaves it serving; neither leaves an orphan
-    behind. A failure is reported through ``failed`` (with a remedy) so the
-    operator can rebuild rather than discovering the still-withheld rows in a leak.
+    republish an identical build discards its copy and leaves the published build
+    serving. A refused unlink strands the copy, which holds no withdrawn rows.
+    After a failed swap the purge fails through ``_failed`` all the same; on the
+    identical-build path the refusal raises into the ``except`` arm, so that purge
+    fails through ``_failed`` too, a false failure in the safe direction. A failure
+    is reported through ``failed`` (with a remedy) so the operator can rebuild
+    rather than discovering the still-withheld rows in a leak.
 
     **Every benign early return is reached only by a definitive answer** (#1235):
 
@@ -425,12 +429,11 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
         # back (the remedy is the actionable half).
         if orphan is not None:
             # `derive_purged` cleans its own partial output; this is the *complete*
-            # copy left when the pointer write failed after it. Symmetric with the
-            # `removed == 0` path, so a failed swap never strands a build `gc` will
-            # not reap (its id sorts above the published one). A refused unlink
-            # strands the copy, which `theurian index gc` reaps only once a later
-            # build is published; it holds no withdrawn rows, so that costs disk,
-            # not disclosure.
+            # copy left when the pointer write failed after it. Discarded as on the
+            # `removed == 0` path, because its id sorts above the published one, so
+            # `theurian index gc` reaps it only once a later build is published. A
+            # refused unlink strands it until then; it holds no withdrawn rows, so
+            # that costs disk, not disclosure.
             with contextlib.suppress(OSError):
                 _discard(orphan)
         # The stale build is still published and may still hold the withdrawn rows,
@@ -466,7 +469,8 @@ def _discard(build: Path) -> None:
 
     A purge that removed nothing wrote a complete copy under the final name (via
     `os.replace`); leaving it would strand a file `theurian index gc` does not
-    reap, because its id sorts above the published one.
+    reap until a later build is published, because its id sorts above the
+    published one.
     """
     build.unlink(missing_ok=True)
     for suffix in ("-wal", "-shm"):
