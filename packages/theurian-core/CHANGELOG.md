@@ -869,8 +869,7 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   answered the health probe, exactly as if every command had been accepted.
   - A refused `bootstrap`, `daemon-reload` or `enable` now halts the run:
     daemon-service fails, and its detail names the command, its exit code and
-    its output. A `--report` or other published form carries the exception type
-    only and withholds that message.
+    its output.
   - A refused launchd `bootout` is excused only when `launchctl print` reads the
     job as not loaded, which is a fresh install. Any other answer, a timeout
     included, halts before the `bootstrap`.
