@@ -1,0 +1,17 @@
+{
+  "proposalId": "01MA4M5TFAATWPPGE274RTGERF",
+  "migrationId": "01MA4M5TFAATWPPGE274RTGERG",
+  "itemId": "architecture.single-writer-synchronous-in-m1",
+  "agentId": "claude-code-theurian-tests",
+  "taskId": "1068-reseed-0018",
+  "model": "claude-sonnet-5-5",
+  "reasoning": "the revision this supersedes pins the body as it stood at 0bf4de65, and 6ea86078 (#1236, #1068) moved the source since",
+  "sourceAnchors": [
+    {
+      "provider": "git",
+      "sourceUri": "https://github.com/theurian/theurian.git",
+      "commitSha": "6ea8607836c50910e2a0679bc78e7202737515f2",
+      "filePath": "docs/adr/0018-single-writer-synchronous-in-m1.md"
+    }
+  ]
+}
