@@ -1,0 +1,34 @@
+apiVersion: theurian.dev/v1
+id: 01MA4M5NTYETNB2MKJDB8JKQWF
+createdAt: '2026-12-18T13:06:28+00:00'
+author: Takehide Uchida
+description: 'Re-seed the served M5 work-log twin from its current source: the corpus pins docs/work-logs/2026-08-03-milestone-5-review-rounds.md
+  as it stood at 2a98d4c8, and 6ea86078 (#1236, #1068) moved the tracked document since.'
+operations:
+- op: createItem
+  itemId: operations.milestone-5-review-rounds
+  kind: operations
+  namespace: operations
+  owner: theurian-maintainers
+- op: upsertRevision
+  itemId: operations.milestone-5-review-rounds
+  revisionId: 01MA4M5NTYETNB2MKJDB8JKQWG
+  expectedRevision: 01M0D5H5QX4DTWXHRT1TQ8XXNZ
+  contentFile: ../knowledge/operations/milestone-5-review-rounds.01MA4M5NTYETNB2MKJDB8JKQWG.md
+  contentSha256: 3637ba269f5fcf81ba706dfc439bfc2e28cbe2542903e4dbe175972f98491497
+  metadata:
+    title: 'Milestone 5: what the first five review rounds actually found'
+    contentType: text/markdown
+    kind: operations
+    namespace: operations
+    status: approved
+    owner: theurian-maintainers
+    trustLevel: reviewed
+    sensitivity: public
+    labels:
+    - work-log
+    sourceAnchors:
+    - provider: git
+      sourceUri: https://github.com/theurian/theurian.git
+      commitSha: 6ea8607836c50910e2a0679bc78e7202737515f2
+      filePath: docs/work-logs/2026-08-03-milestone-5-review-rounds.md

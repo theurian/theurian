@@ -319,12 +319,13 @@ _RESEED_PAYLOAD_MARKERS: Final[tuple[_PayloadMarker, ...]] = (
     # counts 2 in the new body and 0 in all three earlier corpus bodies and at every
     # source commit before 7976ba91.
     _PayloadMarker(ItemId("architecture.yaml-knowledge-migrations"), "ADR-0040", 2),
-    # Re-measured 2026-12-15 for the #1034 re-seed: `3.13` counts 1 in both the new
-    # body and the revision it replaced, so it stopped discriminating. `#1125` counts
-    # 1 in the new body and 0 in both earlier corpus bodies and at each of the four
-    # source commits before b9c63713; it is the issue reference of the `[daemon]`
-    # opentelemetry-api bullet the correction added.
-    _PayloadMarker(ItemId("architecture.dependency-pinning-and-pre-1-0-isolation"), "#1125", 1),
+    # Re-measured 2026-12-18 for the #1068 twin-batch re-seed, after #1236 (6ea86078)
+    # moved ADR-0014: `#1125` counts 1 in both the new body and the revision it
+    # replaced, so it stopped discriminating. `#1130` counts 2 in the new body and 0
+    # in all three earlier corpus bodies and at each of the five source commits
+    # before 6ea86078; it is the issue reference of the amendment block the revision
+    # added.
+    _PayloadMarker(ItemId("architecture.dependency-pinning-and-pre-1-0-isolation"), "#1130", 2),
     _PayloadMarker(ItemId("architecture.dco-over-cla"), "30/30", 1),
     # Re-measured 2026-12-04 for the #1120 re-seed: `ADR-0040` counts 4 in the
     # revision it replaced, so the old pin stopped discriminating. It stays the key
@@ -338,12 +339,13 @@ _RESEED_PAYLOAD_MARKERS: Final[tuple[_PayloadMarker, ...]] = (
     # 0 in both earlier corpus bodies and at each of the four source commits before
     # 6229275f.
     _PayloadMarker(ItemId("architecture.sqlite-schema-versioning"), "#1203", 1),
-    # Re-measured 2026-12-04 for the #1120 re-seed: `#1033` counts 1 in both the new
-    # body and the revision it replaced, so it stopped discriminating. `ADR-0040`
-    # counts 4 in the new body; 0, 0, 0, 0, 0 and 2 in the six earlier corpus bodies;
-    # and 2, then 0 at each of the ten other source commits before 0bf4de65. It is
-    # a citation on the correction's added lines, which carry no issue reference.
-    _PayloadMarker(ItemId("architecture.single-writer-synchronous-in-m1"), "ADR-0040", 4),
+    # Re-measured 2026-12-18 for the #1068 twin-batch re-seed, after #1236 (6ea86078)
+    # moved ADR-0018: `ADR-0040` counts 4 in both the new body and the revision it
+    # replaced, so it stopped discriminating. `#986` counts 5 in the new body and 0
+    # in all seven earlier corpus bodies and at each of the twelve source commits
+    # before 6ea86078; it is the issue reference of the five amendment blocks the
+    # revision added.
+    _PayloadMarker(ItemId("architecture.single-writer-synchronous-in-m1"), "#986", 5),
     # Re-measured 2026-11-14 for #971's re-seed: `T-17a's` counts 1 in both the new
     # body and the revision it replaced, so it stopped discriminating. `#1000`
     # counts 1 in the new body and 0 in both earlier corpus bodies and at every
@@ -367,7 +369,13 @@ _RESEED_PAYLOAD_MARKERS: Final[tuple[_PayloadMarker, ...]] = (
     # at every source commit before 59e9d4e7; it is the issue reference of the
     # "Corrected in place" note.
     _PayloadMarker(ItemId("architecture.trigram-index-beside-the-word-index"), "#1000", 1),
-    _PayloadMarker(ItemId("architecture.a-purge-is-a-build"), "#499", 4),
+    # Re-measured 2026-12-18 for the #1068 twin-batch re-seed, after #1236 (6ea86078)
+    # moved ADR-0024: `#499` counts 4 in both the new body and the revision it
+    # replaced, so it stopped discriminating. `#986` counts 2 in the new body and 0
+    # in all three earlier corpus bodies and at each of the thirteen source commits
+    # before 6ea86078; it is the issue reference of the amendment blocks the
+    # revision added.
+    _PayloadMarker(ItemId("architecture.a-purge-is-a-build"), "#986", 2),
     # Re-measured 2026-10-08 for #832's re-seed: `#553` counts 1 in both the new
     # body and the revision it replaced. "#832" counts 1 in the new body and 0 at
     # every earlier point; it is the issue reference of ADR-0003's amendment block.
@@ -378,7 +386,12 @@ _RESEED_PAYLOAD_MARKERS: Final[tuple[_PayloadMarker, ...]] = (
     # 2, 0, 0, 0 at the source commits before 0bf4de65. It is a citation on the
     # correction's added lines, which carry no issue reference.
     _PayloadMarker(ItemId("architecture.state-hash-partitioned-databases"), "ADR-0040", 4),
-    _PayloadMarker(ItemId("architecture.index-lives-in-its-own-database"), "#497", 1),
+    # Re-measured 2026-12-18 for the #1068 twin-batch re-seed, after #1236 (6ea86078)
+    # moved ADR-0022: `#497` counts 1 in both the new body and the revision it
+    # replaced, so it stopped discriminating. `#986` counts 2 in the new body and 0
+    # in both earlier corpus bodies and at each of the four source commits before
+    # 6ea86078; it is the issue reference of the amendment blocks the revision added.
+    _PayloadMarker(ItemId("architecture.index-lives-in-its-own-database"), "#986", 2),
     # Re-measured 2026-12-17 for the #1172 re-seed, after #1186 (5aa92f55) moved
     # ADR-0011: `#1128` counts 1 in both the new body and the revision it replaced, so
     # it stopped discriminating. `#1042` counts 3 in the new body and 0 in all three
@@ -399,6 +412,21 @@ _RESEED_PAYLOAD_MARKERS: Final[tuple[_PayloadMarker, ...]] = (
     _PayloadMarker(
         ItemId("architecture.immutable-revisions-and-optimistic-concurrency"), "#1172", 1
     ),
+    # Added 2026-12-18 for the #1068 twin-batch re-seed, whose ADR-0010 twin gained its
+    # second revision. `#1233` counts 1 in the new body and 0 in the seed body and at
+    # each of the two source commits before 6ea86078; it is the issue reference of
+    # the amendment block the revision added.
+    _PayloadMarker(ItemId("architecture.three-layer-knowledge-model"), "#1233", 1),
+    # Added 2026-12-18 for the #1068 twin-batch re-seed, whose ADR-0020 twin gained its
+    # second revision. `#1233` counts 1 in the new body and 0 in the seed body and at
+    # the one source commit before 6ea86078; it is the issue reference of the
+    # amendment block the revision added.
+    _PayloadMarker(ItemId("architecture.deterministic-text-projection"), "#1233", 1),
+    # Added 2026-12-18 for the #1068 twin-batch re-seed, whose Milestone 5 work-log twin
+    # gained its second revision. `#875` counts 1 in the new body and 0 in the seed
+    # body and at the one source commit before 6ea86078; it is the issue reference
+    # of the amendment block the revision added.
+    _PayloadMarker(ItemId("operations.milestone-5-review-rounds"), "#875", 1),
 )
 
 #: Frozen rather than ``datetime.now()``: a project row's ``registered_at`` is
