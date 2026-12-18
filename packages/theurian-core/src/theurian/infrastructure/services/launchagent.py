@@ -255,10 +255,16 @@ class LaunchAgentManager:
         temporary.write_bytes(wanted)
         temporary.replace(self.plist_path)
 
-        # Bootout first so a redefinition takes effect. A missing service makes
-        # this fail, which is expected and ignored.
-        self._runner.run(["launchctl", "bootout", self._target])
-        self._runner.run(["launchctl", "bootstrap", self._domain, str(self.plist_path)])
+        # Bootout first so a redefinition takes effect. Only `print` reading the
+        # job as not loaded excuses a refused bootout (rc 3 on a fresh install,
+        # see `uninstall`); any other answer, a timeout included, means an old
+        # job may still hold the label, so the bootstrap is not attempted (#1194).
+        bootout = ["launchctl", "bootout", self._target]
+        booted_out = self._runner.run(bootout)
+        if not booted_out.ok and self._print().exit_code != _NOT_LOADED:
+            raise_unless_ok(bootout, booted_out)
+        bootstrap = ["launchctl", "bootstrap", self._domain, str(self.plist_path)]
+        raise_unless_ok(bootstrap, self._runner.run(bootstrap))
         await self.start()
 
     def back_up(self) -> Path:
