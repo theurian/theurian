@@ -710,7 +710,8 @@ deterministic, and costs almost no code.
   need.
 - **Lexical + trigram — remains the workhorse.** The known defect — a short term
   dropping out of a mixed-length CJK query, `認証 トークン`, recorded in the
-  README — gets measured in Phase A before it gets fixed.
+  README — is measured by the Phase A harness as `q-cjk-mixed-length` and is
+  still unfixed.
 - **Graph traversal — built as a read surface separate from retrieval** (Phases
   C and E). It does not fuse with ranking: trace and impact return *recorded
   edges*, not relevance.
