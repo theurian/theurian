@@ -2889,7 +2889,8 @@ def migrate_apply(  # noqa: PLR0911, PLR0912, PLR0915 -- one early return (and n
     # the serve path would stand the fresh, correct index aside as unbuilt. Only a
     # purge that ran over a source this installation built reaches here published
     # (`_purge_withdrawal` declines an unprovenanced source), so this never
-    # provenances a copy laundered out of a committed, doctored index.
+    # provenances a copy laundered out of a committed, doctored index -- except
+    # across a fault on the gate's own pointer read, which skips the gate (#1242).
     if purge.published and purge.index_build_id is not None:
         provenance.record_index(context.paths.root, purge.index_build_id)
 
