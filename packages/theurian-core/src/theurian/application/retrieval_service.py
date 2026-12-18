@@ -183,8 +183,11 @@ serving: a refused taint write, which one persistent condition refusing writes
 under ``.theurian/state/`` can cause together with the purge's own failure, and
 a transient fault at the pointer read, which leaves nothing to taint, both
 reported as ``failed``; and a refused unlink of the purge's orphaned copy, which
-raises out of the purge before the taint (#1237, open). T-17a in the threat
-model carries the closure, the measurements and the residuals.
+raises out of the purge before the taint (#1237, open). It also records a fault
+on the provenance read of ``migrate apply``'s purge gate, which skips the purge
+as ``untrusted-source-index`` and leaves the stale build serving (#1244, open).
+T-17a in the threat model carries the closure, the measurements and the
+residuals.
 
 Both take their collaborators by injection. The ranking they depend on lives in
 :mod:`theurian.domain.ranking` and never touches a database, so the interesting

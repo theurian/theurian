@@ -87,16 +87,33 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   class of GHSA-97q9-xxfg-33r6). A taint write refused after a purge fault was
   reported with a remedy saying that build "is no longer served". No adversary is
   needed, nor two faults: one condition that refuses writes under
-  `.theurian/state/`, such as a full disk, can refuse the purge copy and the
-  taint write alike. Core 0.6.0 is affected on 3.13 and 3.14; an installation it
-  left serving such a build runs `theurian index build`. A fault at the build's
-  open or first read now taints the pointer, as does a schema mismatch. A
-  transient fault at the pointer read, which leaves nothing to taint, and a
-  refused taint write, which is not retried, report `failed: true` with a remedy
-  saying the index the pointer names may still be served with the withdrawn
-  rows; in both cases the stale build is served until that rebuild. A refused
-  unlink of the orphaned copy still escapes the purge before the taint
-  ([#1237](https://github.com/theurian/theurian/issues/1237), open). Graded HIGH,
+  `.theurian/state/`, such as a read-only remount, can refuse the purge copy and
+  the taint write alike. Core 0.6.0 is affected on 3.13 and 3.14.
+  `theurian index status` cannot show whether an installation is affected: a
+  purge that failed silently left the pointer untainted, so it reads
+  `purgeFailed: false`, and nothing distinguishes the affected build from a clean
+  one. So every installation that ran a withdrawal-replaying
+  `theurian migrate apply` under 0.6.0 and has not rebuilt since runs
+  `theurian index build`. A fault at the build's open or first read, and a
+  schema mismatch, now fail the purge as `purge-failed: index-unsearchable` and
+  taint the pointer when the taint write succeeds. One write-refusing condition,
+  such as `chmod 0555` on `.theurian/state/`, can fault that open or first read
+  and refuse the taint write too; the purge then ends untainted, with the
+  untainted remedy below. A transient fault at the pointer read, which leaves
+  nothing to taint, and a refused taint write, which is not retried, report
+  `failed: true` with a remedy saying the index the pointer names may still be
+  served with the withdrawn rows; in both cases the stale build is served until
+  that rebuild. A pointer that persistently does not parse now makes every
+  withdrawal-replaying apply report `failed: true`, with that untainted remedy.
+  This is wire-visible: once a withdrawal-replaying `migrate apply` taints a
+  schema-mismatched build, `knowledge.search` falls back with `fallbackReason`
+  `index-purge-failed`, where it gave `index-schema-mismatch`, and such an apply
+  now reports `failed: true` until the rebuild. A refused unlink of the orphaned
+  copy still escapes the purge before the taint
+  ([#1237](https://github.com/theurian/theurian/issues/1237), open), and a fault
+  on the provenance read of `migrate apply`'s purge gate still skips the purge
+  as `untrusted-source-index`
+  ([#1244](https://github.com/theurian/theurian/issues/1244), open). Graded HIGH,
   with no advisory.
 
 ### Added

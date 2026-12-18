@@ -145,7 +145,7 @@ UNTRUSTED_SOURCE_INDEX: str = "untrusted-source-index"
 
 #: What an operator does when the purge itself failed. The index is derived
 #: (ADR-0004), so the cure is always a rebuild -- and it is the load-bearing half
-#: of the failure report, because until it runs the current build still holds the
+#: of the failure report, because until it runs the current build may still hold the
 #: withdrawn rows and is therefore stood aside from the serve path
 #: (GHSA-97q9-xxfg-33r6), leaving retrieval on the unranked canonical scan.
 #:
@@ -167,8 +167,9 @@ PURGE_FAILED_REMEDY: str = (
 #: "May": the pointer can name a clean build by then (a concurrent `index build`, or
 #: a post-swap fault after the clean copy was published), or serve can refuse an
 #: unparsable pointer; the rebuild is then merely unneeded, never unsafe.
-#: Deliberately silent on cause: one persistent condition, such as a full disk or a
-#: read-only filesystem, can refuse both the purge's copy and the taint write.
+#: Deliberately silent on cause: one persistent condition, such as a read-only
+#: filesystem or `chmod 0555` on `.theurian/state/`, can refuse both the purge's
+#: copy and the taint write.
 PURGE_FAILED_UNTAINTED_REMEDY: str = (
     "The purge failed and the pointer could not be tainted, so the index it names "
     "may still be served with the withdrawn rows. Run `theurian index build` "
@@ -241,10 +242,11 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
     All-or-nothing. `purge_into` unlinks its partial output on any failure, this
     function publishes the pointer only after ``derive_purged`` returns a non-zero
     count, and it discards the completed copy if the pointer write itself fails --
-    so a purge that raises, or that would republish an identical build, leaves the
-    previously published build serving and no orphan behind. A failure is reported
-    through ``failed`` (with a remedy) so the operator can rebuild rather than
-    discovering the still-withheld rows in a leak.
+    so a purge that raises leaves the previously published build named by the
+    pointer, and not served where ``_failed``'s taint applies, while one that would
+    republish an identical build leaves it serving; neither leaves an orphan
+    behind. A failure is reported through ``failed`` (with a remedy) so the
+    operator can rebuild rather than discovering the still-withheld rows in a leak.
 
     **Every benign early return is reached only by a definitive answer** (#1235):
 
@@ -336,8 +338,8 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
             # Any False taints and fails, because False is not a definitive answer:
             # `schema_version` maps every `IndexUnreadableError` to 0, so a
             # transient fault at the open or first read reads as a mismatch, and
-            # once it clears an untainted pointer would serve a build that still
-            # holds the withdrawn rows (T-17a, #1235). A genuine mismatch is tainted
+            # once it clears an untainted pointer would serve a build that may still
+            # hold the withdrawn rows (T-17a, #1235). A genuine mismatch is tainted
             # too, by reasoning and not by measurement: a resident daemon still
             # running the pre-upgrade code reads the old schema as a match, so
             # without the taint it would serve this build. The token is the
@@ -410,7 +412,7 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
         # Outside the try body, so a taint that raises is not caught and re-run
         # by the arm below under another reason.
         return _failed("purge-failed: index-unsearchable", paths, build_id)
-    except Exception as exc:  # fail closed: any adapter's failure leaves the old build serving
+    except Exception as exc:  # fail closed: any adapter's failure goes to the taint below
         # The withdrawal is already committed to canonical state; only the index
         # follow-up failed. Report it rather than raising, so the command that
         # applied the migration does not report the apply itself as failed -- and
@@ -426,7 +428,7 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
             # `removed == 0` path, so a failed swap never strands a build `gc` will
             # not reap (its id sorts above the published one).
             _discard(orphan)
-        # The stale build is still published and still holds the withdrawn rows,
+        # The stale build is still published and may still hold the withdrawn rows,
         # so taint its pointer: the serve path stands a tainted build aside whole
         # rather than ranking visible rows against text no caller may read, and a
         # `--raptor` build's summary nodes carry that text verbatim into a visible

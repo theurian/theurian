@@ -2941,10 +2941,11 @@ def _purge_withdrawal(
     withdrawal-free apply reads the pointer here too, but is not checked: it has
     nothing to launder. ``read_active_index`` answers ``None`` for an absent and an
     unreadable pointer alike, so an empty ``source_build_id`` falls through to the
-    use case, which reads the pointer again and tells the two apart: an absent
-    pointer is the benign ``no-published-index``, and an unreadable one, including
-    a pointer naming no build, fails as ``purge-failed: unreadable-pointer`` with
-    ``failed`` set (#1235).
+    use case. With withdrawal candidates, the use case reads the pointer again and
+    tells the two apart: an absent pointer is the benign ``no-published-index``,
+    and an unreadable one, including a pointer naming no build, fails as
+    ``purge-failed: unreadable-pointer`` with ``failed`` set (#1235). Without
+    them, it returns ``no-withdrawal`` before it reads the pointer.
 
     **The read is graded here because nothing above it can be** (#525).
     ``read_active_index`` absorbs the ways the pointer's contents can be wrong --

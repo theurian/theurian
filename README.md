@@ -587,11 +587,24 @@ counted. What that reached was narrower than it sounds:
 
 `theurian migrate apply` now publishes a purged build in the same command as any
 withdrawal, so a search after the apply is scored against a file that no longer
-holds the withdrawn rows — no manual rebuild, no schedule. Two residuals remain,
-both bounded and content-independent: a request in flight when the new build is
-swapped in finishes against the pre-purge one, and a purge that fails leaves the
-stale build serving until you rebuild (reported, not silent). This covers the
-**status** axis; the argument, the measurements and the residuals are
+holds the withdrawn rows — no manual rebuild, no schedule. A request in flight
+when the new build is swapped in still finishes against the pre-purge one,
+bounded to that request. When a purge fails, `migrate apply` marks the published
+build so it is no longer served and reports the failure with a remedy naming
+`theurian index build`; where that mark is not applied, the stale build can stay
+served until you rebuild. That is not content-independent: its statistics can
+still count the withdrawn rows, and on a `--raptor` build a visible result's
+`raptorPath` can quote withdrawn text verbatim. The apply reports a mark it could
+not write, or an index pointer it could not read, as failed, with a remedy
+saying the index may still be served. Two open cases are not reported that way:
+in [#1237](https://github.com/theurian/theurian/issues/1237) the apply ends in an
+exception, and in [#1244](https://github.com/theurian/theurian/issues/1244) it
+reports `untrusted-source-index` with `failed: false`. Residual 2 of
+[T-17a](docs/security/threat-model.md) lists the cases. (Until 2026-12-19 this
+paragraph said "Two residuals remain, both bounded and content-independent",
+and that a purge that fails "leaves the stale build serving until you rebuild
+(reported, not silent)"; both were false.) This covers the **status** axis; the
+argument, the measurements and the residuals are
 [T-17a](docs/security/threat-model.md).
 
 **Rebuild the index after upgrading.** An index built under an older schema is

@@ -2307,8 +2307,11 @@ def register(  # noqa: PLR0915 -- one registration per tool; splitting hides the
         # in-flight request; a refused taint write, or a transient fault at
         # the pointer read, either of which the purge reports as failed while
         # the stale build stays served; a refused unlink of the purge's
-        # orphaned copy, which escapes it before the taint (#1237, open); and a
-        # concurrent clean build reverted by the non-atomic taint write.
+        # orphaned copy, which escapes it before the taint (#1237, open); a
+        # fault on the provenance read of `migrate apply`'s purge gate, which
+        # skips the purge as `untrusted-source-index` without failing or
+        # tainting (#1244, open); and a concurrent clean build reverted by the
+        # non-atomic taint write.
         # Neither term has been measured to move the refusal outcome, and
         # neither was measured here in the shape where it is live. One further
         # term is cross-project by construction: under the accepted per-daemon
