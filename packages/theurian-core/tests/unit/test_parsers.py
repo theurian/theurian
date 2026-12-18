@@ -596,8 +596,8 @@ components:
 
 
 def test_openapi_extracts_the_operation_index() -> None:
-    """This is what `spec.getCoverage` reads. Without it an OpenAPI document is
-    just a long string."""
+    """This is what the Planned `spec.getCoverage` would read. Without it an
+    OpenAPI document is just a long string."""
     document = OpenApiParser().parse(OPENAPI_DOC, media_type=OPENAPI, anchor=ANCHOR)
     index = _structured(document)["_index"]
 

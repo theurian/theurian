@@ -2,9 +2,9 @@
 
 These formats are the reason ADR-0010 refuses to flatten structured sources to
 prose. An OpenAPI document's operations, parameters, and response schemas are
-what ``spec.getCoverage`` reads; extracting only its descriptions would make
-coverage impossible to compute and impossible to add later without reprocessing
-everything.
+what the Planned ``spec.getCoverage`` would read; extracting only its
+descriptions would make coverage impossible to compute and impossible to add
+later without reprocessing everything.
 
 External ``$ref`` targets are recorded, never fetched. Resolving one would turn
 every ingested document into a potential SSRF request (SEC-10, T-7). What gets
@@ -240,8 +240,9 @@ def _load(text: str, anchor: SourceAnchor) -> dict[str, Any]:
 def _build_index(document: dict[str, Any]) -> dict[str, Any]:
     """Extract the queryable surface: operations, schemas, and references.
 
-    This is what makes `spec.getImplementationStatus` and `spec.getCoverage`
-    answerable. Without it, an OpenAPI document is just a long string.
+    This is what would make the Planned `spec.getImplementationStatus` and
+    `spec.getCoverage` answerable. Without it, an OpenAPI document is just a
+    long string.
     """
     operations = _operations(document)
     refs = _external_refs(document)
