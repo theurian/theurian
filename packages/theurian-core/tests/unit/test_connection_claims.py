@@ -1265,13 +1265,13 @@ def test_the_canonical_store_port_declares_no_single_write_interface() -> None:
     """RED means the interface appeared -- the other way consolidation lands.
 
     The complement, and the reason the count above is not enough on its own. A
-    consolidation can add ``CanonicalStore.transaction()`` -- ADR-0018 point 1's own spelling, a
-    context manager yielding a write handle -- **without removing a single one of
-    the write methods the port already publishes**, and the "more than one write
-    method" pin stays green through it while the docstrings' "held by convention
-    at each call site" quietly stops being the right description. That is not a
-    hypothetical shape: it is the state ADR-0018's Compliance section measured and
-    recorded.
+    consolidation can add ``CanonicalStore.transaction()`` -- ADR-0018 point 1's
+    own spelling, a context manager yielding a write handle -- **without removing
+    a single one of the write methods the port already publishes**, and the "more
+    than one write method" pin stays green through it while the docstrings' "held
+    by convention at each call site" quietly stops being the right description.
+    That is not a hypothetical shape: it is the state ADR-0018's Compliance
+    section measured and recorded.
 
     The count is derived and printed rather than written down here. It was pasted
     as a literal until #441's second review round, and the figure was right at the
@@ -1414,8 +1414,8 @@ def test_no_canonical_store_write_method_asks_for_a_handle_from_the_write_path()
     values can call every write method the port declares, which is what makes the
     guarantee a convention rather than a construction. Thread a connection, a
     session or a transaction token through these signatures -- the shape a single
-    write interface would most likely take -- and the docstring's "held by convention at each call
-    site" stops being the right description.
+    write interface would most likely take -- and the docstring's "held by
+    convention at each call site" stops being the right description.
 
     The premise is that the rule reads something: a walk that returned no
     annotations would report every write as clean.
