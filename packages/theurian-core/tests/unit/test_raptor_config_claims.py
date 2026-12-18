@@ -95,14 +95,15 @@ a wording pin over a named set of files:
   alone — which is exactly why the two halves are separate tests and neither is
   sufficient.
 
-**Scoped to a named file set, never a repo-wide walk.** The served corpus
-carries governed snapshots of the two Markdown documents —
-``.theurian/knowledge/architecture/raptor-forest.<ulid>.md`` still says "Nothing
-in ``src/`` reads ``.theurian/config.yaml``, so flipping the default" — held
-byte-identical to their source anchor commits by
-``test_dogfood_corpus_governance.py``, so only a governed re-seed can move them
-(#199 unit C). A tree scan for this wording would go RED on those files on the
-day it was written.
+**Scoped to a named file set, never a repo-wide walk.** ADR-0008 has a corpus
+twin, ``.theurian/knowledge/architecture/raptor-forest.<ulid>.md``, and its
+**seed** revision, ``01M0D5GWW8NAQH4FKYY8GGB6ZB``, still says "Nothing in
+``src/`` reads ``.theurian/config.yaml``, so flipping the default": it is
+superseded but stays tracked, and
+``test_dogfood_corpus_governance.py::test_every_pinned_body_is_byte_identical_to_its_source_anchor_commit``
+holds it byte-identical to its source anchor commit, so a re-seed supersedes
+that body rather than moving it. A tree scan for this wording would go RED on
+the seed's file.
 
 **The dated correction notes are excluded by the quotation a retraction verb
 introduces, not by paragraph and not by quotation marks alone.** A note quotes
@@ -1912,10 +1913,10 @@ def test_no_scanned_surface_reasserts_that_nothing_in_src_reads_the_config_file(
     RED, because a ledger that keeps stale rows stops being read. Delete the row
     and pin the narrowed sentence in the same change.
 
-    Scoped to :data:`SCANNED_SURFACES`. The served corpus carries governed
-    snapshots of the two documents, still holding the retracted wording
-    byte-identically by design (#199 unit C), so a repo-wide walk over this
-    pattern would report those anchors as drift.
+    Scoped to :data:`SCANNED_SURFACES`. The seed revision of ADR-0008's corpus
+    twin still holds the retracted wording: it is superseded but stays tracked
+    and byte-pinned to its source anchor commit -- see the module docstring --
+    so a repo-wide walk over this pattern would report that anchor as drift.
     """
     found = [
         (path.name, sentence)
