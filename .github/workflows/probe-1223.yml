@@ -32,24 +32,26 @@ jobs:
           ask daemon-reload
           ask is-active theurian.service
           ask enable theurian.service
-      - name: A real user manager (lingering, XDG_RUNTIME_DIR set)
+      - name: A real user manager that is degraded (one failed user unit)
         run: |
           ask() { out=$(systemctl --user "$@" 2>/tmp/err); rc=$?; printf '### systemctl --user %s\nrc=%s\nstdout=%q\nstderr=%q\n' "$*" "$rc" "$out" "$(cat /tmp/err)"; }
-          sudo loginctl enable-linger "$USER"
-          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
-          for _ in $(seq 1 40); do [ -S "$XDG_RUNTIME_DIR/bus" ] && break; sleep 0.5; done
-          ls -la "$XDG_RUNTIME_DIR"
+          mkdir -p ~/.config/systemd/user
+          printf '[Service]\nType=oneshot\nExecStart=/bin/false\n' > ~/.config/systemd/user/probe-fail.service
+          systemctl --user daemon-reload
+          systemctl --user start probe-fail.service
           ask is-system-running
-          ask daemon-reload
-          ask is-active theurian.service
-      - name: A container whose PID 1 is not systemd
+      - name: Containers whose PID 1 is not systemd, by systemd version
         run: |
-          docker run --rm ubuntu:24.04 bash --noprofile --norc -c '
-            apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq systemd >/dev/null 2>&1
-            useradd -m u
-            for who in root u; do
-              for args in is-system-running daemon-reload; do
-                out=$(su "$who" -c "systemctl --user $args" 2>/tmp/err); rc=$?
-                printf "### %s: systemctl --user %s\nrc=%s\nstdout=%q\nstderr=%q\n" "$who" "$args" "$rc" "$out" "$(cat /tmp/err)"
-              done
-            done'
+          for image in ubuntu:24.04 ubuntu:22.04 debian:11 debian:12; do
+            echo "=== image $image"
+            docker run --rm "$image" bash --noprofile --norc -c '
+              apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq systemd >/dev/null 2>&1
+              systemctl --version | head -1
+              useradd -m u
+              for who in root u; do
+                for args in is-system-running daemon-reload; do
+                  out=$(su "$who" -c "systemctl --user $args" 2>/tmp/err); rc=$?
+                  printf "### %s: systemctl --user %s\nrc=%s\nstdout=%q\nstderr=%q\n" "$who" "$args" "$rc" "$out" "$(cat /tmp/err)"
+                done
+              done'
+          done
