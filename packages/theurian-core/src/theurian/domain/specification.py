@@ -1,8 +1,8 @@
 """Specifications and traceability edges.
 
-A specification keeps its native structure (YAML, JSON, OpenAPI). Flattening it
-to prose would remove exactly the fields coverage and drift detection need
-(ADR-0010, FR-T1).
+A specification is designed to keep its native structure (YAML, JSON, OpenAPI).
+Flattening it to prose would remove exactly the fields coverage and drift
+detection need (ADR-0010, FR-T1).
 """
 
 from __future__ import annotations
@@ -29,9 +29,10 @@ from theurian.domain.values import MediaType, ValidityPeriod
 class Specification:
     """A registered specification, anchored to an immutable revision.
 
-    ``structured`` holds the parsed native form. It is what makes
-    ``spec.getCoverage`` and contradiction detection possible; the text
-    projection is only for lexical retrieval.
+    ``structured`` holds the parsed native form, which is what would make
+    ``spec.getCoverage`` (Planned) and contradiction detection possible. A
+    specification ``migrate apply`` registers carries none -- the field
+    defaults to empty -- and no text projection of it is indexed.
     """
 
     spec_id: SpecId

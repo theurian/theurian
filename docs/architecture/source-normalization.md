@@ -50,7 +50,7 @@ NormalizedDocument(
     content_type=MediaType("text/markdown"),
     content_hash=ContentHash(...),  # over the body bytes, exactly
     anchors=(SourceAnchor(...),),   # at least one
-    structured={...},               # native fields, for structured queries
+    structured={...},               # native fields; designed for structured queries, none ships
     metadata={"parser": "markdown", ...},
 )
 ```
@@ -168,12 +168,12 @@ query-side timeout that is still owed.
 
 | Format | Text projection | Structured fields |
 | :-- | :-- | :-- |
-| Markdown | the document | heading tree, code fences |
+| Markdown | `project(structured)` over the parsed headings, code fences and any front matter | heading tree, code fences, front matter when present |
 | YAML / JSON | rendered key paths and values | the full tree |
-| JSON Schema | descriptions and titles | definitions, properties, required |
-| OpenAPI | summaries and descriptions | paths, operations, parameters, responses |
-| Git commit | subject and body | author, tree, parents, changed paths |
-| Git diff | hunk content | file paths, line ranges, change type |
+| JSON Schema | `project(structured)`: the document's key paths and values, plus the parser's `_index` | definitions, properties, required |
+| OpenAPI | `project(structured)`: the document's key paths and values, plus the parser's `_index` | paths, operations, parameters, responses |
+| Git commit — **Planned**, no `SourceParser` is built | subject and body | author, tree, parents, changed paths |
+| Git diff — **Planned**, no `SourceParser` is built | hunk content | file paths, line ranges, change type |
 | GitHub review — **no `SourceParser` is built**, and ADR-0030 slice 2's landing path is not one: it writes review evidence records under `.theurian/review/`, not `NormalizedDocument`s through this pipeline. Owed with the serving half, owned by [#479](https://github.com/theurian/theurian/issues/479) | comment bodies | thread structure, resolution, target lines, fix commit |
 
 ## Ingestion pipeline

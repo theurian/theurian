@@ -467,7 +467,7 @@ def test_yaml_preserves_the_full_document_tree() -> None:
 
 def test_yaml_keeps_timestamps_as_strings() -> None:
     """`yaml.safe_load` would produce a datetime, and the projection would then
-    render Python's spelling into the index rather than the document's text."""
+    render Python's spelling rather than the document's text."""
     document = YamlParser().parse(
         b"when: 2026-08-02T10:00:00+09:00\n", media_type=YAML, anchor=ANCHOR
     )
@@ -596,8 +596,8 @@ components:
 
 
 def test_openapi_extracts_the_operation_index() -> None:
-    """This is what `spec.getCoverage` reads. Without it an OpenAPI document is
-    just a long string."""
+    """This is what the Planned `spec.getCoverage` would read. Without it an
+    OpenAPI document is just a long string."""
     document = OpenApiParser().parse(OPENAPI_DOC, media_type=OPENAPI, anchor=ANCHOR)
     index = _structured(document)["_index"]
 

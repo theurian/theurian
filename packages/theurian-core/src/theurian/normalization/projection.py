@@ -19,7 +19,7 @@ from theurian.domain.errors import InputTooLargeError
 
 #: Maximum nesting the projection descends. Deeper levels are marked truncated
 #: rather than dropped silently -- a projection that quietly omits content would
-#: make search miss text the document actually contains.
+#: not represent text the document actually contains.
 MAX_DEPTH: Final = 24
 
 #: Ceiling on projected characters (SEC-8). An unbounded projection of a deeply
@@ -66,7 +66,7 @@ MAX_PROJECTION_CHARS: Final = 2 * 1024 * 1024
 #: with its 200-character scalar first, and on the *nodes* with the identical
 #: content ordered so that scalar came last.
 #:
-#: The ceiling is reachable under the shipped defaults regardless, which is what
+#: The ceiling is reachable under the default limits regardless, which is what
 #: makes it a second and coarser bound rather than a backstop the character
 #: budget always reaches first. Measured 2026-08-24: a 422,040-byte
 #: YAML document (one 23-deep anchor chain, aliased from 41,667 one-codepoint
@@ -90,7 +90,7 @@ DEPTH_MARKER: Final = "[truncated: nesting limit]"
 SIZE_MARKER: Final = "[truncated: size limit]"
 
 #: The node ceiling's own marker. Separate from :data:`SIZE_MARKER` because the
-#: two say different things to a reader who finds one in the index: the size
+#: two say different things to a reader who finds one in a projection: the size
 #: marker means the document's text did not fit, this one means its *structure*
 #: was too large to walk, and a document can hit it while producing very little
 #: text at all.
@@ -178,10 +178,10 @@ def project(
     max_chars: int = MAX_PROJECTION_CHARS,
     max_nodes: int = MAX_PROJECTION_NODES,
 ) -> str:
-    """Render parsed structured data as deterministic, searchable text.
+    """Render parsed structured data as deterministic text.
 
-    Produces one ``key.path: value`` line per scalar, so a value keeps the
-    context that makes it findable::
+    Produces one ``key.path: value`` line per scalar, so a value keeps its key
+    path as context::
 
         outcomes.failure.code: CANCELLATION_NOT_ALLOWED
 
@@ -235,8 +235,8 @@ def project_checked(
     the spend at the stop rather than the size of a projection this no longer
     builds.
 
-    **The node ceiling is a new refusal class, reachable under the shipped
-    defaults.** A document whose walk reaches ``max_nodes`` while the characters
+    **The node ceiling is a new refusal class, reachable under the default
+    limits.** A document whose walk reaches ``max_nodes`` while the characters
     it has emitted are still inside ``max_chars`` is refused here although its
     whole projection would have fitted. That is a property of the prefix the walk
     covers, not of the document's overall ratio -- :data:`MAX_PROJECTION_NODES`
@@ -289,7 +289,7 @@ def _walk_mapping(
     for key, child in value.items():
         # Mapping keys are rendered through the same scalar function as values,
         # so a non-string key (legal in YAML and JSON-adjacent formats) cannot
-        # produce Python's repr in the index.
+        # produce Python's repr in the projection.
         child_path = (*path, _render_scalar(key))
         if not _walk(child, path=child_path, depth=depth + 1, lines=lines, spend=spend):
             return False
@@ -322,8 +322,8 @@ def _render_scalar(value: object) -> str:
     """Render one scalar in a spelling that does not depend on Python.
 
     ``str()`` would emit ``True`` and ``None``, which are Python's spellings
-    rather than the source format's, and would make the index disagree with the
-    document a user is reading.
+    rather than the source format's, and would make the projection disagree with
+    the document a user is reading.
     """
     if value is None:
         return "null"
@@ -344,8 +344,8 @@ def _render_scalar(value: object) -> str:
 def summarize_structure(value: object, *, max_entries: int = 40) -> tuple[str, ...]:
     """List the top-level key paths present, for a compact structural overview.
 
-    Used by ``theurian ingest`` to report what a document contains without
-    printing the whole projection.
+    Meant for reporting what a document contains without printing the whole
+    projection. Nothing in shipped code calls it.
     """
     if not isinstance(value, dict):
         return ()

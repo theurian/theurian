@@ -198,8 +198,10 @@ def _split_front_matter(
 def _headings(body: str) -> list[dict[str, Any]]:
     """Extract ATX headings with their level and character offset.
 
-    Offsets let a retrieval result point at the section a match came from
-    rather than at the whole document.
+    Offsets would let a retrieval result point at the section a match came from
+    rather than at the whole document. Nothing in shipped code stores parser
+    structure, so no retrieval path reads them (ADR-0010 and ADR-0020, as
+    amended).
     """
     headings: list[dict[str, Any]] = []
     for match in _ATX_HEADING.finditer(body):

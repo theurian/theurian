@@ -1,8 +1,9 @@
 """Deterministic text projection (ADR-0020).
 
-The projection is stored, chunked, and embedded, so its stability is a
-correctness property rather than a formatting preference: an unstable projection
-means a rebuilt index does not equal the original.
+ADR-0020 designs the projection to be stored, chunked and embedded, which makes
+its stability a correctness property rather than a formatting preference: an
+unstable projection would mean a rebuilt index does not equal the original. In
+shipped code ingest builds it in memory, and nothing indexes or stores it.
 """
 
 from __future__ import annotations
@@ -90,8 +91,8 @@ def test_document_order_is_preserved() -> None:
     ],
 )
 def test_scalars_render_in_the_source_format_spelling(value: object, expected: str) -> None:
-    """`str()` would emit Python's `True` and `None`, making the index disagree
-    with the document a user is reading."""
+    """`str()` would emit Python's `True` and `None`, making the projection
+    disagree with the document a user is reading."""
     assert project({"k": value}) == f"k: {expected}"
 
 
@@ -110,7 +111,7 @@ def test_float_uses_repr_which_round_trips() -> None:
 
 
 def test_nested_values_carry_their_key_path() -> None:
-    """A bare value dump would lose the context that makes it findable."""
+    """A bare value dump would lose the key path that gives a value its context."""
     projected = project({"outcomes": {"failure": {"code": "CANCELLATION_NOT_ALLOWED"}}})
     assert projected == "outcomes.failure.code: CANCELLATION_NOT_ALLOWED"
 
@@ -129,7 +130,8 @@ def test_a_bare_scalar_gets_a_placeholder_path() -> None:
 
 
 def test_non_string_keys_render_through_the_scalar_function() -> None:
-    """YAML permits non-string keys; Python's repr must not reach the index."""
+    """YAML permits non-string keys; Python's `None` and `True` spellings must not
+    reach the projection."""
     assert project({1: "a", None: "b", 2.5: "c"}) == "1: a\nnull: b\n2.5: c"
     assert project({True: "flag"}) == "true: flag"
 
@@ -138,7 +140,7 @@ def test_non_string_keys_render_through_the_scalar_function() -> None:
 
 
 def test_excessive_nesting_is_marked_not_dropped() -> None:
-    """A projection that silently omits content would make search miss text the
+    """A projection that silently omits content would not represent text the
     document actually contains."""
     deep: dict[str, object] = {"leaf": "bottom"}
     for _ in range(MAX_DEPTH + 5):
@@ -165,8 +167,8 @@ def test_truncation_cuts_on_a_line_boundary() -> None:
 
 
 def test_project_checked_raises_instead_of_truncating() -> None:
-    """Used where indexing a fraction of a document would be worse than
-    reporting that it does not fit."""
+    """For a caller where projecting a fraction of a document would be worse
+    than reporting that it does not fit; nothing in shipped code reaches it."""
     with pytest.raises(InputTooLargeError):
         project_checked({"k": "x" * 5000}, max_chars=100)
 
@@ -198,11 +200,12 @@ _SEVENTEEN: Final = 17
 def test_a_projection_that_fits_exactly_is_neither_marked_nor_refused() -> None:
     """The lower edge of the budget, where an off-by-one is a false refusal.
 
-    ``project_checked`` refuses a document Theurian cannot faithfully index, and
-    a document whose projection is exactly ``max_chars`` characters long *is*
-    faithfully indexable. Charging the separator for the first line too, or
-    stopping on ``>=`` instead of ``>``, makes this exact document raise -- and
-    at the shipped 2 MiB that is a refusal an author cannot see the cause of.
+    ``project_checked`` refuses a document Theurian cannot faithfully represent,
+    and a document whose projection is exactly ``max_chars`` characters long
+    *is* faithfully representable. Charging the separator for the first line
+    too, or stopping on ``>=`` instead of ``>``, makes this exact document raise
+    -- and at the shipped 2 MiB that would be a refusal an author could not see
+    the cause of.
     """
     unbounded = project(_EXACTLY_SEVENTEEN, max_chars=10**9)
 
@@ -220,10 +223,10 @@ def test_one_character_over_is_refused_and_the_separator_is_what_makes_it_over()
     17 characters against a 16-character budget is over by exactly the one
     separator ``"\\n".join`` inserts, and nothing else. An ``emit`` that charges
     only ``len(line)`` counts this document at 15 and hands
-    ``project_checked`` -- the path ingest uses where truncation would be wrong
-    -- all 17 characters with no refusal at all (measured 2026-08-24 against that
-    mutation: ``project_checked(..., max_chars=16)`` returned ``'aa: 1\\nbb:
-    2\\ncc: 3'``).
+    ``project_checked`` -- the entry point for a caller where truncation would be
+    wrong, which nothing in shipped code reaches -- all 17 characters with no
+    refusal at all (measured 2026-08-24 against that mutation:
+    ``project_checked(..., max_chars=16)`` returned ``'aa: 1\\nbb: 2\\ncc: 3'``).
 
     ``project`` is *not* where this shows, which is why the assertion is on
     ``project_checked``: it re-measures ``len(text)`` after the walk and
@@ -249,9 +252,8 @@ def test_project_truncates_the_same_document_project_checked_refuses() -> None:
     """The two entry points must agree on *which* documents are over the line.
 
     ``project`` truncates where ``project_checked`` raises, so a document that
-    raises above must carry a marker here: the ingest path calls one and the
-    validate path the other, and a document accepted whole by one and marked
-    incomplete by the other would make the index disagree with the report.
+    raises above must carry a marker here. Ingest calls ``project``, and nothing
+    in shipped code reaches ``project_checked``.
     """
     truncated = project(_EXACTLY_SEVENTEEN, max_chars=_SEVENTEEN - 1)
 
@@ -469,7 +471,7 @@ def test_the_node_ceiling_stops_a_sequence_walk_too() -> None:
 
     ``201`` exactly, not ``> 200``: the ceiling is charged on entry and stops the
     whole walk, so the first over-visit is the last one -- the same ``limit + 1``
-    the shipped defaults publish as
+    that the default limits produce as
     ``InputTooLargeError('projected node count', 1000000, 1000001)``. A ``>``
     here would pass with the propagation removed.
     """

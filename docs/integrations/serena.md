@@ -106,6 +106,11 @@ connections to one process, and they share a warm index.
 
 ## A workflow that uses both
 
+> **This is the designed workflow, not one you can run end to end today.**
+> `spec.get`, `review.findSimilar`, `trace.findTests` and `spec.getCoverage` are
+> **Planned** in [`mcp-tools.md`](../protocol/mcp-tools.md); of the Theurian
+> steps here and in the worked example below, only `knowledge.search` ships.
+
 ```mermaid
 flowchart TB
     A["1. spec.get<br/>what are we supposed to build?"] --> B["2. knowledge.search<br/>what have we already decided?"]
