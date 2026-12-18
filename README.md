@@ -530,9 +530,9 @@ substring retriever for `トークン` alone. The two-character term is dropped 
 the trigram expression, and the floor that would fall back to a scan does not
 fire because the expression is not empty. The long term still answers, so this
 is a recall loss rather than the blackout the all-short case was. Milestone 6
-completed without closing it; under the adopted [roadmap](docs/roadmap.md) it
-gets measured in Phase A before it gets fixed, so the fix has a baseline to be
-judged against.
+completed without closing it. The Phase A evaluation harness measures it as
+`q-cjk-mixed-length` (see the Phase A exit row in the
+[roadmap](docs/roadmap.md)), and it is still unfixed.
 ([ADR-0023](docs/adr/0023-trigram-index-beside-the-word-index.md))
 
 <details>

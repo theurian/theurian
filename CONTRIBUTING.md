@@ -17,9 +17,11 @@ know before your first pull request.
    [Signing your commits](#signing-your-commits).
 3. **One topic per pull request.** Separate branches for separate concerns.
    A refactor, a bug fix, and a feature are three pull requests.
-4. **No test in this repository calls an external API.** Every port has a
-   deterministic fake. A contribution that needs a paid API key to test is a
-   contribution most people cannot review
+4. **No test needs an external API, a network or an account to pass.** Every
+   port has a deterministic fake. The live tests in
+   `test_github_adapter_e2e.py` (marked `e2e`) read the public repository
+   through an authenticated `gh` and skip without one. A contribution that
+   needs a paid API key to test is a contribution most people cannot review
    ([ADR-0009](docs/adr/0009-no-llm-vendor-lock-in.md)).
 
 ## Setup
@@ -28,7 +30,7 @@ know before your first pull request.
 git clone https://github.com/theurian/theurian
 cd theurian
 uv sync              # Python 3.13+, all extras
-uv run pytest        # ~275 tests, offline, a couple of seconds
+uv run pytest        # the full suite; needs no network or account
 ```
 
 Full detail in [docs/contributing/development.md](docs/contributing/development.md).

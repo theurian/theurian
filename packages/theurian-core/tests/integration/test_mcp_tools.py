@@ -7161,8 +7161,8 @@ async def test_an_unparseable_as_of_is_a_clean_tool_error(
 #   * a healthy build emits nothing, single-project and with a sibling's rows in
 #     the same file (the "absence" side of the present-only contract);
 #   * the signal carries no bit about `rejected` content (the closure argument);
-#   * the added `COUNT(*)` stays on its covering index, off the O(withheld)
-#     timing channel #158 and #19 closed.
+#   * the added `COUNT(*)` stays a seek into its covering index,
+#     O(this project's migrations).
 
 
 #: The action every `integrity` remedy names. Matched as a substring rather than
@@ -7564,7 +7564,7 @@ def _one_row_statement_the_store_runs() -> Iterator[dict[str, Any]]:
 async def test_the_search_integrity_count_is_answered_by_a_covering_index(
     read_cost_corpora: _ReadCostCorpora,
 ) -> None:
-    """#30 PR1, M2. The added `COUNT(*)` does not reopen the O(withheld) timing channel.
+    """#30 PR1, M2. The migration `COUNT(*)` is a seek into its covering index.
 
     `knowledge.search` reads `count_migration_history` on every request. Its cost
     stays off the corpus because it is served by
@@ -7623,8 +7623,8 @@ async def test_the_search_integrity_count_is_answered_by_a_covering_index(
             f"the search integrity COUNT is no longer a seek into the covering index "
             f"idx_migration_history_sequence(project_id, sequence): {fragment!r} is missing. "
             f"SQLite planned:\n{plan}\n"
-            "Without that seek the read walks every project's migration entries -- a cost the "
-            "corpus can move, reopening the O(withheld) channel #158 and #19 closed (SEC-13)."
+            "The read is no longer the covering one-project seek this pin holds; with the "
+            "columns reversed it walks every project's migration entries."
         )
 
 
