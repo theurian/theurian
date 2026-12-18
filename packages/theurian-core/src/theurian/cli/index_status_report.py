@@ -330,8 +330,8 @@ def remedy_for(  # noqa: PLR0911, PLR0913 - one keyword per axis, one return per
         return "Run `theurian migrate apply`, then `theurian index build`."
     if purge_failed:
         return (
-            "This index still holds rows a withdrawal removed from the knowledge state, "
-            "because the purge that follows a withdrawal did not complete. Run "
+            "This index may still hold rows a withdrawal removed from the knowledge state: "
+            "the purge that follows a withdrawal did not complete. Run "
             "`theurian index build` to produce a clean build; the index is derived, so "
             "nothing is lost."
         )

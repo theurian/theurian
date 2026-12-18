@@ -156,14 +156,14 @@ UNTRUSTED_SOURCE_INDEX: str = "untrusted-source-index"
 #: operator -- and `index_purge` is infrastructure that must not name the
 #: application-layer taint (ADR-0003). Do not "fix" them into a layering violation.
 PURGE_FAILED_REMEDY: str = (
-    "Nothing was published. The current index still holds the withdrawn rows, so "
-    "it is no longer served: retrieval falls back to an unranked scan of canonical "
-    "state until a rebuild. Run `theurian index build` to produce a clean build, "
-    "which clears the taint; the index is derived, so nothing authored is lost."
+    "Nothing was published. The purge could not remove or check the withdrawn rows, "
+    "so the current index may still hold them and is no longer served: retrieval "
+    "falls back to an unranked scan of canonical state until a rebuild. Run "
+    "`theurian index build` to produce a clean build, which clears the taint; the "
+    "index is derived, so nothing authored is lost."
 )
 
-#: The taint could not be applied (the pointer is unreadable, the write was refused,
-#: or the pointer no longer names this build), so the stale build may still be served.
+#: The taint could not be applied, so the stale build may still be served.
 #: "May": the pointer can name a clean build by then (a concurrent `index build`, or
 #: a post-swap fault after the clean copy was published), or serve can refuse an
 #: unparsable pointer; the rebuild is then merely unneeded, never unsafe.
@@ -337,10 +337,13 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
             # `schema_version` maps every `IndexUnreadableError` to 0, so a
             # transient fault at the open or first read reads as a mismatch, and
             # once it clears an untainted pointer would serve a build that still
-            # holds the withdrawn rows (T-17a, #1235). For a true mismatch the
-            # serve path already stands the build aside, and the remedy is the
-            # same rebuild.
-            return _failed("purge-failed: index-unreadable", paths, build_id)
+            # holds the withdrawn rows (T-17a, #1235). A genuine mismatch is tainted
+            # too, by reasoning and not by measurement: a resident daemon still
+            # running the pre-upgrade code reads the old schema as a match, so
+            # without the taint it would serve this build. The token is the
+            # umbrella over unreadable and mismatched builds because telling them
+            # apart is the distinction DoR section 3 rejected.
+            raise _UnsearchableError
         if not current.holds_any_revision(deduped):
             # The published build holds nothing `derive_purged` would remove:
             # neither a chunk of the withdrawn revisions nor a node the purge
@@ -403,6 +406,10 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
         # and still served. After the pointer swap, so a purge that failed to
         # publish never restamps a record for a build nobody is being served.
         carry_index_secret_scan_forward(paths, from_build_id=build_id, to_build_id=new_id)
+    except _UnsearchableError:
+        # Outside the try body, so a taint that raises is not caught and re-run
+        # by the arm below under another reason.
+        return _failed("purge-failed: index-unsearchable", paths, build_id)
     except Exception as exc:  # fail closed: any adapter's failure leaves the old build serving
         # The withdrawal is already committed to canonical state; only the index
         # follow-up failed. Report it rather than raising, so the command that
@@ -435,6 +442,10 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
         return _failed(f"purge-failed: {type(exc).__name__}", paths, build_id)
 
     return WithdrawalPurge(published=True, index_build_id=new_id, removed=removed)
+
+
+class _UnsearchableError(Exception):
+    """`is_searchable()` answered False; carried out of the try so `_failed` runs once."""
 
 
 def _failed(reason: str, paths: ProjectPaths, build_id: str) -> WithdrawalPurge:

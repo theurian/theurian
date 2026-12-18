@@ -272,10 +272,10 @@ _PROFILE_UNRECORDED = Fallback(
 #: `--raptor` build carries that text verbatim into a visible sibling's path.
 _PURGE_FAILED = Fallback(
     INDEX_PURGE_FAILED,
-    "This project's index still holds rows a withdrawal removed from the "
-    "knowledge state, because the purge that follows a withdrawal did not "
-    "complete, so the build is not served and this is an unranked substring "
-    "scan. Run `theurian index build` to produce a clean build; the index is "
+    "This project's index may still hold rows a withdrawal removed from the "
+    "knowledge state, because the purge that follows a withdrawal could not "
+    "remove or check them, so the build is not served and this is an unranked "
+    "substring scan. Run `theurian index build` to produce a clean build; the index is "
     "derived, so nothing is lost.",
 )
 
