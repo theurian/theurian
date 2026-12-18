@@ -32,7 +32,7 @@ MAX_JSON_BYTES: Final = MAX_YAML_BYTES
 
 @final
 class YamlParser:
-    """Parses YAML into its full document tree plus a projection."""
+    """Parses YAML into its full document tree."""
 
     parser_id = "yaml"
 
@@ -53,7 +53,7 @@ class YamlParser:
 
         Raises:
             ValueError: If the bytes are not UTF-8 or the YAML is malformed.
-            InputTooLargeError: If the document or its projection exceeds a limit.
+            InputTooLargeError: If the document exceeds ``MAX_YAML_BYTES``.
         """
         text = _decode(data, anchor)
         try:
@@ -86,7 +86,7 @@ class YamlParser:
 
 @final
 class JsonParser:
-    """Parses JSON into its full document tree plus a projection."""
+    """Parses JSON into its full document tree."""
 
     parser_id = "json"
 
@@ -102,7 +102,7 @@ class JsonParser:
 
         Raises:
             ValueError: If the bytes are not UTF-8 or the JSON is malformed.
-            InputTooLargeError: If the document or its projection exceeds a limit.
+            InputTooLargeError: If the document exceeds ``MAX_JSON_BYTES``.
         """
         if len(data) > MAX_JSON_BYTES:
             raise InputTooLargeError("JSON document size", MAX_JSON_BYTES, len(data))

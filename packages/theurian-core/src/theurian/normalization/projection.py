@@ -19,7 +19,7 @@ from theurian.domain.errors import InputTooLargeError
 
 #: Maximum nesting the projection descends. Deeper levels are marked truncated
 #: rather than dropped silently -- a projection that quietly omits content would
-#: make search miss text the document actually contains.
+#: not represent text the document actually contains.
 MAX_DEPTH: Final = 24
 
 #: Ceiling on projected characters (SEC-8). An unbounded projection of a deeply
@@ -178,10 +178,10 @@ def project(
     max_chars: int = MAX_PROJECTION_CHARS,
     max_nodes: int = MAX_PROJECTION_NODES,
 ) -> str:
-    """Render parsed structured data as deterministic, searchable text.
+    """Render parsed structured data as deterministic text.
 
-    Produces one ``key.path: value`` line per scalar, so a value keeps the
-    context that makes it findable::
+    Produces one ``key.path: value`` line per scalar, so a value keeps its key
+    path as context::
 
         outcomes.failure.code: CANCELLATION_NOT_ALLOWED
 
