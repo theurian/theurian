@@ -126,8 +126,11 @@ second quantity moves with the withheld count while the pass count is held at on
 SQLite VM steps per above-ceiling row, corpus-bounded because that statement
 carries no ``LIMIT`` -- and ``count_surfaceable_by_status`` carries a larger term
 of the same shape since phase 6. Both are recorded and accepted residuals with
-their measurements at the methods themselves, and no phase owns flattening them:
-their analysis is on https://github.com/theurian/theurian/issues/338, closed
+their measurements at the methods themselves. A third ``idx_items_status``
+column, ``sensitivity``, would flatten the first; the second has no
+``sensitivity`` predicate, so the same column takes it from 17.0 to 10.0 VM
+steps per above-ceiling row rather than to flat. No phase owns that change:
+its analysis is on https://github.com/theurian/theurian/issues/338, closed
 2026-09-05 by the tracker sweep.
 
 **This suite deliberately does not measure any of it.** A term of that size is
