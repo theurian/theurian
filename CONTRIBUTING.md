@@ -28,7 +28,7 @@ know before your first pull request.
 git clone https://github.com/theurian/theurian
 cd theurian
 uv sync              # Python 3.13+, all extras
-uv run pytest        # ~275 tests, offline, a couple of seconds
+uv run pytest        # the full suite; needs no network or account
 ```
 
 Full detail in [docs/contributing/development.md](docs/contributing/development.md).

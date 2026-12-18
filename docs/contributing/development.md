@@ -16,7 +16,7 @@ Everything else is installed by `uv sync`.
 git clone https://github.com/theurian/theurian
 cd theurian
 uv sync          # workspace + all extras + dev tools
-uv run pytest    # ~275 tests, offline, a couple of seconds
+uv run pytest    # the full suite; needs no network or account
 ```
 
 No API key. No network. No account. If any of those become necessary to run the
