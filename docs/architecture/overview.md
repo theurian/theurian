@@ -66,6 +66,11 @@ flowchart LR
     C -.->|every record anchors to| S
 ```
 
+> **Qualified in [#1068](https://github.com/theurian/theurian/issues/1068)
+> (2026-12-18).** The Source → Canonical edge is a conceptual normalization and
+> provenance relation, not a write path. The only write path into the canonical
+> store is a migration applied by `theurian migrate apply`.
+
 - **Source** is never rewritten by Theurian — only read, hashed, and anchored.
 - **Canonical** is the only layer citable as team knowledge.
 - **Index** is disposable. Deleting it must lose nothing.

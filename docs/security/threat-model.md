@@ -70,6 +70,28 @@ flowchart TB
     style OUT fill:#8a2f2f,color:#fff
 ```
 
+> **Corrected in [#1068](https://github.com/theurian/theurian/issues/1068)
+> (2026-12-18): TB-2 above routes repository files and the GitHub API through
+> `SourceParser` into the canonical store, and no path runs that way.**
+> `SourceParser` is used only by `theurian ingest`, which holds what it parses in
+> memory and writes only its manifest. The canonical store is written only by
+> `theurian migrate apply`, from migrations the migration loader reads under its
+> own YAML limits, with each referenced body contained to the project root and
+> checked against its `contentSha256` pin. GitHub review evidence lands in
+> `.theurian/review/` through `theurian review ingest`. TB-2 stays one boundary;
+> the redraw below changes only the paths drawn inside it.
+
+```mermaid
+flowchart TB
+    subgraph TB2["TB-2: ingested content, as the code runs it"]
+        REPO["Repository files"] --> ML["Migration loader<br/>YAML limits, body containment,<br/>contentSha256 check"]
+        ML --> MA["theurian migrate apply"] --> C["Canonical store"]
+        REPO --> P["SourceParser<br/>size, depth, safe-loader limits"]
+        P --> MF["ingest manifest only<br/>parsed documents held in memory,<br/>no canonical write"]
+        GH["GitHub API"] --> RI["theurian review ingest"] --> RV[".theurian/review/"]
+    end
+```
+
 **TB-1 — the loopback interface.** The most commonly underestimated boundary.
 `127.0.0.1` is not a private channel: every process running as the user can reach
 it, and a web page can attempt to via DNS rebinding.

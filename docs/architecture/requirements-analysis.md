@@ -1107,6 +1107,11 @@ flowchart LR
     C -.->|every record anchors back to| S
 ```
 
+> **Qualified in [#1068](https://github.com/theurian/theurian/issues/1068)
+> (2026-12-18).** The Source → Canonical edge is a conceptual normalization and
+> provenance relation, not a write path. The only write path into the canonical
+> store is a migration applied by `theurian migrate apply`.
+
 Layer rules:
 
 1. The Source Layer is never rewritten by Theurian. It is read, hashed, and anchored.
@@ -1339,6 +1344,29 @@ flowchart TB
 
     subgraph TB4["Trust boundary 4: the filesystem"]
         DAEMON --> FS["Project root only"]
+    end
+```
+
+> **Corrected in [#1068](https://github.com/theurian/theurian/issues/1068)
+> (2026-12-18): trust boundary 2 above routes repository files and the GitHub
+> API through `SourceParser` into the canonical store, and no path runs that
+> way.** `SourceParser` is used only by `theurian ingest`, which holds what it
+> parses in memory and writes only its manifest. The canonical store is written
+> only by `theurian migrate apply`, from migrations the migration loader reads
+> under its own YAML limits, with each referenced body contained to the project
+> root and checked against its `contentSha256` pin. GitHub review evidence lands
+> in `.theurian/review/` through `theurian review ingest`. The boundary stays
+> one boundary; the redraw below changes only the paths drawn inside it, as the
+> threat model's own correction does.
+
+```mermaid
+flowchart TB
+    subgraph TB2["Trust boundary 2: ingested content, as the code runs it"]
+        REPO["Repository files"] --> ML["Migration loader<br/>YAML limits, body containment,<br/>contentSha256 check"]
+        ML --> MA["theurian migrate apply"] --> CANON["Canonical store"]
+        REPO --> PARSER["SourceParser<br/>size, depth, safe-loader limits"]
+        PARSER --> MF["ingest manifest only<br/>parsed documents held in memory,<br/>no canonical write"]
+        GH["GitHub API"] --> RI["theurian review ingest"] --> RV[".theurian/review/"]
     end
 ```
 
