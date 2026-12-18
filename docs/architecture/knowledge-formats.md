@@ -16,7 +16,7 @@ canonical form of something that was born structured.
 
 | Format | Media type | Structure preserved |
 | :-- | :-- | :-- |
-| Markdown | `text/markdown` | headings, code fences |
+| Markdown | `text/markdown` | headings, code fences, front matter |
 | YAML | `application/yaml` | full document tree |
 | JSON | `application/json` | full document tree |
 | JSON Schema | `application/schema+json` | definitions, properties |
