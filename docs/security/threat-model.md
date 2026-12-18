@@ -7318,8 +7318,8 @@ exactly a landed update's `sensitivity` row, `confidential` to `internal`,
 undoing a landed reclassification to `confidential`; that accepting a
 `restricted` raise minted before the update exits 1 with an error naming the
 update's migration id, the item and `sensitivity` and reading "from restricted
-to internal", and a remedy naming the update's migration id and not
-`theurian propose`; that nothing moved under the proposals, migrations or
+to internal", and a remedy naming the update's migration id and not containing
+the backticked `` `theurian propose` ``; that nothing moved under the proposals, migrations or
 knowledge directories; and that after `migrate apply` the report is the one it
 started with.
 
