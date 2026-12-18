@@ -280,6 +280,12 @@ than "be careful". Recovery is
 `git checkout -- .gitignore && rm -rf .theurian`, and the damage is invisible
 unless someone runs `git status --short` afterwards, which is the third rule.
 
+> **Amended 2026-12-18 ([#875](https://github.com/theurian/theurian/issues/875)).**
+> Do not follow the recovery above. [`CLAUDE.md`](../../CLAUDE.md) forbids
+> `git checkout -- .gitignore`, which discards every uncommitted change in that
+> file. Its rule is to delete the block between the `# >>> theurian >>>` and
+> `# <<< theurian <<<` markers in `.gitignore`, then `rm -rf .theurian`.
+
 ## The orchestrator's own errors
 
 Implementation got three reviewers. The orchestrator's briefs, findings and
