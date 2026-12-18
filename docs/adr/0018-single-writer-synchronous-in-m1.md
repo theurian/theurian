@@ -442,8 +442,7 @@ Still owed, with the issue or milestone that will satisfy it:
   it.
 
   > **Amended 2026-12-18 ([#986](https://github.com/theurian/theurian/issues/986)).**
-  > This bullet's heading names #439 for the index's single-writer contract,
-  > and so do the 2026-09-02 correction and the 2026-08-31 repoint below. No
+  > This bullet's heading names #439 for the index's single-writer contract. No
   > phase owns that contract; the analysis is on #439, closed 2026-09-05 by the
   > tracker sweep.
 
@@ -510,6 +509,12 @@ Still owed, with the issue or milestone that will satisfy it:
   > is taken" — and rests on a fresh ULID and an `os.replace` instead. Owed and
   > unscheduled, tracked in
   > [#439](https://github.com/theurian/theurian/issues/439).
+
+  > **Amended 2026-12-18 ([#986](https://github.com/theurian/theurian/issues/986)).**
+  > The 2026-09-02 correction and the repoint above leave the index's
+  > single-writer contract under #439. No phase owns it; the analysis is on
+  > #439, closed 2026-09-05 by the tracker sweep.
+
 - **NFR-4 is not discharged**, per the amendment above. It belongs with the same
   blue/green work.
 
