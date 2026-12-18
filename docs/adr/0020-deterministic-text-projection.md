@@ -12,6 +12,13 @@ text rendering, so lexical search can match it (ADR-0010). A specification that
 declares `code: CANCELLATION_NOT_ALLOWED` must be findable by searching for that
 string, and FTS5 indexes text, not trees.
 
+> **Amended 2026-12-18 ([#1233](https://github.com/theurian/theurian/issues/1233)).**
+> "A structured source keeps its structure in the Canonical Layer" is the
+> design, not shipped behaviour. A revision `theurian migrate apply` writes
+> carries no `structured`: `application/migration_engine.py` builds it without
+> one, so it takes the `None` default. The structure exists only in memory, on
+> the documents a parse and an ingestion run return.
+
 That rendering is the **text projection**. It is stored, indexed, chunked, and
 embedded. Which makes its stability a correctness property rather than a
 formatting preference.

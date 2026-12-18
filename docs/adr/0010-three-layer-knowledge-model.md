@@ -60,6 +60,18 @@ used for lexical search. A specification stays queryable as
 `preconditions`/`rules`/`outcomes`; it also gains a text rendering, and both are
 searchable (FR-T1).
 
+> **Amended 2026-12-18 ([#1233](https://github.com/theurian/theurian/issues/1233)).**
+> The paragraph above is the design, not shipped behaviour. Structured fields
+> exist only in memory, on the documents a parse and an ingestion run return,
+> and the text projection only on the latter
+> (`IngestedDocument.text_projection`). A revision `theurian migrate apply`
+> writes carries no `structured`: `application/migration_engine.py` builds it
+> without one, so it takes the `None` default. A specification it registers
+> carries an empty `structured` for the same reason. Nothing indexes the
+> projection (ADR-0020's amendment), so nothing ships that queries a
+> specification as `preconditions`/`rules`/`outcomes` or searches its
+> rendering.
+
 **Index Layer** — chunks, FTS5 rows, embeddings, RAPTOR nodes, graph edges,
 reranking features. Disposable by definition.
 
