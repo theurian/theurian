@@ -708,8 +708,8 @@ class SqliteCanonicalStore:
         # straight to the in-set rows and sorts only those in a bounded temp b-tree:
         # 118 -> 119 -> 119 on that same statement, flat. The
         # force is also structural, not advisory -- drop or rename the index and the
-        # query fails loudly rather than silently falling back to the scan that
-        # reopens the channel.
+        # query fails loudly rather than silently falling back to the seek on
+        # `project_id` alone that reopens the channel.
         #
         # The `sensitivity` predicate rides along and is *not* flat in the same way,
         # because no index carries that column: the seek locates the in-status rows
@@ -911,7 +911,8 @@ class SqliteCanonicalStore:
         # statement). This query has no such
         # pull today. The force is what keeps that a property of the statement
         # rather than of a cost estimate: drop or rename the index and this fails
-        # loudly instead of quietly reopening the channel (SEC-13, #158).
+        # loudly; without the hint, a dropped index would quietly reopen the
+        # channel (SEC-13, #158).
         statuses = tuple(sorted(s.value for s in SURFACEABLE_STATUSES))
         placeholders = ", ".join("?" for _ in statuses)
         count = self._read_one(
@@ -1095,7 +1096,7 @@ class SqliteCanonicalStore:
         # and never the table, so calling it on every `knowledge.search` reopens
         # none of the O(withheld) timing channels #158 and #19 closed. The force
         # is structural like `list_items_by_status`'s: drop or rename the index
-        # and the query fails loudly rather than silently falling back to a scan.
+        # and the query fails loudly.
         # `COUNT(*)` returns exactly one row, so `_read_one` never yields None
         # here; the guard is defensive.
         count = self._read_one(

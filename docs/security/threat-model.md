@@ -1006,7 +1006,7 @@ argument it carried is not true of the other two.
 | :-- | :-- | :-- | :-- |
 | the scan below the trigram floor (ADR-0023), `search_substring` | a `LIKE` and an occurrence count over every row of the index, per term spent | no — `sqlite3` releases it around `execute` | `MAX_QUERY_CHARS`, `MAX_QUERY_TERMS`, `index_scan.SCAN_TERMS` |
 | `IndexStore.search_dense` | `fetchall` over every embedding in the project, then a `struct.unpack` and a Python cosine per row, then a sort | **yes** — `_dense_ranking` is pure Python | **nothing.** The port takes no `limit`, and one would not have bounded it — see below |
-| `mcp.search._scan`, behind `substring_answer` | one `list_items_by_status` materialising every *surfaceable* item in the project — the retired rows are dropped by a SQL `status IN (...)` filter over `idx_items_status`, never read (#158) — then two queries per document, the revision then its source anchors, and a Python `in` over the whole of its title and body | **yes** — the match is a Python `in` | `limit`, and only for a query that *matches*. One that matches nothing walks every surfaceable document, and `list_items_by_status` materialises the whole surfaceable set before the first comparison either way — so its rows and memory are still bounded by nothing the caller passes. What it no longer carries is the *retired* count: since #158 the read is planned through `idx_items_status` and never touches a retired row (`test_the_substring_scan_materializes_the_same_rows_however_many_are_withheld`) |
+| `mcp.search._scan`, behind `substring_answer` | one `list_items_by_status` materialising every *surfaceable* item in the project — the retired rows are dropped by a SQL `status IN (...)` filter over `idx_items_status`, never read (#158) — then two queries per document, the revision then its source anchors, and a Python `in` over the whole of its title and body | **yes** — the match is a Python `in` | `limit`, and only for a query that *matches*. One that matches nothing walks every surfaceable document, and `list_items_by_status` materialises the whole surfaceable set before the first comparison either way — so its rows and memory are still bounded by nothing the caller passes. What it no longer carries is the *retired* count: since #158 the read is planned through `idx_items_status` and never touches a retired row (the planned `status=?` seek: `test_the_substring_scan_reads_items_through_idx_items_status`; the rows materialised: `test_the_substring_scan_materializes_the_same_rows_however_many_are_withheld`) |
 
 **Two more query-side members landed after those three** — `review.findings`
 (ADR-0029 phase-2 slice-3) and `review.search` (ADR-0030 slice 3) — **and both
@@ -5081,8 +5081,7 @@ and one more: SQLite answers it from the covering index, planned as
 (project_id=?)`, so its cost is O(migrations) and independent of the corpus.
 `test_the_search_integrity_count_is_answered_by_a_covering_index` pins both halves
 — the `INDEXED BY` hint in the statement the store really runs, and the plan SQLite
-produces for it — so a dropped index fails loudly instead of falling back to a
-table scan whose cost the corpus can move.
+produces for it — so a dropped index fails loudly.
 
 **Both plan assertions now pin the *seek*, not the index name.** This one and the
 `idx_items_status` assertion #19 left behind
@@ -5093,9 +5092,10 @@ appears on a `SCAN` line too. Measured on the migration index: declaring it
 `SCAN migration_history USING COVERING INDEX idx_migration_history_sequence`, and
 walks every project's migration entries at 172× the work — and the old assertion
 passed it. Both now require three fragments: `SEARCH`, the index name, and the
-`(project_id=?` that opens the constraint list. The reversal fails two of the
-three on the migration index and the third on `idx_items_status`, which plans
-`(status=? AND project_id=?)` instead.
+`(project_id=?` that opens the constraint list; the `idx_items_status` assertion
+also requires a fourth, `status=?`, which `AND +status IN` fails. The reversal
+fails two of the three on the migration index and the third on
+`idx_items_status`, which plans `(status=? AND project_id=?)` instead.
 
 **Fail-loudly is the chosen behaviour when the index is gone, and it is loud.**
 Measured on a sandbox project with `idx_migration_history_sequence` dropped: all
