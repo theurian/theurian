@@ -35,6 +35,7 @@ from theurian.application.withdrawal_purge import (
     NO_WITHDRAWAL,
     NOTHING_TO_PURGE,
     PURGE_FAILED_REMEDY,
+    PURGE_FAILED_UNTAINTED_REMEDY,
     PurgeableIndex,
     WithdrawalPurge,
     publish_purge_for_withdrawal,
@@ -499,42 +500,6 @@ def test_a_pointer_that_records_no_flavor_makes_the_purge_stand_aside(tmp_path: 
     assert reread["indexBuildId"] == BUILD_ID, "and the old build must still be published"
 
 
-def test_a_schema_mismatched_build_fails_the_purge_and_is_tainted(tmp_path: Path) -> None:
-    """The is_searchable() branch, exercised by a real corrupt build (#1235).
-
-    A False is not definitive (a swallowed transient fault reads the same), so the
-    purge fails closed and taints the pointer rather than leaving it alone.
-    """
-    paths = _paths(tmp_path)
-    withdrawn = _build(paths.index_for(BUILD_ID), include_withdrawn=True)
-    write_active_index_pointer(
-        paths,
-        index_build_id=BUILD_ID,
-        state_hash=STATE_HASH,
-        project_id=PROJECT,
-        indexes_unapproved=False,
-        indexed_sensitivities=EVERY_SENSITIVITY,
-    )
-    # Corrupt the build's schema version so `is_searchable()` returns False.
-    with closing(sqlite3.connect(paths.index_for(BUILD_ID))) as connection:
-        connection.execute("UPDATE index_metadata SET index_schema_version = -1 WHERE id = 1")
-        connection.commit()
-
-    outcome = publish_purge_for_withdrawal(
-        paths,
-        withdrawal_candidates=_deprecated_candidates(withdrawn),
-        ids=UlidGenerator(),
-        index_factory=SqliteIndexStore,
-    )
-
-    assert outcome.failed is True
-    assert outcome.remedy == PURGE_FAILED_REMEDY
-    payload = read_active_index_pointer(paths).payload
-    assert payload is not None
-    assert payload["purgeFailed"] is True
-    assert read_active_index_pointer(paths).payload is not None, "the pointer is left as it was"
-
-
 class _Spy:
     """Records whether `derive_purged` was reached, and writes a real copy there.
 
@@ -945,6 +910,26 @@ def _inject_first_statement_fault(mp: pytest.MonkeyPatch, paths: ProjectPaths) -
     mp.setattr(sqlite3, "connect", connect)
 
 
+def _inject_purge_fault_then_taint_read_fault(mp: pytest.MonkeyPatch, paths: ProjectPaths) -> None:
+    """A `derive_purged` fault, then EIO on the taint's own pointer read (the 2nd one)."""
+    _fault_once(
+        mp,
+        SqliteIndexStore,
+        "derive_purged",
+        lambda: IndexUnreadableError("disk I/O error"),
+    )
+    reads: list[bool] = []
+    real: Callable[..., Any] = getattr(project_service, "read_text_from_a_regular_file")  # noqa: B009
+
+    def read(*args: object, **kwargs: object) -> object:
+        reads.append(True)
+        if len(reads) == 2:
+            raise OSError(errno.EIO, "EIO")
+        return real(*args, **kwargs)
+
+    mp.setattr(project_service, "read_text_from_a_regular_file", read)
+
+
 def _inject_refused_taint(mp: pytest.MonkeyPatch, paths: ProjectPaths) -> None:
     _fault_once(
         mp,
@@ -962,12 +947,38 @@ def _inject_refused_taint(mp: pytest.MonkeyPatch, paths: ProjectPaths) -> None:
 
 
 @pytest.mark.parametrize(
-    ("inject", "pointer_is_tainted"),
+    ("inject", "pointer_is_tainted", "expected"),
     [
-        pytest.param(_inject_pointer_read_eio, None, id="R2b-pointer-read-EIO"),
-        pytest.param(_inject_connect_fault, True, id="R6a-source-connect-fault"),
-        pytest.param(_inject_first_statement_fault, True, id="R6b-source-first-statement-fault"),
-        pytest.param(_inject_refused_taint, None, id="N-purge-fault-then-refused-taint"),
+        pytest.param(
+            _inject_pointer_read_eio,
+            None,
+            ("purge-failed: unreadable-pointer", PURGE_FAILED_UNTAINTED_REMEDY),
+            id="R2b-pointer-read-EIO",
+        ),
+        pytest.param(
+            _inject_connect_fault,
+            True,
+            ("purge-failed: index-unsearchable", PURGE_FAILED_REMEDY),
+            id="R6a-source-connect-fault",
+        ),
+        pytest.param(
+            _inject_first_statement_fault,
+            True,
+            ("purge-failed: index-unsearchable", PURGE_FAILED_REMEDY),
+            id="R6b-source-first-statement-fault",
+        ),
+        pytest.param(
+            _inject_refused_taint,
+            None,
+            ("purge-failed:", PURGE_FAILED_UNTAINTED_REMEDY),
+            id="N-purge-fault-then-refused-taint",
+        ),
+        pytest.param(
+            _inject_purge_fault_then_taint_read_fault,
+            False,
+            ("purge-failed:", PURGE_FAILED_UNTAINTED_REMEDY),
+            id="N2-purge-fault-then-taint-read-fault",
+        ),
     ],
 )
 def test_a_fault_swallowed_on_an_early_return_path_still_fails_the_purge(
@@ -975,14 +986,20 @@ def test_a_fault_swallowed_on_an_early_return_path_still_fails_the_purge(
     monkeypatch: pytest.MonkeyPatch,
     inject: Callable[[pytest.MonkeyPatch, ProjectPaths], None],
     pointer_is_tainted: bool | None,
+    expected: tuple[str, str],
 ) -> None:
     """AC-1 (#1235): a fault on a probe's path never ends in a benign report.
 
     Once the fault cleared, the untainted pointer still named a build holding the
     withdrawn rows, and retrieval served it: T-17a's channel (the class of #1234).
     Where a pointer exists to taint (R6a, R6b) it is tainted; for R2b (no readable
-    pointer) and N (the taint write refused) only the report can say so.
+    pointer) only the report can say so. N and N2 refuse the taint (the write, then
+    the taint's own pointer read): the pointer stays untainted and the report says
+    the stale build may still be served. `reason` and `remedy` are published to the
+    caller in `indexPurge`; the untainted remedy must not claim the index is "no
+    longer served" when it is.
     """
+    reason, remedy = expected
     paths = _paths(tmp_path)
     withdrawn = _publish_source(paths, include_withdrawn=True)
     inject(monkeypatch, paths)
@@ -992,13 +1009,18 @@ def test_a_fault_swallowed_on_an_early_return_path_still_fails_the_purge(
 
     assert outcome.published is False
     assert outcome.failed is True, outcome
-    assert outcome.remedy
+    assert outcome.reason.startswith(reason), outcome
+    assert outcome.remedy == remedy
     if pointer_is_tainted is not None:
         payload = read_active_index_pointer(paths).payload
         assert payload is not None
-        assert payload["purgeFailed"] is pointer_is_tainted
-    if inject is _inject_refused_taint:
-        assert outcome.remedy != PURGE_FAILED_REMEDY, "it must say the taint was refused"
+        assert payload.get("purgeFailed", False) is pointer_is_tainted
+
+
+def test_the_untainted_remedy_says_the_index_may_still_be_served_and_names_the_rebuild() -> None:
+    """A remedy that drops either half leaves the operator unwarned or without the cure."""
+    assert "may still be served" in PURGE_FAILED_UNTAINTED_REMEDY
+    assert "`theurian index build`" in PURGE_FAILED_UNTAINTED_REMEDY
 
 
 def test_an_absent_pointer_is_still_no_published_index(tmp_path: Path) -> None:
@@ -1056,13 +1078,15 @@ def test_a_fault_in_derive_purged_taints_with_the_standard_remedy(
     assert payload["purgeFailed"] is True
 
 
-def test_a_schema_mismatched_source_fails_the_purge_and_serve_still_stands_it_aside(
+def test_a_schema_mismatched_build_fails_the_purge_and_serve_stands_it_aside_as_purge_failed(
     tmp_path: Path,
 ) -> None:
     """AC-2 (#1235): R6c, a mismatch is indistinguishable from an unreadable build.
 
-    Both fail and taint (the rebuild remedy is the same); the serve resolver answers
-    a `Fallback` for it either way.
+    A False `is_searchable()` is not definitive (a swallowed transient fault reads
+    the same), so the purge fails and taints. Serve then answers `index-purge-failed`,
+    where it answered `index-schema-mismatch` before the taint: a wire-visible
+    `fallbackReason` change the CHANGELOG states.
     """
     paths = _paths(tmp_path)
     withdrawn = _publish_source(paths, include_withdrawn=True)
@@ -1073,7 +1097,8 @@ def test_a_schema_mismatched_source_fails_the_purge_and_serve_still_stands_it_as
     outcome = _purge_withdrawn(paths, withdrawn)
 
     assert outcome.failed is True, outcome
-    assert outcome.remedy
+    assert outcome.reason == "purge-failed: index-unsearchable"
+    assert outcome.remedy == PURGE_FAILED_REMEDY
     payload = read_active_index_pointer(paths).payload
     assert payload is not None
     assert payload["purgeFailed"] is True
@@ -1085,3 +1110,4 @@ def test_a_schema_mismatched_source_fails_the_purge_and_serve_still_stands_it_as
         provenance=_AcceptingProvenance(),  # type: ignore[arg-type]
     )
     assert isinstance(served, Fallback)
+    assert served.reason == "index-purge-failed"
