@@ -2938,10 +2938,10 @@ def mark_active_index_purge_failed(paths: ProjectPaths, *, expected_build_id: st
 
     A withdrawal's or reclassification's index purge can fail while the migration
     it follows is already committed (:func:`~theurian.application.withdrawal_purge.
-    publish_purge_for_withdrawal`). The stale build then stays published and goes
+    publish_purge_for_withdrawal`). The stale build then stays published and may go
     on holding rows the withdrawal removed from canonical state, so a ``--raptor``
-    build hands a withheld document's text to a caller through a visible sibling's
-    ``raptorPath`` and the FTS5 collection statistics still price every visible
+    build can hand a withheld document's text to a caller through a visible sibling's
+    ``raptorPath`` and the FTS5 collection statistics can still price every visible
     row against it (GHSA-97q9-xxfg-33r6, T-17a). This taints the pointer so the
     serve path stands the build aside whole (``mcp.search._published_index``).
 

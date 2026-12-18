@@ -603,7 +603,9 @@ reports `untrusted-source-index` with `failed: false`. Residual 2 of
 [T-17a](docs/security/threat-model.md) lists the cases. (Until 2026-12-19 this
 paragraph said "Two residuals remain, both bounded and content-independent",
 and that a purge that fails "leaves the stale build serving until you rebuild
-(reported, not silent)"; both were false.) This covers the **status** axis; the
+(reported, not silent)"; both were false.) The sensitivity axis is covered too, since
+[#119](https://github.com/theurian/theurian/issues/119), which is closed
+(ADR-0025 parts 1-2); the
 argument, the measurements and the residuals are
 [T-17a](docs/security/threat-model.md).
 

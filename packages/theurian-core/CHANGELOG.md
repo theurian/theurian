@@ -72,8 +72,12 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   needed. The check now reads only `ENOENT` and `ENOTDIR` as absent, so any
   other `OSError` fails the purge, which taints the pointer. Graded HIGH, with
   no advisory. Core 0.6.0 installs on 3.14 and carries the unfixed check.
-  Upgrading does not taint a pointer an earlier purge left untainted, so an
-  affected installation runs `theurian index build` to replace that build. A
+  Upgrading does not taint a pointer an earlier purge left untainted, and the
+  pointer reads `purgeFailed: false`, so `theurian index status` cannot show
+  which builds are affected: every installation on Python 3.14 that ran a
+  withdrawal-replaying `theurian migrate apply` under 0.6.0 and has not rebuilt
+  since runs `theurian index build` to replace that build (the next entry's
+  audience on 3.13 overlaps this one). A
   transient fault at the build's open or first read, or at the pointer read,
   ended the purge untainted on 3.13 too; the next entry is that fix
   ([#1235](https://github.com/theurian/theurian/issues/1235)).

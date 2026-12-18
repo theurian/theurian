@@ -647,7 +647,7 @@ the pointer, exactly as ADR-0022 points 5 and 6 describe.**
    > with `EROFS`). Since #1240 a fault at the build's open or first read fails
    > the purge, and taints the pointer when the taint write succeeds; one
    > write-refusing condition can fault that read and refuse the taint write
-   > alike. Residual 2 records six cases: a request in flight when the taint is
+   > alike. Residual 2 records these cases, none of which needs two faults: a request in flight when the taint is
    > written; a refused taint write, which leaves the stale build served until a
    > rebuild and is reported `failed` with `PURGE_FAILED_UNTAINTED_REMEDY`; a
    > transient fault at the pointer read, which leaves nothing to taint and is

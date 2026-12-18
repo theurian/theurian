@@ -614,7 +614,10 @@ def test_the_canonical_read_count_is_the_ranking_length_and_so_the_withheld_coun
       read leaves nothing to taint, so once it clears the stale build stays
       served;
     * **residual #2, a refused unlink of the orphaned copy** -- it escapes the
-      purge ahead of the taint, leaving the stale build served (#1237, open).
+      purge ahead of the taint, leaving the stale build served (#1237, open);
+    * **residual #2, a faulted provenance read at ``migrate apply``'s purge gate**
+      -- it skips the purge as a benign ``untrusted-source-index`` and leaves the
+      stale build served (#1244, open).
 
     **The reverted clean build is not this test's**, and saying so is the point
     of listing the others: a clean build published by a concurrent ``theurian
