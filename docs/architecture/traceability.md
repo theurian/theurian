@@ -119,17 +119,22 @@ gets disabled entirely, which is strictly worse than a partial one.
 
 ## Queries
 
-| MCP tool | Question |
-| :-- | :-- |
-| `trace.get` | What is connected to this node? |
-| `trace.findImplementations` | What implements this spec? |
-| `trace.findTests` | What verifies it? |
-| `trace.findUnimplementedSpecs` | What did we specify and not build? |
-| `trace.findUnverifiedSpecs` | What did we build and not test? |
-| `trace.findCodeWithoutSpec` | What are we maintaining that nobody specified? |
-| `spec.getCoverage` | Which outcomes have tests? |
-| `spec.findContradictions` | Which specs disagree? |
-| `spec.findStaleImplementations` | Which code references a superseded spec? |
+Every tool below is **Planned** in `mcp-tools.md`'s
+[Specification](../protocol/mcp-tools.md#specification) and
+[Traceability](../protocol/mcp-tools.md#traceability) sections; none is callable
+today.
+
+| MCP tool | Status | Question |
+| :-- | :-- | :-- |
+| `trace.get` | Planned | What is connected to this node? |
+| `trace.findImplementations` | Planned | What implements this spec? |
+| `trace.findTests` | Planned | What verifies it? |
+| `trace.findUnimplementedSpecs` | Planned | What did we specify and not build? |
+| `trace.findUnverifiedSpecs` | Planned | What did we build and not test? |
+| `trace.findCodeWithoutSpec` | Planned | What are we maintaining that nobody specified? |
+| `spec.getCoverage` | Planned | Which outcomes have tests? |
+| `spec.findContradictions` | Planned | Which specs disagree? |
+| `spec.findStaleImplementations` | Planned | Which code references a superseded spec? |
 
 `spec.getCoverage` is only possible because specifications keep their structured
 form. Coverage means "which of these declared *outcomes* has a verifying test" —
