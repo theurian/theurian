@@ -545,7 +545,7 @@ the pointer, exactly as ADR-0022 points 5 and 6 describe.**
    > print(len(r),r)"
    > ```
    >
-   > **12** at `1a37c86`: `chunk_count`, `chunk_texts`, `holds_any_revision`,
+   > **12** at `1a37c86`, a commit on the branch of PR #498: `chunk_count`, `chunk_texts`, `holds_any_revision`,
    > `metadata`, `raptor_path`, `schema_version`, `search_dense`,
    > `search_lexical`, `search_substring`, `search_summaries`,
    > `surviving_chunks`, `texts`.

@@ -491,7 +491,7 @@ one of its recorded residuals.
 > the migration corpus this repository tracks — the 26 documents under
 > `.theurian/migrations/` and the 2 under `examples/sample-project/` — the scan
 > reports nothing: 510 author-written strings, zero findings (measured against
-> `67727eb`). The live dogfood machine's fuller corpus of 82 (those 26 plus 56
+> `67727eb`, a commit on the branch of PR #353). The live dogfood machine's fuller corpus of 82 (those 26 plus 56
 > machine-local operator notes) scans clean too, but is not reproducible from the
 > repository. What those strings needed was the detector's ULID subtraction,
 > which was already load-bearing for bodies.
