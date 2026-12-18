@@ -37,6 +37,7 @@ chunk ids and scores).
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -265,9 +266,9 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
     or else reports ``PURGE_FAILED_UNTAINTED_REMEDY``. So a raise in
     ``carry_index_secret_scan_forward`` after the swap reports a failure while the
     clean copy is served: a false failure, in the safe direction. The ``except``
-    arm's own ``_discard(orphan)`` runs ahead of the taint and is not caught, so a
-    refused unlink escapes the purge untainted (#1237, open); so does a taint that
-    raises again inside the ``except`` arm's own ``_failed``.
+    arm's own ``_discard(orphan)`` is caught, so a refused unlink strands the copy
+    and no longer skips the taint or the report (#1237). A taint that raises again
+    inside the ``except`` arm's own ``_failed`` still escapes the purge.
     """
     if not withdrawal_candidates:
         return WithdrawalPurge(published=False, reason=NO_WITHDRAWAL)
@@ -426,8 +427,11 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
             # `derive_purged` cleans its own partial output; this is the *complete*
             # copy left when the pointer write failed after it. Symmetric with the
             # `removed == 0` path, so a failed swap never strands a build `gc` will
-            # not reap (its id sorts above the published one).
-            _discard(orphan)
+            # not reap (its id sorts above the published one). A refused unlink
+            # strands the copy, which `gc` does not reap either; it holds no
+            # withdrawn rows, so that costs disk, not disclosure.
+            with contextlib.suppress(OSError):
+                _discard(orphan)
         # The stale build is still published and may still hold the withdrawn rows,
         # so taint its pointer: the serve path stands a tainted build aside whole
         # rather than ranking visible rows against text no caller may read, and a
