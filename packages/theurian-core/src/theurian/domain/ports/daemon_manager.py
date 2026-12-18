@@ -109,6 +109,10 @@ class DaemonManager(Protocol):
 
         An existing unit or plist with different contents is backed up and the
         difference reported, never silently overwritten (SEC-18).
+
+        Raises:
+            ServiceCommandError: A registration command did not exit 0. The one
+                excuse is a launchd bootout of a job that reads as not loaded.
         """
         ...
 

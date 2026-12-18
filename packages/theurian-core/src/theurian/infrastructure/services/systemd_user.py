@@ -393,8 +393,10 @@ WantedBy=default.target
         temporary.write_text(wanted, encoding="utf-8")
         temporary.replace(self.unit_path)
 
-        self._runner.run(["systemctl", "--user", "daemon-reload"])
-        self._runner.run(["systemctl", "--user", "enable", UNIT_NAME])
+        reload = ["systemctl", "--user", "daemon-reload"]
+        raise_unless_ok(reload, self._runner.run(reload))
+        enable = ["systemctl", "--user", "enable", UNIT_NAME]
+        raise_unless_ok(enable, self._runner.run(enable))
         await self.start()
 
     def enable_lingering(self) -> str:

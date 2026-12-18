@@ -1,4 +1,4 @@
-"""#1177: a refused restart, stop or deregistration is not reported as done.
+"""#1177, #1194: a refused restart, stop, deregistration or install is not reported as done.
 
 The real adapters over a fake runner, and ``FakeService`` where the method
 itself raises. ``SubprocessRunner.run`` is refused for every test here, so a
@@ -7,8 +7,10 @@ patch that misses fails the test instead of reaching ``launchctl`` (#1184).
 
 from __future__ import annotations
 
+import asyncio
 import errno
 import json
+import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, override
@@ -17,13 +19,18 @@ import pytest
 from fakes.setup import FakeService
 from typer.testing import CliRunner
 
+from theurian.application.setup_service import SetupRequest, SetupService
 from theurian.cli.main import app
-from theurian.domain.ports.daemon_manager import DaemonManager
+from theurian.domain.ports.daemon_manager import DaemonManager, ServiceCommandError
+from theurian.domain.setup import SetupState, StepId, StepOutcome
 from theurian.infrastructure.secrets.file_store import TOKEN_KEY
 from theurian.infrastructure.services.launchagent import LaunchAgentManager
 from theurian.infrastructure.services.runner import CommandResult, SubprocessRunner
 from theurian.infrastructure.services.systemd_user import SystemdUserManager
 from theurian.security.tokens import describe
+
+sys.path.append(str(Path(__file__).parent))
+from test_setup_partial_failure import _context
 
 pytestmark = pytest.mark.integration
 
@@ -371,3 +378,83 @@ def test_a_refused_bootout_is_excused_only_by_reading_the_job_as_not_loaded(
     assert result.exit_code == 0, result.stderr
     [warning] = json.loads(result.stdout)["warnings"]
     assert warning.startswith("`launchctl bootout")
+
+
+_LOADED = _RUNNING["launchctl print"]
+_BUS = CommandResult(exit_code=1, stderr="Failed to connect to bus")
+
+
+def _install(manager: LaunchAgentManager | SystemdUserManager) -> None:
+    asyncio.run(manager.install(port=7419, data_directory="/d"))
+
+
+def _halted_detail(home: Path, adapter: Adapter, replies: Mapping[str, CommandResult]) -> str:
+    runner = _Runner(replies)
+    service = adapter(executable=str(home / "bin" / "theurian"), home=home / "home", runner=runner)
+    report = SetupService(_context(home, service=service)).run(SetupRequest())
+    step = report.step(StepId.DAEMON_SERVICE)
+    assert report.state is SetupState.HALTED
+    assert step is not None
+    assert step.outcome is StepOutcome.FAILED
+    return step.detail
+
+
+def test_a_refused_bootstrap_makes_install_raise_naming_the_bootstrap(home: Path) -> None:
+    runner = _Runner({"launchctl bootstrap": _REFUSED})
+    manager = LaunchAgentManager(executable="/x/theurian", home=home, runner=runner)
+
+    with pytest.raises(
+        ServiceCommandError, match=rf"`launchctl bootstrap .*` exited 5: {_REFUSAL}"
+    ):
+        _install(manager)
+
+
+def test_setup_halts_on_a_refused_launchd_bootstrap(home: Path) -> None:
+    detail = _halted_detail(home, LaunchAgentManager, {"launchctl bootstrap": _REFUSED})
+
+    assert "launchctl bootstrap" in detail
+    assert _REFUSAL in detail
+
+
+@pytest.mark.parametrize("printed", [_LOADED, _TIMED_OUT], ids=["print-loaded", "print-timed-out"])
+def test_a_refused_bootout_is_excused_only_by_reading_the_job_as_not_loaded_on_install(
+    home: Path, printed: CommandResult
+) -> None:
+    runner = _Runner({"launchctl bootout": _REFUSED, "launchctl print": printed})
+    manager = LaunchAgentManager(executable="/x/theurian", home=home, runner=runner)
+
+    with pytest.raises(ServiceCommandError, match=rf"`launchctl bootout .*` exited 5: {_REFUSAL}"):
+        _install(manager)
+
+    assert not any("bootstrap" in command for command in runner.ran)
+
+
+def test_installing_where_launchd_never_loaded_the_label_runs_bootout_print_bootstrap_kickstart(
+    home: Path,
+) -> None:
+    runner = _Runner(_UNKNOWN_TO_LAUNCHD)
+    manager = LaunchAgentManager(executable="/x/theurian", home=home, runner=runner)
+
+    _install(manager)
+
+    verbs = [command.split()[1] for command in runner.ran]
+    assert verbs == ["bootout", "print", "bootstrap", "kickstart"]
+
+
+@pytest.mark.parametrize("failing", ["daemon-reload", "enable"])
+def test_a_refused_systemd_registration_step_makes_install_raise_naming_it(
+    home: Path, failing: str
+) -> None:
+    manager = SystemdUserManager(
+        executable="/x/theurian", home=home, runner=_Runner({failing: _REFUSED})
+    )
+
+    with pytest.raises(ServiceCommandError, match=rf"`systemctl --user {failing}.*` exited 5"):
+        _install(manager)
+
+
+def test_setup_halts_on_a_refused_systemd_enable(home: Path) -> None:
+    detail = _halted_detail(home, SystemdUserManager, {"enable": _BUS})
+
+    assert "systemctl --user enable" in detail
+    assert "Failed to connect to bus" in detail

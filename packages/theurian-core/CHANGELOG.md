@@ -857,8 +857,31 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     `warnings`, unless launchd reads the job as not loaded or, on systemd, no
     unit file was present. The definition is still removed. Where nothing is
     loaded the output is as before.
-  - Not changed: `daemon start`, and `setup`'s install, still discard their
-    command results ([#1194](https://github.com/theurian/theurian/issues/1194)).
+  - Not changed: `daemon start` still discards its command result
+    ([#1217](https://github.com/theurian/theurian/issues/1217)). `setup`'s
+    install now reads the results of its registration commands, launchd's
+    `bootout` and `bootstrap` and systemd's `daemon-reload` and `enable`; see
+    the next entry.
+
+- **`setup` no longer reads a refused service registration as registered**
+  ([#1194](https://github.com/theurian/theurian/issues/1194)). Install
+  discarded the answers to launchd's `bootout` and `bootstrap` and to systemd's
+  `daemon-reload` and `enable`, so a refusal left daemon-service reading as
+  registered, and the whole run as converged while an older daemon still
+  answered the health probe, exactly as if every command had been accepted.
+  - A refused `bootstrap`, `daemon-reload` or `enable` now halts the run:
+    daemon-service fails, and its detail names the command, its exit code and
+    its output.
+  - A refused launchd `bootout` is excused only when `launchctl print` reads the
+    job as not loaded, which is a fresh install. Any other answer, a timeout
+    included, halts before the `bootstrap`.
+  - Unchanged: where every command is accepted the output is as before, and an
+    identical definition still only starts the service.
+  - Not changed: `daemon start`, and the start that `setup`'s install issues
+    after registering, discard the start command's result
+    ([#1217](https://github.com/theurian/theurian/issues/1217)), and a later
+    `setup` reads the definition a refused run left behind as registered
+    ([#1218](https://github.com/theurian/theurian/issues/1218)).
 
 - **`review build` and `review ingest` name a record under `.theurian/review`
   that the read walk refuses, and say how to cure it**
