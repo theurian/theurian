@@ -337,8 +337,8 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
         # `.building` name and `os.replace`s into position, so a file under the
         # final name is complete by construction. The single index-writer
         # interface ADR-0018 point 1 still owes the index is entangled with this
-        # purge -- both are "productions of a new build" -- and is owed,
-        # unscheduled, in issue #439.
+        # purge -- both are "productions of a new build" -- and no phase owns it;
+        # the analysis is on issue #439, closed 2026-09-05 by the tracker sweep.
         #
         # This said "issue #15's follow-through" until 2026-09-01, and there is no
         # such tracker: #15 closed on 2026-08-10 (`66a43ae`) by shipping the

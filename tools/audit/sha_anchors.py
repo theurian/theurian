@@ -352,8 +352,8 @@ def _landed_verdict(root: Path, token: str, reference: str) -> str:
 #: A hex-looking English word stays here rather than being filtered out of the
 #: key, so the filter cannot quietly widen.
 CLASSIFIED: Final[tuple[tuple[str, str, int, str, str], ...]] = (
-    # -- Three real commits that are not on `main`, in four documents ---------
-    # GitHub's commit API returns each of these three; a clone of `main` cannot
+    # -- Two real commits that are not on `main`, in two documents -------------
+    # GitHub's commit API returns each of these two; a clone of `main` cannot
     # resolve them, and none is an ancestor of `origin/main`. They are pre-squash
     # branch commits, which is what makes the anchor uncheckable for a reader who
     # cloned the repository -- #463's class. The two ADR-0008 members known when
@@ -368,27 +368,12 @@ CLASSIFIED: Final[tuple[tuple[str, str, int, str, str], ...]] = (
         "A dated count anchored to a branch commit.",
     ),
     (
-        "1a37c86",
-        "docs/adr/0024-a-purge-is-a-build.md",
-        1,
-        "DANGLING, #463",
-        "The same token, the same count, a second document. Two rows rather than one, "
-        "because a token-keyed ledger absorbs the second.",
-    ),
-    (
         "857d3b0",
         "docs/adr/0029-review-findings-are-governed-knowledge.md",
         2,
         "DANGLING, #463",
         "Arrived at the #504 merge seam (2026-09-03): slice-3's ADR-0029 demonstration "
         "record anchors to a pre-squash branch commit of that PR.",
-    ),
-    (
-        "67727eb",
-        "docs/adr/0027-accept-validates-before-it-moves.md",
-        1,
-        "DANGLING, #463",
-        "A corpus count anchored to a branch commit.",
     ),
     # -- Eight tokens that are not object ids at all --------------------------
     # `git cat-file -t` finds no object for any of them, and reading the sentence

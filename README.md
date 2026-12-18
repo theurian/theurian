@@ -244,12 +244,12 @@ records that an issue for the control itself is still owed).
 CLI and the migration engine and nothing that can serve
 ([ADR-0014](docs/adr/0014-dependency-pinning-and-pre-1-0-isolation.md) explains
 why the split is deliberate). `[all]` also works and is what a contributor
-checkout installs; measured, it adds 14 distributions — `sqlite_vec`, the
-OpenTelemetry stack and their dependencies — that no module under `src/` imports,
-so it buys nothing here yet. `--python 3.13` makes the interpreter explicit: Core
-requires 3.13, and `uv tool install 'theurian[all]'` was observed failing on a
-machine whose default `python3` is 3.9, under a `pre-releases weren't enabled`
-hint that is not the cause. Passing the version is the way past it.
+checkout installs; it adds `sqlite_vec`, the OpenTelemetry stack and their
+dependencies, which no module under `src/` imports, so it buys nothing here
+yet. `--python 3.13` makes the interpreter explicit: Core requires 3.13, and
+`uv tool install 'theurian[all]'` was observed failing on a machine whose
+default `python3` is 3.9, under a `pre-releases weren't enabled` hint that is
+not the cause. Passing the version is the way past it.
 `--prerelease=allow` is not, and it would widen what uv accepts across every
 dependency rather than fixing this.
 

@@ -136,6 +136,14 @@ form. Coverage means "which of these declared *outcomes* has a verifying test" â
 and the outcomes have to still exist as data
 ([ADR-0010](../adr/0010-three-layer-knowledge-model.md)).
 
+> **Amended 2026-12-18 ([#1233](https://github.com/theurian/theurian/issues/1233)).**
+> This paragraph is the design, not shipped behaviour. No shipped MCP tool or
+> CLI command answers `spec.getCoverage`; in `src/` the name appears only in
+> docstrings. A `Specification` that `theurian migrate apply` registers carries
+> no structured form: `application/migration_engine.py` builds it without
+> `structured`, and the field defaults to an empty dict
+> (`domain/specification.py`).
+
 ## Where edges come from
 
 ```mermaid

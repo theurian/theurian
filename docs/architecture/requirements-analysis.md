@@ -51,6 +51,12 @@ Identifiers (`FR-*`) are stable and referenced from ADRs, tests, and issues.
 | FR-S5 | Verify the checksum of every source file referenced by a migration. |
 | FR-S6 | Refuse to read any source file outside the Project root, including via symlink. |
 
+> **Amended 2026-12-18 ([#1068](https://github.com/theurian/theurian/issues/1068)).**
+> FR-S3's "for every canonical document" is not universal. INV-8 in
+> `domain/knowledge.py` exempts a revision labelled `authored-in-theurian`,
+> which then needs no `SourceAnchor`
+> ([ADR-0010](../adr/0010-three-layer-knowledge-model.md), amended 2026-12-18).
+
 ### 1.4 Retrieval
 
 | ID | Requirement |
@@ -1112,6 +1118,12 @@ flowchart LR
 > provenance relation, not a write path. The only write path into the canonical
 > store is a migration applied by `theurian migrate apply`.
 
+> **Amended 2026-12-18 ([#1068](https://github.com/theurian/theurian/issues/1068)).**
+> The "every record anchors back to" edge is not universal. INV-8 in
+> `domain/knowledge.py` exempts a revision labelled `authored-in-theurian`,
+> which then needs no `SourceAnchor`
+> ([ADR-0010](../adr/0010-three-layer-knowledge-model.md), amended 2026-12-18).
+
 Layer rules:
 
 1. The Source Layer is never rewritten by Theurian. It is read, hashed, and anchored.
@@ -1121,6 +1133,13 @@ Layer rules:
    is a projection, not a conversion.
 5. Anything under `.theurian/generated/` is a projection of the Index or Canonical
    layer and is git-ignored.
+
+> **Amended 2026-12-18 ([#1233](https://github.com/theurian/theurian/issues/1233)).**
+> Rule 4 is the design, not shipped behaviour. A revision `theurian migrate
+> apply` writes carries no `structured`, and nothing stores or indexes the text
+> projection that ingestion builds in memory
+> ([ADR-0010](../adr/0010-three-layer-knowledge-model.md) and
+> [ADR-0020](../adr/0020-deterministic-text-projection.md), as amended).
 
 ---
 

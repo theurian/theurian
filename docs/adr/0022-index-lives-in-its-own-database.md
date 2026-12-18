@@ -197,6 +197,10 @@ Still owed, with the milestone that will satisfy it:
   is FTS5's collection statistics and those count rows a tombstone leaves in
   place.
 
+  > **Amended 2026-12-18 ([#986](https://github.com/theurian/theurian/issues/986)).**
+  > This bullet's heading names #439 for the index's writer discipline. No phase
+  > owns it; the analysis is on #439, closed 2026-09-05 by the tracker sweep.
+
   So blue/green has to answer a question this ADR has not been asked yet:
   whether a purge produces a new build and swaps the pointer — which makes it an
   ordinary build under points 5 and 6, at the cost of rewriting the whole file
@@ -242,3 +246,7 @@ Still owed, with the milestone that will satisfy it:
   > [#439](https://github.com/theurian/theurian/issues/439) — where ADR-0018's
   > matching bullet was repointed on 2026-08-31
   > ([#436](https://github.com/theurian/theurian/issues/436)).
+
+  > **Amended 2026-12-18 ([#986](https://github.com/theurian/theurian/issues/986)).**
+  > The repoint above names #439 for the index's writer discipline. No phase
+  > owns it; the analysis is on #439, closed 2026-09-05 by the tracker sweep.
