@@ -144,6 +144,16 @@ The authority rules:
 - `tests/integration/test_ingestion.py::test_every_document_carries_an_anchor`
   and `tests/unit/test_domain_invariants.py::test_revision_authored_in_theurian_needs_no_anchor`
   — INV-8, both branches.
+
+  > **Amended 2026-12-18 ([#1068](https://github.com/theurian/theurian/issues/1068)).**
+  > `test_every_document_carries_an_anchor` is not one of INV-8's branches: it
+  > asserts the commit, repository and path of the anchor an in-memory
+  > ingestion document carries, and INV-8 is checked when a revision is built.
+  > INV-8's rejecting branch is
+  > `tests/unit/test_domain_invariants.py::test_revision_without_anchor_or_marker_is_rejected`,
+  > which builds a revision with no anchor and no `authored-in-theurian` label
+  > and expects the "no source anchor" refusal.
+
 - `tests/unit/test_project_and_traceability.py::test_gitignore_block_covers_every_derived_location`
   — every derived location, `.theurian/generated/` included, is covered by the
   block `theurian init` writes.
