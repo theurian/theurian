@@ -1066,8 +1066,8 @@ team decision.
 `Clock` and `IdGenerator` are ports for a reason: without them, "same inputs ⇒
 same `state_hash`" cannot be asserted in a test.
 
-Every port ships a deterministic fake in `tests/fakes/`. **No test in this
-repository may call an external network service.**
+Every port ships a deterministic fake in `tests/fakes/`. **No test may
+need an external network service to pass.**
 
 ---
 

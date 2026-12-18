@@ -18,9 +18,9 @@ know before your first pull request.
 3. **One topic per pull request.** Separate branches for separate concerns.
    A refactor, a bug fix, and a feature are three pull requests.
 4. **No test needs an external API, a network or an account to pass.** Every
-   port has a deterministic fake. The one live test,
-   `test_github_adapter_e2e.py` (marked `e2e`), reads the public repository
-   through an authenticated `gh` and skips without one. A contribution that
+   port has a deterministic fake. The live tests in
+   `test_github_adapter_e2e.py` (marked `e2e`) read the public repository
+   through an authenticated `gh` and skip without one. A contribution that
    needs a paid API key to test is a contribution most people cannot review
    ([ADR-0009](docs/adr/0009-no-llm-vendor-lock-in.md)).
 
