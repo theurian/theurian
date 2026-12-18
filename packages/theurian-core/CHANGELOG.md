@@ -883,10 +883,11 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     `setup` reads the definition a refused run left behind as registered
     ([#1218](https://github.com/theurian/theurian/issues/1218)).
 
-- **A Linux host with `systemctl` but no systemd user manager no longer gets a
-  service manager** ([#1223](https://github.com/theurian/theurian/issues/1223)).
+- **A Linux host whose PID 1 is not systemd, typically a container, no longer
+  gets a service manager** ([#1223](https://github.com/theurian/theurian/issues/1223)).
   `is_supported` read every answer from `systemctl --user is-system-running`
-  except exit 127 as a manager, so such a host was treated as a systemd host:
+  except exit 127 as a manager, so a host with `systemctl` but no running
+  systemd was treated as a systemd host:
   `setup` wrote a unit that could never start and reported daemon-service as
   registered, `daemon status` answered from that unit, and `daemon start` asked
   systemctl to start it.
@@ -898,6 +899,9 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     answer `offline`; a real manager answers `running`, or `degraded` when a
     unit has failed, and still counts as one. WSL without systemd was not
     measured.
+  - A unit an earlier `setup` wrote on such a host (as at `core-v0.6.0`) is not
+    removed by `uninstall`, which acts on a service manager only when one is
+    detected; remove `~/.config/systemd/user/theurian.service` by hand.
 
 - **`review build` and `review ingest` name a record under `.theurian/review`
   that the read walk refuses, and say how to cure it**

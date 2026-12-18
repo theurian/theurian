@@ -192,12 +192,11 @@ class SystemdUserManager:
     def is_supported(self) -> bool:
         """Whether this machine has a systemd user manager.
 
-        ``is-system-running`` answers ``offline`` with exit 1 where no user
-        manager runs (measured in containers whose PID 1 is not systemd, on
-        systemd 249, 252 and 255; #1223). A degraded real manager also exits 1,
-        so the exit code cannot answer; the state on stdout does. Exit 127 is a
-        ``systemctl`` that cannot be executed. WSL without systemd was not
-        measured.
+        ``is-system-running`` answers ``offline`` with exit 1 where systemd is
+        not PID 1 (measured in containers, on systemd 249, 252 and 255;
+        #1223). A degraded real manager also exits 1, so the exit code cannot
+        answer; the state on stdout does. Exit 127 is a ``systemctl`` that is
+        not found when run. WSL without systemd was not measured.
         """
         if self._runner.which("systemctl") is None:
             return False
