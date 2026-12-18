@@ -380,7 +380,6 @@ def test_a_refused_bootout_is_excused_only_by_reading_the_job_as_not_loaded(
     assert warning.startswith("`launchctl bootout")
 
 
-#: #1194: `install` raises when the service manager refuses, and does not read as registered.
 _LOADED = _RUNNING["launchctl print"]
 _BUS = CommandResult(exit_code=1, stderr="Failed to connect to bus")
 
@@ -455,9 +454,7 @@ def test_a_refused_systemd_registration_step_makes_install_raise_naming_it(
 
 
 def test_setup_halts_on_a_refused_systemd_enable(home: Path) -> None:
-    detail = _halted_detail(
-        home, SystemdUserManager, {"enable": _BUS, "is-active": _RUNNING["is-active"]}
-    )
+    detail = _halted_detail(home, SystemdUserManager, {"enable": _BUS})
 
     assert "systemctl --user enable" in detail
     assert "Failed to connect to bus" in detail
