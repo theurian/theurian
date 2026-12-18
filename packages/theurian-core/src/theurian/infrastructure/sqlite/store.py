@@ -1129,9 +1129,9 @@ class SqliteWriter:
     lists the sites that have to hold it. The exclusion is not decoration: the
     key without it matches this very line, so the docstring would count itself as
     a call site. That is ADR-0018's guarantee held by convention
-    at each call site, per its Milestone 5 amendment; the single interface the
-    ADR leaves owed is tracked in
-    https://github.com/theurian/theurian/issues/439.
+    at each call site, per its Milestone 5 amendment. No phase owns the single
+    interface the ADR leaves owed; the analysis is on #439, closed 2026-09-05 by
+    the tracker sweep.
 
     Revisions are the append-only part (INV-1), not the class: see
     :meth:`append_revision`, and :meth:`remove_relation` and

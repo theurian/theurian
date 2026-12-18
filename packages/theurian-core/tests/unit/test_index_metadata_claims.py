@@ -1429,10 +1429,13 @@ def test_adr_0024_does_not_reassert_that_neither_metadata_column_is_read() -> No
     quotation would report the fix as the defect; skipping the paragraph closed
     that at the cost of a blind spot the size of the note, which round-one
     mutation A7 walked straight into, and excising every quoted span left a
-    smaller one that round two's E1 walked into in turn. The served corpus twin
-    ``.theurian/knowledge/architecture/a-purge-is-a-build.<ulid>.md`` still
-    carries the retracted sentence byte-identically by design (#199 unit C),
-    which is why this is not a repo-wide walk either way.
+    smaller one that round two's E1 walked into in turn. ADR-0024's corpus twin,
+    ``.theurian/knowledge/architecture/a-purge-is-a-build.<ulid>.md``, has a
+    **seed** revision, ``01M0D5H5660KXHS75NEM4BMR1X``, that still asserts the
+    retracted sentence: it is superseded but stays tracked, and
+    ``test_dogfood_corpus_governance.py::test_every_pinned_body_is_byte_identical_to_its_source_anchor_commit``
+    holds it byte-identical to its source anchor commit. That is why this is not
+    a repo-wide walk either way.
 
     The note count below is the exclusion's own control, and Decision point 2 is
     the only region this module scans, so counting inside it is counting

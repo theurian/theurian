@@ -617,8 +617,8 @@ def test_the_canonical_read_count_is_the_ranking_length_and_so_the_withheld_coun
     build`` and reverted by the non-atomic taint write leaves a pointer still
     carrying ``purgeFailed: true``, so the serve path stands that build aside and
     no ranking reaches this gate at all. T-17a records it **SAFE-direction, no
-    disclosure**, a recorded MEDIUM deferred to the derived index's
-    single-writer contract (#439).
+    disclosure**, an accepted residual with no owner by design: no phase owns
+    the compare-and-swap pointer write that would close it.
 
     **"A purge that failed" is no longer one of them, and this docstring said it
     was until PR #498's round-one review.** GHSA-97q9-xxfg-33r6 inverted it:

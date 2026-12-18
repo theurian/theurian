@@ -71,6 +71,12 @@ flowchart LR
 > provenance relation, not a write path. The only write path into the canonical
 > store is a migration applied by `theurian migrate apply`.
 
+> **Amended 2026-12-18 ([#1068](https://github.com/theurian/theurian/issues/1068)).**
+> The "every record anchors to" edge is not universal. INV-8 in
+> `domain/knowledge.py` exempts a revision labelled `authored-in-theurian`,
+> which then needs no `SourceAnchor`
+> ([ADR-0010](../adr/0010-three-layer-knowledge-model.md), amended 2026-12-18).
+
 - **Source** is never rewritten by Theurian — only read, hashed, and anchored.
 - **Canonical** is the only layer citable as team knowledge.
 - **Index** is disposable. Deleting it must lose nothing.
@@ -80,6 +86,13 @@ keeps its operations and schemas; the text rendering is a projection alongside
 them, not a replacement. Flattening everything to prose would remove exactly the
 fields that coverage and drift detection read.
 ([ADR-0010](../adr/0010-three-layer-knowledge-model.md))
+
+> **Amended 2026-12-18 ([#1233](https://github.com/theurian/theurian/issues/1233)).**
+> This paragraph is the design, not shipped behaviour. A revision `theurian
+> migrate apply` writes carries no `structured`, and nothing stores or indexes
+> the text projection that ingestion builds in memory
+> ([ADR-0010](../adr/0010-three-layer-knowledge-model.md) and
+> [ADR-0020](../adr/0020-deterministic-text-projection.md), as amended).
 
 ## Where state lives
 

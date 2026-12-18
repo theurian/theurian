@@ -245,9 +245,9 @@ corrected bullets" to mean "every bullet the repoint touched".
 
 **What the prose halves enforce.**
 
-- Each bullet still names :data:`LIVE_OWNER` -- the link, not a bare ``#439``, so
-  the owner stays findable. Same rule and same reason as :data:`TRACKED_BY` on
-  the NFS exclusion.
+- Each bullet still names :data:`ANALYSIS_LINK` -- the link, not a bare ``#439``,
+  so the record stays findable: #439 is closed, no phase owns the work, and its
+  analysis is the record. Same rule as :data:`TRACKED_BY` on the NFS exclusion.
 - No mention of the closed tracker inside those bullets stands unretracted. The
   discriminator is sentence-level and mirrors
   :func:`_detection_claims_without_denial`: a ``#15`` whose own sentence marks it
@@ -342,8 +342,8 @@ and its ``..._publishes_more_than_one_write_method`` complement, both of which
 read the live Protocol. It is cited rather than duplicated here: a second copy of
 that derivation is the failure mode ``write_lock_claims.py`` exists to prevent.
 
-**The tracker facts have no fact side at all.** That #15 is closed, that #439 is
-open and carries no milestone, and that "twelve" was the figure written at
+**The tracker facts have no fact side at all.** That #15 is closed, that #439
+was closed on 2026-09-05 by the tracker sweep, and that "twelve" was the figure written at
 ``f665ecf`` are properties of a tracker and of history, not of this source tree,
 so nothing here can read them -- the same disclaimer the "no probe is planned"
 half carries above. The prose alone holds them.
@@ -372,7 +372,7 @@ which is the one form of a written number this file set accepts.
 **Eight correction paragraphs are pinned, because deleting one is how a
 corrected claim comes back for free.** Every bullet scan above is keyed on what a
 bullet *asserts*, while a correction note carries the *retraction* -- so removing
-a note leaves the bullet head's ``(owed, #439)`` satisfying :data:`LIVE_OWNER`
+a note leaves the bullet head's ``(owed, #439)`` satisfying :data:`ANALYSIS_LINK`
 and the closed-tracker scan passing over a bullet that retracts nothing. Seven of
 the eight were measured deletable before they were pinned: three in #446's first
 review round, three in its second -- the Neutral point's NFR-4 amendment heading
@@ -731,10 +731,11 @@ POINT_1_BULLET: Final = "nothing holds point 1"
 INDEX_CONTRACT_BULLET: Final = "the derived index has no single-writer contract at all"
 CORRECTED_BULLETS: Final = (POINT_1_BULLET, INDEX_CONTRACT_BULLET)
 
-#: The live owner of the owed single-writer work, as the link rather than the
-#: bare ``#439``. Same rule as :data:`TRACKED_BY`: owed work whose owner is not
-#: reachable from the record is work nobody can find again.
-LIVE_OWNER: Final = "issues/439"
+#: The link the owed single-writer bullets carry, rather than the bare ``#439``.
+#: #439 is closed and no phase owns the work; its analysis is the record. Same
+#: rule as :data:`TRACKED_BY`: owed work whose record is not reachable from the
+#: ADR is work nobody can find again.
+ANALYSIS_LINK: Final = "issues/439"
 
 
 class CorrectionNote(NamedTuple):
@@ -763,7 +764,7 @@ class CorrectionNote(NamedTuple):
 #: branch and was pinned with it. The bullet scans are the reason: they
 #: are keyed on what a bullet *asserts*, and a correction note carries the
 #: retraction rather than the assertion, so the bullet head's ``(owed, #439)``
-#: alone satisfies :data:`LIVE_OWNER` and the closed-tracker scan passes over a
+#: alone satisfies :data:`ANALYSIS_LINK` and the closed-tracker scan passes over a
 #: bullet that no longer retracts anything.
 #:
 #: **Presence alone was not enough either, and that is the second round's other
@@ -822,7 +823,7 @@ CORRECTION_NOTES: Final[dict[str, CorrectionNote]] = {
             "the Milestone-5 amendment's standing `#15` cite loses its retraction, so the "
             "ADR hands owed work to a closed tracker with nothing marking it dead"
         ),
-        load_bearing=(LIVE_OWNER, "left standing rather than rewritten"),
+        load_bearing=(ANALYSIS_LINK, "left standing rather than rewritten"),
     ),
     "the count above said": CorrectionNote(
         resurrects=(
@@ -866,7 +867,7 @@ CORRECTION_NOTES: Final[dict[str, CorrectionNote]] = {
             "`theurian index build is today its only writer` is resurrected, in a section "
             "whose own paragraph predicts the second writer that has since landed"
         ),
-        load_bearing=("application/withdrawal_purge.py", LIVE_OWNER),
+        load_bearing=("application/withdrawal_purge.py", ANALYSIS_LINK),
     ),
 }
 
@@ -892,9 +893,9 @@ CORRECTION_NOTES: Final[dict[str, CorrectionNote]] = {
 #:   :func:`test_every_lock_in_the_package_belongs_to_one_of_the_two_known_families`,
 #:   which go RED the day an index write lock lands -- inside the API reach
 #:   :data:`KNOWN_LOCK_FAMILIES` states. The eleven-writable-opens clause is
-#:   **not pinned anywhere**: it is an anchored measurement, and the census pin
-#:   that would hold it is owed to
-#:   https://github.com/theurian/theurian/issues/439. So this blockquote's
+#:   **not pinned anywhere**: it is an anchored measurement, and no phase owns
+#:   the census pin that would hold it; the analysis is on #439, closed
+#:   2026-09-05 by the tracker sweep. So this blockquote's
 #:   deletion is green partly by design and partly by that gap;
 #: - the 2026-09-01 #140 reconciliation under the NFR-4 bullet, which answers
 #:   "it belongs with the same blue/green work" by naming ADR-0024 points 6 and 7
@@ -1219,7 +1220,7 @@ _LOWERCASE_REQUIRED: Final[dict[str, tuple[str, ...]]] = {
     "CORRECTION_NOTES load_bearing": tuple(
         fragment for note in CORRECTION_NOTES.values() for fragment in note.load_bearing
     ),
-    "LIVE_OWNER": (LIVE_OWNER,),
+    "ANALYSIS_LINK": (ANALYSIS_LINK,),
     "POINT_1_REMEASUREMENT": POINT_1_REMEASUREMENT,
     "POINT_2_BOUNDARY": POINT_2_BOUNDARY,
     "POSITIVE_CONSEQUENCE": (POSITIVE_CONSEQUENCE,),
@@ -2527,7 +2528,7 @@ def test_every_correction_blockquote_is_still_in_the_record() -> None:
     Presence pins, and they hold what no scan below can. Every bullet scan in this
     module is keyed on what a bullet *asserts*; a correction note carries the
     *retraction*, so deleting one leaves the bullet head's ``(owed, #439)``
-    satisfying :data:`LIVE_OWNER` and the closed-tracker scan passing over a
+    satisfying :data:`ANALYSIS_LINK` and the closed-tracker scan passing over a
     bullet that no longer retracts anything. #446's three review rounds measured
     exactly that, seven times: the three notes in the first round, in the second
     the NFR-4 amendment heading and the Milestone-5 amendment's two opening
@@ -2907,26 +2908,27 @@ def test_both_corrected_compliance_bullets_name_the_live_owner_of_the_owed_work(
     document in.
 
     The link is required rather than the bare ``#439``, for the reason
-    :data:`TRACKED_BY` is required of the NFS bullet: owed work whose owner is not
-    reachable from the record is work nobody finds again.
+    :data:`TRACKED_BY` is required of the NFS bullet: owed work whose record is not
+    reachable from the ADR is work nobody finds again. #439 is closed and no phase
+    owns the work; the test name's "live owner" predates that closure.
 
-    **"Names the live owner" is carried by this half and the next one together.**
-    Neither the owner phrase nor its position is matched here, because grammar
-    that is pinned has a next grammar; what makes ``#439`` the *owner* rather than
-    a passing mention is that no cite of the closed tracker stands beside it
+    **"Names #439" is carried by this half and the next one together.**
+    Neither the pointer phrase nor its position is matched here, because grammar
+    that is pinned has a next grammar; what makes ``#439`` the bullet's *pointer*
+    rather than a passing mention is that no cite of ``#15`` stands beside it
     unretracted, and that is what the negative half asserts.
     """
-    _assert_the_keys_are_lowercase("CORRECTED_BULLETS", "LIVE_OWNER")
+    _assert_the_keys_are_lowercase("CORRECTED_BULLETS", "ANALYSIS_LINK")
 
     text = ADR_0018.read_text(encoding="utf-8")
 
     unowned = sorted(
-        key for key in CORRECTED_BULLETS if LIVE_OWNER not in _corrected_bullet(text, key)
+        key for key in CORRECTED_BULLETS if ANALYSIS_LINK not in _corrected_bullet(text, key)
     )
 
     assert not unowned, (
-        f"these owed bullets no longer name `{LIVE_OWNER}`, the live owner of the "
-        f"single-writer work: {unowned}"
+        f"these owed bullets no longer name `{ANALYSIS_LINK}`, the closed issue whose "
+        f"analysis is the record of the single-writer work no phase owns: {unowned}"
     )
 
 
@@ -3124,8 +3126,8 @@ def test_no_index_write_path_module_takes_a_lock() -> None:
 
     assert not found, (
         f"the index write path now takes a lock: {found}. ADR-0018's index bullet "
-        f"must stop saying there is no index write lock, and the work it hands to "
-        f"{LIVE_OWNER} has moved"
+        f"must stop saying there is no index write lock, and the work no phase owns "
+        f"(analysis on {ANALYSIS_LINK}) has moved"
     )
 
 
@@ -3373,7 +3375,7 @@ def test_every_lock_in_the_package_belongs_to_one_of_the_two_known_families() ->
         f"a lock arrived outside {STATE_DATABASE_LOCK} and {SINGLE_INSTANCE_LOCK}: "
         f"{unclassified}. Three remedies, and they are not interchangeable. (1) If it "
         f"is an index write lock, ADR-0018's Compliance bullet must stop saying there "
-        f"is none and the work it hands to {LIVE_OWNER} has landed; ADR-0024 point 4's "
+        f"is none and the work no phase owns ({ANALYSIS_LINK}) has landed; ADR-0024 point 4's "
         f"index single-writer claim has to be re-decided against it rather than "
         f"corrected as pending. (2) If it is a lock of some other kind, classify the "
         f"file in `KNOWN_LOCK_FAMILIES` with the reason. (3) If it is not a lock at "

@@ -22,6 +22,11 @@
   owed and unscheduled, tracked in
   [#439](https://github.com/theurian/theurian/issues/439).
 
+> **Amended 2026-12-18 ([#986](https://github.com/theurian/theurian/issues/986)).**
+> The **Narrows** line above says ADR-0018's contract is tracked in #439. No
+> phase owns that contract; the analysis is on #439, closed 2026-09-05 by the
+> tracker sweep.
+
 ## Context
 
 [ADR-0022](0022-index-lives-in-its-own-database.md) closes by asking a question
@@ -540,7 +545,7 @@ the pointer, exactly as ADR-0022 points 5 and 6 describe.**
    > print(len(r),r)"
    > ```
    >
-   > **12** at `1a37c86`: `chunk_count`, `chunk_texts`, `holds_any_revision`,
+   > **12** at `1a37c86`, a commit on the branch of PR #498 (its pre-rebase form; #498's branch was rebased at 04:31Z on 2026-09-02 and carries it as `3e4e1b9`): `chunk_count`, `chunk_texts`, `holds_any_revision`,
    > `metadata`, `raptor_path`, `schema_version`, `search_dense`,
    > `search_lexical`, `search_substring`, `search_summaries`,
    > `surviving_chunks`, `texts`.
@@ -1157,6 +1162,10 @@ gate. Its `CanonicalStore.transaction()` half is not touched here either.
 > writes happen, not of *how many interfaces* perform them, and the single-writer
 > contract is owed and unscheduled under
 > [#439](https://github.com/theurian/theurian/issues/439).
+
+> **Amended 2026-12-18 ([#986](https://github.com/theurian/theurian/issues/986)).**
+> The correction above leaves the single-writer contract under #439. No phase
+> owns it; the analysis is on #439, closed 2026-09-05 by the tracker sweep.
 
 NFR-4 is discharged by points 6 and 7 together, and by neither alone. It is not
 discharged by this ADR being accepted.

@@ -63,8 +63,11 @@ outcomes:
     code: CANCELLATION_NOT_ALLOWED
 ```
 
-This is stored as-is *and* gets a text projection for lexical search. Retrieval
-can query either:
+The design stores this as-is *and* gives it a text projection for lexical
+search, so retrieval could query either. In shipped code neither is queryable:
+a revision `theurian migrate apply` writes carries no `structured`, and nothing
+indexes the projection ingestion builds in memory (ADR-0010 and ADR-0020,
+amended 2026-12-18). The queries the design answers:
 
 | Query | Uses |
 | :-- | :-- |

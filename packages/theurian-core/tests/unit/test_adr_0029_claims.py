@@ -203,7 +203,7 @@ RESIDUAL_ISSUES: Final = ("404", "405", "406", "410")
 
 #: The pull request the landing note is anchored to, as the link target rather
 #: than a bare ``#492``: an anchor that is not reachable from the record is one a
-#: reader cannot follow. Same rule as ``test_adr_0018_claims.py``'s ``LIVE_OWNER``.
+#: reader cannot follow. Same rule as ``test_adr_0018_claims.py``'s ``ANALYSIS_LINK``.
 LANDING_PR: Final = "pull/492"
 
 #: The closure marker, keyed on what it *asserts* rather than on the cross-reference

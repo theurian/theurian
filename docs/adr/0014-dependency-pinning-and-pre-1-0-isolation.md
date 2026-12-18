@@ -96,9 +96,20 @@ Several dependencies are also young:
   cannot start. The extras a surface must *not* name are `vector` and
   `telemetry`: measured, `sqlite_vec` and `opentelemetry` are imported nowhere
   in `src/`, and two `uv tool install` runs into separate tool directories
-  differ by **12 distributions** — `certifi`, `charset_normalizer`,
-  `googleapis_common_protos`, five `opentelemetry_*`, `protobuf`, `requests`,
-  `sqlite_vec`, `urllib3` — and no behaviour.
+  differ by these distributions — `certifi`, `charset_normalizer`,
+  `googleapis_common_protos`, the `opentelemetry_*` family, `protobuf`,
+  `requests`, `sqlite_vec`, `urllib3` — and no behaviour.
+
+  > **Amended 2026-12-18 ([#1130](https://github.com/theurian/theurian/issues/1130)).**
+  > The bullet above said the two installs differ by "**12 distributions**",
+  > "five `opentelemetry_*`" among them. Neither count matched what
+  > `uv pip compile` printed when #1130 measured it, and a count here can move
+  > with any dependency upgrade, so both are deleted rather than updated. The
+  > difference is the distributions
+  > `uv pip compile packages/theurian-core/pyproject.toml --python-version 3.13 --extra all`
+  > prints and the same command with `--extra daemon` does not, Theurian itself
+  > aside; the names above are that list, spelled as installed, with the
+  > OpenTelemetry distributions named as one family.
 
 ### Neutral
 
