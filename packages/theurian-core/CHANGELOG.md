@@ -93,7 +93,8 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   open or first read now taints the pointer, as does a schema mismatch. A
   transient fault at the pointer read, which leaves nothing to taint, and a
   refused taint write, which is not retried, report `failed: true` with a remedy
-  saying the stale build is still served, as it is until that rebuild. A refused
+  saying the index the pointer names may still be served with the withdrawn
+  rows; in both cases the stale build is served until that rebuild. A refused
   unlink of the orphaned copy still escapes the purge before the taint
   ([#1237](https://github.com/theurian/theurian/issues/1237), open). Graded HIGH,
   with no advisory.

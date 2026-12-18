@@ -631,6 +631,33 @@ the pointer, exactly as ADR-0022 points 5 and 6 describe.**
    > records the narrower windows that remain (an in-flight request and a double
    > disk fault). Pinned by `test_purge_failed_build_is_not_served.py`.
    >
+   > **Amended 2026-12-18 in [#1240](https://github.com/theurian/theurian/pull/1240).**
+   > The paragraph above says residual 2 "now records the narrower windows that
+   > remain (an in-flight request and a double disk fault)". The list was
+   > incomplete, and its second item rested on a false premise.
+   > [#1235](https://github.com/theurian/theurian/issues/1235) found that the
+   > purge's probes swallowed single transient faults, at the pointer read and at
+   > the published build's open or first read, and ended the purge with
+   > `failed: false` and the pointer untainted, so once the fault cleared the
+   > build holding the withdrawn rows was served again. And a refused taint
+   > needs no second fault: builds and `active-index.json` share
+   > `.theurian/state/`, so one persistent condition that refuses writes there,
+   > such as a full disk, can refuse both the purge's copy and the taint write
+   > ([#1236](https://github.com/theurian/theurian/pull/1236) measured it with
+   > `EROFS`). Since #1240 a fault at the build's open or first read fails the
+   > purge and taints the pointer, and residual 2 records five cases: a request
+   > in flight when the taint is written; a refused taint write, which leaves the
+   > stale build served until a rebuild and is reported `failed` with
+   > `PURGE_FAILED_UNTAINTED_REMEDY`; a transient fault at the pointer read, which
+   > leaves nothing to taint and is reported the same way; a clean build that a
+   > concurrent `theurian index build` published and the non-atomic taint write
+   > reverts, SAFE-direction; and a refused unlink of the purge's orphaned copy,
+   > which raises out of the purge before the taint
+   > ([#1237](https://github.com/theurian/theurian/issues/1237), open). The
+   > paragraph's version had a reader treat a full disk as an unlikely
+   > coincidence of two faults, and gave no reason to suspect a stale build after
+   > a purge that reported no failure.
+   >
    > None of this point's three rules changes; the second one's open choice is
    > simply now made. What changes is where their counterpart has to be written.
    > `chunks.derived` and `chunk_derivation` are **dropped at v4**, because a

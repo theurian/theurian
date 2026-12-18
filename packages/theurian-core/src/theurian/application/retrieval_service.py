@@ -174,13 +174,17 @@ row either channel could score, and outside the residuals T-17a records — an
 equality holds over every value this module computes, for the **status** axis
 ``may_surface`` reads and, since #119, the sensitivity axis, closed at build time
 and by a ``changeSensitivity`` purge; tenant and ACL carry one value each, which
-#63 (phase 1, #110) enforces at write time. A purge that fails no longer leaves
-the stale build serving, unless the taint write is itself refused (the double
-fault T-17a records): it taints the pointer, and :mod:`theurian.mcp.search`
-refuses that build and answers from the canonical scan, ``fallbackReason``
-``index-purge-failed``, until a rebuild — reported through the apply's
-``indexPurge``, not silently (GHSA-97q9-xxfg-33r6). T-17a in the threat model
-carries the closure, the measurements and the residuals.
+#63 (phase 1, #110) enforces at write time. A purge that fails taints the
+pointer, and :mod:`theurian.mcp.search` refuses that build and answers from the
+canonical scan, ``fallbackReason`` ``index-purge-failed``, until a rebuild —
+reported through the apply's ``indexPurge``, not silently (GHSA-97q9-xxfg-33r6).
+T-17a's residual 2 records where a failed purge still leaves the stale build
+serving: a refused taint write, which one persistent condition refusing writes
+under ``.theurian/state/`` can cause together with the purge's own failure, and
+a transient fault at the pointer read, which leaves nothing to taint, both
+reported as ``failed``; and a refused unlink of the purge's orphaned copy, which
+raises out of the purge before the taint (#1237, open). T-17a in the threat
+model carries the closure, the measurements and the residuals.
 
 Both take their collaborators by injection. The ranking they depend on lives in
 :mod:`theurian.domain.ranking` and never touches a database, so the interesting

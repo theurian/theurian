@@ -2937,9 +2937,13 @@ def _purge_withdrawal(
     ``migrate_apply``: every provenance check in this codebase lives at a
     composition root or a serve entry point, never inside a use case, so the
     application-layer purge stays free of the installation's build record. A
-    withdrawal-free apply reads no pointer here -- it has nothing to launder -- and
-    the empty ``source_build_id`` (no pointer, or a pointer naming no build) falls
-    through to the use case, which reports the benign ``no-published-index`` state.
+    withdrawal-free apply reads the pointer here too, but is not checked: it has
+    nothing to launder. ``read_active_index`` answers ``None`` for an absent and an
+    unreadable pointer alike, so an empty ``source_build_id`` falls through to the
+    use case, which reads the pointer again and tells the two apart: an absent
+    pointer is the benign ``no-published-index``, and an unreadable one, including
+    a pointer naming no build, fails as ``purge-failed: unreadable-pointer`` with
+    ``failed`` set (#1235).
 
     **The read is graded here because nothing above it can be** (#525).
     ``read_active_index`` absorbs the ways the pointer's contents can be wrong --

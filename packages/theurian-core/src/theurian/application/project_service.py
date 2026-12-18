@@ -2978,10 +2978,14 @@ def mark_active_index_purge_failed(paths: ProjectPaths, *, expected_build_id: st
       a build is already stood aside by the flavor gate, so it serves nobody the
       withdrawn rows and there is nothing here to close by tainting it.
     - ``False`` when the write itself is refused (``OSError``). The only caller is
-      already inside the purge's failure path handling one exception; a second one
+      the purge's failure path (``withdrawal_purge._failed``), reached from its
+      ``except`` arm or from a build ``is_searchable`` rejected; an exception
       escaping here would report a ``migrate apply`` failed for a migration that is
-      already committed. A double disk failure degrades to today's not-silent
-      behaviour -- the purge's own ``failed``/``remedy`` still stands.
+      already committed. A refused write after a ``derive_purged`` fault leaves the
+      stale build served until a rebuild, and needs no second fault: one
+      persistent condition that refuses writes under ``.theurian/state/``, such
+      as a full disk, can refuse the purge's copy and this write alike. The caller
+      reports ``PURGE_FAILED_UNTAINTED_REMEDY`` rather than the standard remedy.
 
     Otherwise re-publishes the pointer with every field preserved from the current
     payload and ``purge_failed=True``, and returns ``True``.
