@@ -132,13 +132,15 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   `failed: true` and no remedy, and the stale build holding the withdrawn rows
   stayed served (the class of GHSA-97q9-xxfg-33r6). No adversary is needed. The
   unlink is now caught, so the purge goes on to the taint and reports
-  `failed: true`, with the standard remedy when the taint applied, and with the
-  remedy saying the index may still be served when the taint write is refused
-  too. The copy a refused unlink strands is the purged build and holds none of
+  `failed: true`, with the standard remedy when the taint applied and otherwise
+  with the remedy saying the index may still be served; the stale build can then
+  stay served only when the taint's write is refused or its own pointer read
+  faults. The copy a refused unlink strands is the purged build and holds none of
   the withdrawn rows, so it costs disk, not disclosure; `theurian index gc` reaps
-  it once a later build is published. Core 0.6.0 carries the uncaught unlink, and
-  an apply that ended in that exception is remedied by `theurian index build`.
-  Graded HIGH, with no advisory.
+  it once a later build is published. Every Core release from 0.1.0.dev2 through
+  0.6.0 carries the uncaught unlink; before 0.1.0.dev11 there was no taint, so the
+  escape cost only the `failed` report and its remedy. An apply that ended in that
+  exception is remedied by `theurian index build`. Graded HIGH, with no advisory.
 
 ### Added
 

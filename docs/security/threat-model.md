@@ -6609,10 +6609,12 @@ the dense path, which T-6 enumerates as the second member of that class.
 >      **Fixed 2026-12-18 (PR [#1246](https://github.com/theurian/theurian/pull/1246)).**
 >      The unlink is now caught, so the purge goes on to the taint and returns
 >      `failed: true`, with `PURGE_FAILED_REMEDY` where the taint applied and
->      `PURGE_FAILED_UNTAINTED_REMEDY` where the taint write is refused too, the
->      refused-taint case above. The copy a refused unlink strands is the purged
->      build and holds none of the withdrawn rows, so it costs disk, not
->      disclosure; `theurian index gc` reaps it once a later build is published.
+>      `PURGE_FAILED_UNTAINTED_REMEDY` where it did not. The stale build can then
+>      stay served only when the taint's write is refused or its own pointer read
+>      faults, the refused-taint and unreadable-pointer cases above. The copy a
+>      refused unlink strands is the purged build and holds none of the withdrawn
+>      rows, so it costs disk, not disclosure; `theurian index gc` reaps it once a
+>      later build is published.
 >    - A fault on the provenance read of `migrate apply`'s purge gate, open as
 >      [#1244](https://github.com/theurian/theurian/issues/1244).
 >      `cli/commands.py`'s `_purge_withdrawal` declines a source this
