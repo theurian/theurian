@@ -116,13 +116,29 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   description in `schemas/mcp/retrieval-metadata.schema.json` said the build
   "still holds" the withdrawn rows and is "of the right schema"; it now states
   only what the taint gate itself does, because that gate runs ahead of every
-  other gate. A refused unlink of the orphaned
-  copy still escapes the purge before the taint
-  ([#1237](https://github.com/theurian/theurian/issues/1237), open), and a fault
-  on the provenance read of `migrate apply`'s purge gate still skips the purge
-  as `untrusted-source-index`
+  other gate. A fault on the provenance read of `migrate apply`'s purge gate
+  still skips the purge as `untrusted-source-index`
   ([#1244](https://github.com/theurian/theurian/issues/1244), open). Graded HIGH,
   with no advisory.
+- **A refused unlink of the withdrawal purge's orphaned copy no longer escapes
+  the purge before its taint**
+  ([#1237](https://github.com/theurian/theurian/issues/1237); T-17a in
+  [the threat model](../../docs/security/threat-model.md)). When the purge's
+  pointer swap was refused, its failure arm unlinked the purged copy it had
+  written, uncaught and ahead of the taint. One condition that starts refusing
+  writes under `.theurian/state/` once that copy is written, such as a read-only
+  remount, refuses the swap and the unlink alike, so the `OSError` escaped
+  `theurian migrate apply` after the migration had committed: no taint, no
+  `failed: true` and no remedy, and the stale build holding the withdrawn rows
+  stayed served (the class of GHSA-97q9-xxfg-33r6). No adversary is needed. The
+  unlink is now caught, so the purge goes on to the taint and reports
+  `failed: true`, with the standard remedy when the taint applied, and with the
+  remedy saying the index may still be served when the taint write is refused
+  too. The copy a refused unlink strands is the purged build and holds none of
+  the withdrawn rows, so it costs disk, not disclosure; `theurian index gc` reaps
+  it once a later build is published. Core 0.6.0 carries the uncaught unlink, and
+  an apply that ended in that exception is remedied by `theurian index build`.
+  Graded HIGH, with no advisory.
 
 ### Added
 
