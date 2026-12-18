@@ -22,11 +22,21 @@ canonical form of something that was born structured.
 | JSON Schema | `application/schema+json` | definitions, properties |
 | OpenAPI | `application/vnd.oai.openapi` | paths, operations, parameters, schemas |
 | AsyncAPI | `application/vnd.aai.asyncapi` | channels, messages |
+
+**Planned**, with no `SourceParser` built: `default_parsers()` returns the
+Markdown, OpenAPI, YAML and JSON parsers, and nothing else.
+
+| Format | Media type | Structure to preserve |
+| :-- | :-- | :-- |
 | Git diff | `text/x-diff` | hunks, file paths, line ranges |
 | Git commit | structured | author, message, tree, parents |
 | GitHub PR / review / issue | structured | threads, resolution, target lines |
 
-Planned: PDF, DOCX, PPTX, HTML, wikis, ticket systems, chat. Each is a
+GitHub review evidence lands by a separate path that is not a parser; see the
+GitHub review row under
+[Per-format handling](source-normalization.md#per-format-handling).
+
+Also planned: PDF, DOCX, PPTX, HTML, wikis, ticket systems, chat. Each is a
 `SourceParser` adapter and needs no domain or application change (FR-S4).
 
 ## Why not convert everything to Markdown
