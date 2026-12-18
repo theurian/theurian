@@ -110,9 +110,9 @@ The authority rules:
 >
 > Rule 4, and the diagram's "every record anchors back to" edge, are not
 > universal. INV-8 in `domain/knowledge.py` lets a revision labelled
-> `authored-in-theurian` carry no `SourceAnchor`, the branch
-> `test_revision_authored_in_theurian_needs_no_anchor` in the Compliance
-> section holds. An anchor need not reach a commit, file and line either:
+> `authored-in-theurian` carry no `SourceAnchor`;
+> `test_revision_authored_in_theurian_needs_no_anchor`, in the Compliance
+> section, holds that branch. An anchor need not reach a commit, file and line either:
 > `SourceAnchor` requires only `provider` and `source_uri`.
 
 ## Consequences

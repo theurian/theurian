@@ -96,7 +96,7 @@ Several dependencies are also young:
   cannot start. The extras a surface must *not* name are `vector` and
   `telemetry`: measured, `sqlite_vec` and `opentelemetry` are imported nowhere
   in `src/`, and two `uv tool install` runs into separate tool directories
-  differ by distributions — `certifi`, `charset_normalizer`,
+  differ by these distributions — `certifi`, `charset_normalizer`,
   `googleapis_common_protos`, the `opentelemetry_*` family, `protobuf`,
   `requests`, `sqlite_vec`, `urllib3` — and no behaviour.
 

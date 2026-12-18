@@ -33,7 +33,9 @@ formatting preference.
 > `theurian ingest` writes only its content-hash manifest. The sentences that
 > rest on that use state what stability buys once a path indexes the
 > projection, not what it buys today: "so lexical search can match it" above,
-> the three effects of an unstable projection below, the Positive consequences
+> the three effects of an unstable projection below, Decision rule 4's example
+> that searching for `CANCELLATION_NOT_ALLOWED` finds the key path and so does
+> searching for `outcomes failure`, the Positive consequences
 > that a rebuilt index equals the original, that staleness detection is exact
 > and that key paths make structured content searchable, and the Negative
 > consequence's lexical search over verbose text. Stability stays recorded as
