@@ -820,6 +820,12 @@ commit updates it rather than silencing it.
   by default, but it runs on the far side of the disclosure boundary —
   `migrate apply`, not `index build`, is where the content becomes readable — so
   the count of *gates* is unmoved. T-15's entry carries the measurement.
+
+  > **Amended 2026-12-18 ([#1068](https://github.com/theurian/theurian/issues/1068)).**
+  > The point count above is corrected under T-15's decision in the
+  > [threat model](../security/threat-model.md): `theurian ingest` stores no
+  > content, so it is not a point a body enters through.
+
 - **Every `accept` copies the project's bodies through `$TMPDIR`, and this is an
   accepted residual.** The rehearsal (`cli/migration_pipeline.py`) stages every
   landed migration and every referenced body — including `confidential` and

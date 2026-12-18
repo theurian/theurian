@@ -2509,7 +2509,7 @@ index is built.
 
 **The grade is unchanged by the scanner shipping, and that is a decision rather
 than an omission.** SEC-11's control now runs (below), but the residual it leaves
-— a best-effort detector at one of three points a body can enter, with the merge
+— a best-effort detector at one of the points a body can enter, with the merge
 still unenforced — is the same shape as before with a smaller mouth.
 
 **Decided 2026-08-24, re-measured 2026-09-03 when #329 shipped: T-15 stays High,
@@ -2539,11 +2539,23 @@ through the same three points a body does, so a hand-written migration and
 `theurian ingest` skip the metadata scan exactly as they skip the body scan.
 One gate of three is still one gate of three.
 
+> **Corrected in [#1068](https://github.com/theurian/theurian/issues/1068)
+> (2026-12-18): the decision above, and its paragraph on metadata, count
+> `theurian ingest` among the points through which content enters the canonical
+> store, and it is not one.** `theurian ingest` stores no content: it records a
+> content-hash manifest and holds what it parsed in memory for the run, as its
+> command docstring and the `theurian ingest` bullet below already say.
+> `theurian propose accept` scans before anything moves. A migration written by
+> hand into `.theurian/migrations/` never passes through `accept`, so it reaches
+> the canonical store without that scan. The count was wrong and the grade it
+> supported is not: T-15 stays High because a live write path is unscanned, and
+> the path `accept` scans is held by a detector that disclaims completeness.
+
 **[#329](https://github.com/theurian/theurian/issues/329) shipped the index-time
 control on 2026-09-03, and the re-grade it was owed comes back High.**
 `theurian index build` now scans every body it indexes, over every text channel
 of the approved, in-ceiling corpus this deployment serves by default, on every
-rebuild — so all three entry points are *detected* rather than one. What it does not move is the count of gates, because the build sits on the
+rebuild — so every entry point is *detected* rather than one. What it does not move is the count of gates, because the build sits on the
 far side of the disclosure boundary: a body is readable through
 `knowledge.search` and `knowledge.get` the moment `theurian migrate apply`
 writes it — search degrades to an unranked canonical substring scan, and `get`
