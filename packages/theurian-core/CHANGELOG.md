@@ -396,6 +396,18 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   releases; the four comments and docstrings that repeated it are corrected in
   place.
 
+- **`[0.1.0.dev15]` said ingestion "indexes" the projection; nothing does, and
+  nothing did at that release**
+  ([#1232](https://github.com/theurian/theurian/issues/1232)). Its T-6 entry
+  says ingestion "calls `projection.project`, which truncates at
+  `MAX_PROJECTION_CHARS` and indexes the result". The truncation is true.
+  `project` has one production caller, `_to_document` in
+  `application/ingestion_service.py`, which stores the result in
+  `Document.text_projection`. The only reader of that field is
+  `Document.searchable_text`, whose one caller is a test; no production code
+  indexes it. The same holds at the tag `core-v0.1.0.dev15`. The entry stands
+  as the record of its release.
+
 - **`[0.1.0.dev0]`'s account of why `embeddingModel` left the search outcome is
   not settled by any surviving record**
   ([#1019](https://github.com/theurian/theurian/issues/1019)). Its *Changed*
