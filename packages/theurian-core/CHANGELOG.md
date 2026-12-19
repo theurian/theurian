@@ -378,7 +378,7 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     errno 62 where 0.6.0 raised nothing, so `install` refuses to remove an
     existing entry it could not back up. Setup reaches that removal only when
     the file changes while setup runs. `theurian uninstall` over such a link
-    raises errno 62 before it removes the OS service
+    refuses it, naming the loop, before it removes the OS service
     ([#1167](https://github.com/theurian/theurian/issues/1167); *Fixed*, below,
     has the cells).
   - A looping home directory above `~/.claude.json` (the pin links the home
@@ -419,11 +419,10 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     is still written through, and then deleted, by a failed build
     ([#1160](https://github.com/theurian/theurian/issues/1160)).
   - A `.git` that is a link to itself, in the directory `setup --dry-run` or
-    `doctor` runs from inside another repository: both now end in the loop's
-    `OSError` traceback with no JSON document, where 0.6.0 reported on the
-    enclosing repository.
-    [#1167](https://github.com/theurian/theurian/issues/1167) tracks the
-    traceback.
+    `doctor` runs from inside another repository: both now refuse it, naming
+    that `.git`, where 0.6.0 reported on the enclosing repository
+    ([#1167](https://github.com/theurian/theurian/issues/1167); *Fixed*,
+    below).
   - A looping `.theurian/review`: `review build` exits 1 with a cure to move
     what stands at that path, and the review search store keeps its records.
     0.6.0 exited 0 and replaced the store with an empty one (`records: 0`).
@@ -542,6 +541,32 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   on the old one. The restart itself still runs after the write. An `OSError`
   from `start()`, `stop()` or
   `restart()` after a successful check was not measured.
+
+- **`theurian setup`, `theurian doctor` and `theurian uninstall` refuse a
+  `.git`, and `uninstall` a `~/.claude.json`, that they cannot examine, with a
+  remedy and not a traceback**
+  ([#1167](https://github.com/theurian/theurian/issues/1167)). An `OSError`
+  from the repository-root probe, which looks for `.git` in the directory the
+  command runs in and each one above it, or, in `uninstall`, from reading
+  `~/.claude.json`, had no handler: exit 1, a traceback, and no JSON under
+  `--json`. 0.6.0 on Python 3.13 did this for a `.git` that is a link into a
+  directory at mode `0o000`, for example; the #1042 entries name shapes that
+  0.6.0 read as absent and that this refusal now covers. Measured in process on
+  Python 3.13 and 3.14, for a `.git` that is a link to itself or into a
+  directory at mode `0o000` (all three commands, `setup` with `--dry-run`) and
+  for a `~/.claude.json` that is a link to itself, at mode `0o000`, or under a
+  home directory at mode `0o000` (`uninstall`): each now exits 1 with stdout
+  empty and, under `--json`, one `{error, remedy}` document on stderr. The
+  remedy names the path in the error. For EACCES it asks you to check that you
+  can search that path's directory, which is not always the cause: for the
+  `.git` link the directory at mode `0o000` is the one the link points into,
+  and for the `~/.claude.json` at mode `0o000` it is the file. For the loop it
+  offers no cure. `uninstall` refuses before it unregisters the service or
+  removes the MCP entry.
+
+  When no probe raises, the output is unchanged byte for byte (measured for
+  `setup --dry-run`, `doctor` and `uninstall --dry-run`, with and without
+  `--json`, on both interpreters, with no service manager).
 
 - **In #1101's race, a `migrate apply` that walked an older `HEAD` no longer
   replaces the newer walk a concurrent apply recorded, when its read of the
@@ -790,7 +815,9 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   are identical to `core-v0.6.0`'s (`git diff core-v0.6.0 39425e32 -- <those
   paths>` is empty). The cells are one `uninstall_command` call each, for
   `--dry-run` and without it.
-  [#1167](https://github.com/theurian/theurian/issues/1167) tracks the fix.
+  Since [#1167](https://github.com/theurian/theurian/issues/1167) (its entry is
+  above), each raise ends in a refusal instead of a traceback (re-measured with
+  `--dry-run` on both interpreters, for every row but EIO).
 
 - **`theurian review build` no longer publishes an emptied or smaller review
   search store over a `.theurian/review` it cannot examine**
@@ -974,10 +1001,9 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   the enclosing repository when they could not examine the `.git` in the
   directory they run from** ([#1042](https://github.com/theurian/theurian/issues/1042)).
   With that `.git` a link into a directory at mode `0o000`, inside another
-  repository, both answered for the outer repository. They now end in the
-  `PermissionError` traceback they already end in on 3.13, with no JSON
-  document; [#1167](https://github.com/theurian/theurian/issues/1167) tracks
-  that traceback.
+  repository, both answered for the outer repository. They now refuse it on
+  both interpreters, naming that `.git`
+  ([#1167](https://github.com/theurian/theurian/issues/1167); *Fixed*, above).
 
 - **The review stores' `dump()`, the state database's read opener and `migrate
   apply`'s write-lock refusal now answer a path the operating system would not
