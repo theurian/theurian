@@ -162,7 +162,7 @@ def test_a_key_beside_arguments_at_the_body_cap_is_refused_as_an_envelope_string
 
 @pytest.mark.parametrize("ending", [b"", b"\\"], ids=["an escape", "a lone backslash"])
 def test_an_unterminated_string_is_scanned_in_well_under_a_second(ending: bytes) -> None:
-    r"""Measured 2026-12-20 on this 80 KB body, the tokenizer alone: about 0.5 ms
+    r"""Measured 2026-12-19 on this 80 KB body, the tokenizer alone: about 0.5 ms
     on CPython 3.13.18 and 3.14.10 as shipped, against 9.8-10.3 s with the
     ``(?:"|\\?\Z)`` arm cut back to ``"`` (the escape ending) or to ``(?:"|\Z)``
     (the backslash ending). Those find no token, and on 3.13.18 the first one's
