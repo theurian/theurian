@@ -762,9 +762,10 @@ def test_a_child_that_imports_another_theurian_is_refused(tmp_path: Path) -> Non
 
 # -- #1256 and #1257: bodies refused before the parse ----------------------------
 
-#: The whole-request ceiling #1256's ruling (2026-12-19) sets for the bodies it
-#: names: the 200.1 MiB ADR-0031 records for a render-charge-refused leaf at the
-#: body cap.
+#: A whole-request bound on the five faces below only, each posted on this
+#: module's 2025-06-18 session and refused before the parse: the 200.1 MiB
+#: ADR-0031 records for a render-charge-refused leaf at the body cap, which
+#: #1256's ruling (2026-12-19) set for them. It bounds no body the scan admits.
 PRE_PARSE_CEILING: Final = int(200.1 * 2**20)
 
 
@@ -825,7 +826,7 @@ def test_a_face_of_1256_or_1257_is_refused_before_the_parse_under_the_ceiling(
         assert spelling not in answer.content.lower(), spelling
     assert whole <= PRE_PARSE_CEILING, (
         f"{face} at the body cap peaks at {whole / 2**20:.1f} MiB, past the "
-        f"{PRE_PARSE_CEILING / 2**20:.1f} MiB ceiling"
+        f"{PRE_PARSE_CEILING / 2**20:.1f} MiB the refused faces are held to"
     )
 
 

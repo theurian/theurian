@@ -1,8 +1,9 @@
 """``daemon/body_scan.py``'s ``scan``, driven on raw request bytes (#1256, #1257).
 
 A body the scan wrongly refuses is a call the daemon can no longer serve; a body
-it wrongly passes is parsed whole, which #1256 and #1257 measured at up to
-657 MiB at the body cap.
+it wrongly passes is parsed whole, which #1256 measured at 657 MiB for ``{}``
+repeated to the body cap in ``arguments.query``, on the
+``pydantic_core.from_json`` path.
 """
 
 from __future__ import annotations
