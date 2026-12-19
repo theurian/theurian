@@ -24,6 +24,7 @@ from mcp.server import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import INVALID_REQUEST, ErrorData, JSONRPCError
 from starlette.applications import Starlette
+from starlette.datastructures import Headers
 from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -290,15 +291,27 @@ async def _read_within_cap(receive: Receive) -> tuple[deque[Message], bool]:
     return messages, False
 
 
+def _declared_over_cap(scope: Scope) -> bool:
+    """Whether ``content-length`` declares past :data:`MAX_REQUEST_BODY_BYTES`,
+    parsed as the SDK's ``RequestBodyLimitMiddleware`` parses it before
+    answering ``413`` from the header alone."""
+    try:
+        return int(Headers(scope=scope).get("content-length", "")) > MAX_REQUEST_BODY_BYTES
+    except ValueError:
+        return False
+
+
 class PreParseScan:
     """Answers a POST body :func:`~theurian.daemon.body_scan.scan` refuses before
     the mounted MCP app parses it (#1256, #1257).
 
     Mounted inside :class:`BearerAuthMiddleware`, so no unauthenticated body is
-    read. A body past :data:`MAX_REQUEST_BODY_BYTES` is replayed as it came, so
-    the SDK's ``RequestBodyLimitMiddleware`` still gives it the ``413``. A
-    refusal is answered before the session manager sees the request, so it
-    creates no session and leaves the caller's usable.
+    read. A body whose ``content-length`` declares past
+    :data:`MAX_REQUEST_BODY_BYTES` is passed on unread, and one that only
+    arrives past it is replayed as it came, so the SDK's
+    ``RequestBodyLimitMiddleware`` still gives either the ``413``. A refusal is
+    answered before the session manager sees the request, so it creates no
+    session and leaves the caller's usable.
 
     Every body is replayed as the chunks it arrived in, the joined copy dropped
     after the scan: replaying the join as one chunk kept it alive beside the
@@ -309,7 +322,7 @@ class PreParseScan:
         self._app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or scope["method"] != "POST":
+        if scope["type"] != "http" or scope["method"] != "POST" or _declared_over_cap(scope):
             await self._app(scope, receive, send)
             return
         pending, whole = await _read_within_cap(receive)
