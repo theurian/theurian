@@ -221,6 +221,9 @@ jobs:
         run: uv run pytest -n 4 -m "not e2e" --cov --cov-report=xml --cov-report=term
       - name: Contract tests against the installed CLI
         run: uv run pytest -m contract -v
+      # The 3.13 legs are the floor legs and own the two contracted names:
+      # upload-artifact refuses one name from two legs. Raising the floor means
+      # moving both `if:` conditions to the new floor, or the uploads stop silently.
       - uses: actions/upload-artifact@v7
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
         with:
@@ -228,7 +231,6 @@ jobs:
           path: coverage.xml
       # The ubuntu name `coverage` is a contract for its consumers, so macOS
       # uploads under its own name; the legs can then be compared per file.
-      # The 3.14 legs upload nothing: upload-artifact allows one artifact per name.
       - uses: actions/upload-artifact@v7
         if: matrix.os == 'macos-latest' && matrix.python == '3.13'
         with:
