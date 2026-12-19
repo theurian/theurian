@@ -656,6 +656,9 @@ def test_a_refused_orphan_unlink_does_not_skip_the_taint_or_the_report(
     assert payload is not None
     assert payload["indexBuildId"] == BUILD_ID
     assert payload.get("purgeFailed", False) is (not taint_refused)
+    builds = sorted(paths.state.glob("theurian-index-*.sqlite"))
+    assert len(builds) == 2, "the refused unlink must have stranded the purged copy"
+    assert published in builds
 
 
 def _insert_unprovenanced_node(path: Path, node_id: str) -> None:
