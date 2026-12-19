@@ -937,7 +937,8 @@ path the request takes rather than on how big it is:
   this against; the issue owns it.*
   *Amended 2026-12-19. The bound exists now (#1256, #1257): Amendment 2's
   pre-parse scan refuses that body before the parse, at 0.1 MiB, and holds what
-  reaches the parse to 201,024 tokens of structure: 99,990 `{}` in
+  reaches the parse to 201,024 opening braces and brackets, commas and
+  strings: 99,990 `{}` in
   `params.arguments.query`, 300,096 wire bytes, peak at 13.7 MiB (47.9x) on
   CPython 3.13.18 and 14.4 MiB (50.3x) on 3.14.10.*
   *Amended 2026-12-19 (#1042 c3): the heading's multiples and the one further
@@ -1138,8 +1139,9 @@ leaf count or request position
 recorded here, not on `MAX_REQUEST_BODY_BYTES`, whose comment states only the
 coupling and points here.*
 *Amended 2026-12-19 (#1256, #1257): since Amendment 2, a string outside
-`params.arguments` is refused past 65,536 bytes and a body past 201,024 tokens
-of structure, and neither limit moves with Δ, so #1257's 78Δ for a string in
+`params.arguments` is refused past 65,536 bytes and a body past 201,024 opening
+braces and brackets, commas and strings, and neither limit moves with Δ, so
+#1257's 78Δ for a string in
 `params.name` no longer applies. What still grows with the body cap is the
 strings inside `params.arguments` and how many capped strings fit outside it.
 The 24Δ above is the default path's one recorded rise; the 2026-07-28 path's
@@ -1370,8 +1372,10 @@ leaf, the `query` argument of a `knowledge.search` call
 > middleware keeps its bounds, behind the scan.
 >
 > **Why this rather than the alternatives measured before it.** A count of
-> brackets and commas that ignores position refuses #1256's bodies and not
-> #1257's, because one large string is about ten structural tokens. A cap on
+> opening braces and brackets and commas that ignores position refuses #1256's
+> bodies and not #1257's: #1257's `id` body, one large string in an ordinary
+> call, holds 3 opening braces and 5 commas, and 22 of the scan's own tokens
+> once its 14 strings are counted. A cap on
 > every string that ignores position cannot be low enough to protect `id`
 > without refusing the large strings `params.arguments` legitimately carries.
 > Cutting the string before `_echo`'s `repr` would have closed `params.name`

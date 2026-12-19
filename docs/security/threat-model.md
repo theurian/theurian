@@ -1432,7 +1432,8 @@ how big it is:
   this against; the issue owns it.
   **Amended 2026-12-19 (#1256, #1257): the bound exists now.** The pre-parse
   scan below refuses that body before the parse, at 0.1 MiB, and holds what
-  reaches the parse to 201,024 tokens of structure: 99,990 `{}` in
+  reaches the parse to 201,024 opening braces and brackets, commas and
+  strings: 99,990 `{}` in
   `params.arguments.query`, 300,096 wire bytes, peak at 13.7 MiB (47.9x) on
   CPython 3.13.18 and 14.4 MiB (50.3x) on 3.14.10.
   **Corrected 2026-12-19 (#1042 c3): this bullet's 1x, 3x or 5x is what the
@@ -1704,8 +1705,9 @@ run over uvicorn.
 
 **What bounds those rows is a mechanism, and no one ceiling is recorded over
 it.** No body reaches either parse past the token, nesting or envelope-string
-limits, or holding a NUL byte. What reaches it is at most 201,024 tokens of
-structure (99,990 `{}` in `params.arguments.query` peak at 13.7 / 14.4 MiB),
+limits, or holding a NUL byte. What reaches it holds at most 201,024 opening
+braces and brackets, commas and strings (99,990 `{}` in
+`params.arguments.query` peak at 13.7 / 14.4 MiB),
 strings outside `params.arguments` of at most 65,536 bytes each, and strings
 inside it, which the render budget charges only after the parse. On the default
 path the largest row is one string inside `params.arguments`: the transport's
