@@ -73,7 +73,8 @@ status-transition-graph ADR candidate that owns the enforcement" (`:1724-1726`).
 ### What was measured
 
 **Every count of tests or status checks in this record is one measurement,
-*the probe*, run at `e11ece59`** and recorded in Addendum 2 of the Phase D scoping census
+*the probe*, run at `e11ece59`**, and all but the table's last row are recorded
+in Addendum 2 of the Phase D scoping census
 (`lane-records/phase-d/census-phase-d-2026-12-19.md`, 2026-12-19, a lane record
 kept outside this repository). Its recipe is the re-check:
 
@@ -105,6 +106,7 @@ behind *Alternatives* B and C; *-exempt* adds the first-revision exemption.
 | 39 | tests failing under G-mid-exempt | *Results*, G-mid exempt |
 | 31 | of those 39, failing on approved→rejected or draft→deprecated | *What the numbers say*, item 3 |
 | 87 | status checks the dogfood apply makes: 26 first revisions, 61 approved→approved | *Results*, dogfood column |
+| 221 | control-run `restoreItem` calls over an item already `approved`, in 35 tests across 4 files | not in it, as its census table omits self-moves: the control run's log, site `set_status`, approved→approved |
 
 **No run refused a self-transition**: the check admits prior equal to new before
 it reads a graph.
@@ -115,17 +117,18 @@ it reads a graph.
 
 1. **`rejected` is terminal.** No operation moves an item out of `rejected`, a
    first revision included. Re-declaring it `rejected` stays legal.
-2. **`restoreItem` is admitted only over a `deprecated` item**, ADR-0032's
-   condition above. Over any other status it is refused, `approved` included,
-   where today it changes nothing.
+2. **`restoreItem` readmits only a `deprecated` item**, ADR-0032's condition
+   above. Over an `approved` item it is approved→approved, a legal no-op under
+   rule 4; from any other status it is refused. ADR-0032's concern is
+   readmission, and a no-op readmits nothing (*Alternatives*).
 3. **Creation is legal at any status.** Creation is `createItem`, which writes
    `draft` with no revision, plus the first `upsertRevision` on that
    revisionless item: **that first revision counts as creation**, whatever
    status it declares. An `upsertRevision` that finds no item creates one and
    has no prior status.
-4. **Every other move stays legal**, ADR-0024 decision 5's in-place moves from
-   every status but `rejected` among them: the item's current revision
-   re-declared with only `status` changed
+4. **Every other move stays legal**, every self-transition among them. So do
+   ADR-0024 decision 5's in-place moves from every status but `rejected`: the
+   item's current revision re-declared with only `status` changed
    (`application/migration_body_guards.py:103-105`).
    `test_an_in_place_status_change_may_re_declare_its_own_body`
    (`tests/unit/test_migration_engine.py:1755`) applies one, approved to
@@ -138,7 +141,7 @@ Rows are the prior status, columns the new one. U is `upsertRevision`, D
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
 | `draft` | U (self) | U | U; R ✗ | U, D | U | U | any status |
 | `proposed` | U | U (self) | U; R ✗ | U, D | U | U | — |
-| `approved` | U | U | U (self); R ✗ | U, D | U | U | any status |
+| `approved` | U | U | U, R (self) | U, D | U | U | any status |
 | `deprecated` | U | U | U, R | U, D (self) | U | U | any status |
 | `superseded` | U | U | U; R ✗ | U, D | U (self) | U | — |
 | `rejected` | ✗ | ✗ | ✗ | ✗ | ✗ | U (self) | ✗ |
@@ -151,10 +154,11 @@ Rows are the prior status, columns the new one. U is `upsertRevision`, D
 ADR-0032's own condition. Face 1 is refused by rules 1 and 2; its in-place form,
 `upsertRevision` from `rejected` to `approved`, by rule 1. Face 2 is refused by
 rule 1 at `_set_status`, which runs before the operation writes its relation
-(`migration_engine.py:516-531`). It costs 4 tests and 3 constructions (*What was
-measured*), with one cost unmeasured (*Negative*). This graph itself was never
-run: rule 1 is G-min, and rule 2's cost is read off G-strict-exempt's per-node
-list, since in Addendum 2's census table, which counts moves that change the
+(`migration_engine.py:516-531`). It costs the 4 tests that leave `rejected` and
+the 3 constructions that restore from `draft` (*What was measured*). This graph
+itself was never run. Rule 1 is G-min. Rule 2's cost is read off
+G-strict-exempt's per-node list: that run admitted self-transitions, as rule 2
+does, and in Addendum 2's census table, which counts moves that change the
 status, `restoreItem` starts only from `deprecated` and `draft`.
 
 ### 2. What it claims, and what it does not
@@ -174,12 +178,13 @@ Out of its reach:
   This graph is the apply-time seat ADR-0032's item 3 names; re-admitting
   `restoreItem` to that tool still needs its item 2, a wire-required `reason`,
   and the tool-side refusal, which item 3 still owes "whichever lands first".
-- **A state built before the check.** `migrate apply` reuses a trusted state
-  database whose hash is unchanged (`cli/commands.py:2703-2710`), so the moves a
-  pre-D1b engine wrote into it are not re-checked until the hash changes and
-  the set is replayed into a new one. D1b's DoR decides whether
-  `MIGRATION_ENGINE_VERSION`, a state-hash input (`domain/state.py:132`), moves
-  to close that (ADR-0039 decision 6).
+- **What is served until an apply succeeds.** Decision 4's engine-version bump
+  reaches the build path only: "nothing at open reads `engine_version`"
+  (ADR-0039 decision 6). A refused apply returns before it publishes
+  (`cli/commands.py:2786-2798`, ahead of `:2838-2845`; read from source, not
+  run), so `active.json` keeps naming the state the earlier engine built, and
+  that state is served until an apply succeeds. The serve-path check is
+  [#853](https://github.com/theurian/theurian/issues/853)'s.
 
 ### 3. The refusal: error shape and exit code
 
@@ -209,6 +214,18 @@ landed migration.
   Exemption machinery is YAGNI until a real corpus fails; the first that does
   is an amendment to this ADR. Corpora in other repositories cannot be measured
   from here.
+- **D1b bumps `MIGRATION_ENGINE_VERSION`**, a state-hash input
+  (`domain/state.py:130-133`), and that is what makes the previous bullet true.
+  Without it, `migrate apply` would reuse a trusted state database whose hash is
+  unchanged (`cli/commands.py:2703-2710`), and a history an earlier engine
+  applied would never be replayed under the check. With it, every project's
+  hash changes, so an operator whose landed history holds a now-illegal move is
+  refused at the first apply after upgrading, and `migrate validate` names the
+  migration and the transition (above, with #1056's caveat). ADR-0040 decision
+  5's guard took no bump and shipped with `SCHEMA_VERSION` 5, which changed
+  every hash; this check ships with no schema change. ADR-0039 decision 6
+  sends a change whose effect reaches `status` to the ADR-first route, which is
+  why this record decides the bump.
 - **The dogfood corpus applies, measured.** Its apply makes 87 status checks,
   26 first revisions and 61 later revisions declaring `approved` over
   `approved`, and it applied under G-min (*What was measured*). It holds no
@@ -225,18 +242,15 @@ git grep -n -P 'status: (?!approved)|op: (deprecateItem|restoreItem)' e11ece59 -
 
 - **Both faces close at the writer:** no operation the engine applies moves an
   item out of `rejected`.
-- **`restoreItem` applies only to what `docs/protocol/migrations.md:86` says it
+- **`restoreItem` readmits only what `docs/protocol/migrations.md:86` says it
   undoes**, a deprecation.
 
 ### Negative
 
-- **Refusing `restoreItem` over `approved` is unmeasured.** No run refused a
-  self-transition, and the probe's control log holds `restoreItem` calls over
-  items already `approved`, which Addendum 2's census table leaves out with the
-  other self-transitions. D1b's DoR measures that cost before the check lands.
-  If it is material, admitting a restore over `approved` as a no-op is a
-  narrower reading of ADR-0032's condition and an amendment here.
-- **A now-illegal landed history has no cure inside the format** (decision 4).
+- **A now-illegal landed history is refused at the first apply after upgrading
+  and has no cure inside the format** (decision 4). Until an apply succeeds,
+  the state the earlier engine built is still served (decision 2).
+- **Every project's state is rebuilt** at its first apply after the bump.
 - **`migrate validate` calls such a set valid** until #1056 decides.
 - **It is a breaking change:** sets that apply today are refused.
 
@@ -250,7 +264,9 @@ git grep -n -P 'status: (?!approved)|op: (deprecateItem|restoreItem)' e11ece59 -
 | :-- | :-- |
 | **B: G-mid, corrected.** `rejected` and `superseded` terminal, keeping approved→rejected (ADR-0024 decision 5) and draft→deprecated (a create-only deprecation) | As drafted it failed 39 tests, 31 of them on those two moves. The corrected graph was not run: about 8 is an estimate, which D1b re-measures. No recorded finding asks for `superseded` to be terminal, and it would refuse superseded→approved by `upsertRevision`, which the control run exercises |
 | **C: G-strict, first revisions exempt.** Only the forward lifecycle | Refuses deprecated→approved, so it breaks `restoreItem`, a shipped operation: 85 tests fail on that move, 53 of them by `restoreItem`. Without the exemption it refuses the dogfood corpus at its first item |
+| **Refuse `restoreItem` over `approved` too**, reading ADR-0032's "only over a `DEPRECATED` item" literally | It refuses a no-op, which readmits nothing. Whether a set applies at all would then depend on its replay order, a restore replaying before the deprecation it undoes, which is T-28 and T-29's ground. The probe's control run makes 221 such restores, in 35 tests across 4 files, none of them a readmission |
 | **Exempt landed history** | YAGNI until a real corpus fails (decision 4) |
+| **No engine-version bump** | "No exemption for landed history" would be false for every state an earlier engine built, which is reused while its hash is unchanged (decision 4) |
 | **Refuse only where a tool stages the operation** | A hand-written migration reaches the engine without it. ADR-0032's item 3: a tool-side refusal "does not substitute for" apply-time enforcement |
 
 ## Compliance
@@ -266,13 +282,13 @@ Still owed, with the issue or slice that will satisfy it:
    write, and in `_upsert_revision`'s item-status write, raising decision 3's
    subtype.
 3. **Exit 4 under `migrate apply`**, run, not read (decision 3).
-4. **The measurements decision 1 leaves open:** `restoreItem` over `approved`;
-   the dogfood corpus under the enforcing engine; B's estimate.
+4. **The measurements still open:** the dogfood corpus under the enforcing
+   engine, and B's estimate.
 5. **The suite.** G-min's 4 tests move an item out of `rejected` and change
    with the check. Three constructions build an approved revisionless item by
-   `createItem` then `restoreItem`, which rule 2 refuses:
-   `tests/integration/test_revisionless_endpoint.py`, the revisionless cases of
-   `tests/integration/test_knowledge_trace.py`, and
+   `createItem` then `restoreItem`, a restore from `draft`, which rule 2
+   refuses: `tests/integration/test_revisionless_endpoint.py`, the revisionless
+   cases of `tests/integration/test_knowledge_trace.py`, and
    `tests/integration/test_index_secret_scan.py`. Under decision 1 that state
    stays reachable as `createItem`, `deprecateItem`, `restoreItem`.
 6. **The records.** `docs/protocol/migrations.md:86`'s wording, and every
@@ -283,7 +299,7 @@ Still owed, with the issue or slice that will satisfy it:
    unrelated lines and this record:
    `git grep -n -i -E 'no transition|from any (prior )?status|createItem.{0,40}restoreItem|transition graph is enforced' -- docs packages/theurian-core/src`
 7. **The CHANGELOG**, under `#### Changed`, marked BREAKING.
-8. **Whether `MIGRATION_ENGINE_VERSION` moves** (decision 2).
+8. **The `MIGRATION_ENGINE_VERSION` bump** (decision 4).
 9. **[#1056](https://github.com/theurian/theurian/issues/1056)** decides how
    `migrate validate` grades the transition refusal, a fifth member of its class
    (decision 4).
