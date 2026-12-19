@@ -534,7 +534,7 @@ def test_a_jsonschema_answered_request_peaks_where_the_three_term_model_says(
     string's PEP 393 width, and a third holding the message. That term exists on
     no family-(i) path, is uncorrelated with the size of the request that
     triggers it, and is what took a legal 3 MB request to 38.04x (3.13 and
-    3.14, 2026-12-19) while family (i)'s recorded 26 MB rows topped out at 7.00x on 3.13.
+    3.14, 2026-12-19).
 
     Predicted as ``max(parse moment, render moment)`` -- not as a sum, because a
     peak is a maximum over time and the parse's transient buffers are gone
@@ -607,7 +607,7 @@ def test_the_ratio_worst_member_of_family_two_exceeds_every_charge_refused_row()
     excluding the family that breaks it. This arm is the one that would have
     caught it: the ratio-worst member of family (ii) is predicted -- from its own
     code points, kind and repr, with no measurement in the loop -- to exceed the
-    worst family-(i) composition, the largest parse term plus the transport's.
+    largest composition the pins hold, ``max(PARSE_TERM row) + TRANSPORT_TERM``.
 
     Prediction only, deliberately. It runs no request and needs no daemon, so it
     cannot be made to pass by a fixture that quietly stops reaching
@@ -624,7 +624,7 @@ def test_the_ratio_worst_member_of_family_two_exceeds_every_charge_refused_row()
     assert RATIO_WORST in JSONSCHEMA_ANSWERED, RATIO_WORST
     assert predicted > worst_charge_refused, (
         f"the ratio-worst family-(ii) shape is predicted at {predicted:.2f}x the wire bytes "
-        f"and the worst charge-refused composition at {worst_charge_refused:.2f}x. The record "
+        f"and the largest composition the pins hold at {worst_charge_refused:.2f}x. The record "
         f"says the first exceeds the second, and a model that no longer produces that is "
         f"back to describing the memory cost as a function of the body's widest code point "
         f"alone, which is the claim family (ii) is the counterexample to"
