@@ -428,8 +428,9 @@ def test_the_parse_term_is_the_multiple_of_the_wire_bytes_the_model_records(kind
     strings to 4.87x where one leaf of the same size parses at 1.00x -- which
     these ratios do not include.
     :data:`~theurian.mcp.validation.MAX_PARAMS_NODES` does not bound it, being
-    counted after the parse; ``daemon/body_scan.py``'s value limit bounds how
-    many values reach the parse (#1256).
+    counted after the parse; ``daemon/body_scan.py``'s limit of 201,024 opening
+    braces and brackets, commas and strings bounds how many values reach the
+    parse (#1256).
 
     One or two characters decide each widening row, and that is deliberate: those
     bodies are identical but for their last two to six bytes, so a ratio that failed to

@@ -1604,10 +1604,11 @@ Amendment 2).** The SDK parses a whole body before any of this daemon's MCP
 middleware runs, building every object it describes, and `_unbounded` counts
 only `params.arguments`, so none of the limits above bounded the parse.
 `daemon/body_scan.py`'s `scan`, run by `daemon/server.py`'s `PreParseScan`
-inside `BearerAuthMiddleware`, now reads the raw bytes of every POST that
-middleware passes, whatever its path, when the body fits within
-`MAX_REQUEST_BODY_BYTES`. The middleware exempts only `GET` and `HEAD` on the
-raw path `/health`, so that is every authenticated POST, and the scan reads no
+inside `BearerAuthMiddleware`, now reads the raw bytes of every POST the router
+hands to the MCP mount, which is every request that can reach either SDK parse,
+when the body fits within `MAX_REQUEST_BODY_BYTES`. The middleware exempts only
+`GET` and `HEAD` whose decoded `scope["path"]` is exactly `/health` (not
+`URL.path`), so each such POST carries the token, and the scan reads no
 unauthenticated body. **Recorded 2026-12-19:** Starlette's `BaseHTTPMiddleware`,
 and so `BearerAuthMiddleware`, passes a scope that is not `http` through
 unauthenticated. No websocket implementation is in `uv.lock`, neither
@@ -1615,9 +1616,9 @@ unauthenticated. No websocket implementation is in `uv.lock`, neither
 configuration the lock installs; PR #1261's round-three security review drove a
 websocket scope into the app directly, and it closed with 0 messages read and 0
 scans. Installing either implementation re-opens this family. Before the parse,
-it refuses a
-body holding a NUL byte, more than 201,024 opening brackets, commas and strings
-together (`2 × MAX_PARAMS_NODES + 1024`), nesting deeper than 34
+it refuses a body holding a NUL byte, more than 201,024 opening braces and
+brackets, commas and strings together (`2 × MAX_PARAMS_NODES + 1024`), nesting
+deeper than 34
 (`MAX_PARAMS_NESTING + 2`), or a string longer than 65,536 wire bytes
 (`MAX_ENVELOPE_STRING_BYTES`) outside `params.arguments`. The refusal is HTTP
 400 with JSON-RPC `id: null` and names only the limit:
@@ -1626,10 +1627,16 @@ posts each limit's body at four or five positions and holds one response body
 across them, without the sentinel each body carries.
 
 **The scan has no path predicate, by decision.** A refused body sent to a path
-the daemon does not serve gets the scan's 400 rather than the router's 404.
-That discloses nothing, its buffering is bounded by the same cap, and a guard
-with no path predicate cannot disagree with the router about which path a
-request is for. An earlier revision on PR #1261's branch scanned only a path
+the mount matches but no route serves, such as `/nope`, gets the scan's 400
+rather than a 404. That discloses nothing, its buffering is bounded by the same
+cap, and a guard with no path predicate cannot disagree with the router about
+which path a request is for. A path the mount does not match gets the router's
+404 unscanned and reaches neither SDK parse: the mount's pattern is
+`^/(?P<path>.*)$`, and Python's `.` does not match a line feed, so a decoded
+path holding one before its end matches nothing. At `26ec375c`, a branch commit
+of PR #1264, an authenticated body the scan refuses got 404 at `/a%0Ab` with no
+call to `scan`, and the scan's 400 at `/nope`, `/mcp%0A` and `/health%0A`.
+An earlier revision on PR #1261's branch scanned only a path
 equal to `/mcp`, and Starlette's `^/mcp$` also matches `/mcp\n`, so
 `POST /mcp%0A` reached the parse unscanned, at 650–678 MiB as measured on that
 pull request's second review round. A non-empty ASGI `root_path`, which only the
@@ -1646,12 +1653,14 @@ docstring said no unauthenticated body is read. The defect came in with the
 pull request's first commit, was found by the theurian-docs pass while measuring
 for this record, and was graded HIGH. Round one's security review had measured
 an unauthenticated body on `/mcp` only. The exemption is now `GET` or `HEAD` and
-a raw path equal to `/health`: where its path test and the router's disagree,
-the request needs the token, so a mismatch refuses more and never admits more.
+a decoded `scope["path"]` exactly `/health` (not `URL.path`): where its path
+test and the router's disagree, the request needs the token, so a mismatch
+refuses more and never admits more.
 `test_request_memory_model.py::test_a_refused_body_is_refused_on_every_path_the_router_might_route`
 posts an at-cap body the scan refuses to `/health` without the token and asserts
 401 and no call to `scan`; its other two arms post it with the token to
-`/mcp%0A` and to an unserved path and assert the scan's 400.
+`/mcp%0A` and to `/nope`, a path the mount matches but no route serves, and
+assert the scan's 400.
 
 The SDK parses on two paths. By default it calls `pydantic_core.from_json` on
 the bytes. For a request carrying `MCP-Protocol-Version: 2026-07-28` it calls
@@ -1690,7 +1699,7 @@ bodies peak at 50.4 MiB, against 602–658 MiB before the scan, and U+007F fille
 and one U+1F600 as `params.arguments.query` at 177.3 MiB, as before it.
 
 **What bounds those rows is a mechanism, and no one ceiling is recorded over
-it.** No body reaches either parse past the value, nesting or envelope-string
+it.** No body reaches either parse past the token, nesting or envelope-string
 limits, or holding a NUL byte. What reaches it is at most 201,024 tokens of
 structure (99,990 `{}` in `params.arguments.query` peak at 13.7 / 14.4 MiB),
 strings outside `params.arguments` of at most 65,536 bytes each, and strings
@@ -1742,7 +1751,8 @@ request to the Starlette app (`daemon/server.py::build_app`) and exempts only
 `/health` ([#690](https://github.com/theurian/theurian/issues/690)), where POST,
 PUT and DELETE answer 404 with no `extract` call (measured 2026-12-03, not
 pinned). **Amended 2026-12-19 (#1256, #1257):** the middleware now exempts
-only `GET` and `HEAD` on the raw path `/health`, so POST, PUT and DELETE there
+only `GET` and `HEAD` whose decoded `scope["path"]` is exactly `/health` (not
+`URL.path`), so POST, PUT and DELETE there
 need the token like any other request and get 401 without it, before the SDK
 and so before any `extract` call.
 `test_request_memory_model.py::test_a_refused_body_is_refused_on_every_path_the_router_might_route`

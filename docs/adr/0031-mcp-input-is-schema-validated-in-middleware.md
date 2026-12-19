@@ -1354,17 +1354,20 @@ leaf, the `query` argument of a `knowledge.search` call
 >
 > **The decision: a second seat, on the raw bytes, before either parse.**
 > `daemon/body_scan.py`'s `scan` runs in `daemon/server.py`'s `PreParseScan`,
-> mounted inside `BearerAuthMiddleware` around the SDK's app, on every POST that
-> middleware passes, whatever its path, whose body fits within
-> `MAX_REQUEST_BODY_BYTES`. The middleware exempts only `GET` and `HEAD` on the
-> raw path `/health`, so the scan reads no unauthenticated body; T-6 records the
-> HIGH that held on PR #1261's branch until it did. It refuses a body holding a
-> NUL byte, more than `2 × MAX_PARAMS_NODES + 1024` = 201,024 opening brackets,
-> commas and strings together, nesting deeper than `MAX_PARAMS_NESTING + 2` =
-> 34, or a string, key or value, longer than `MAX_ENVELOPE_STRING_BYTES` =
-> 65,536 wire bytes anywhere outside `params.arguments`. The answer is HTTP 400
-> with JSON-RPC `id: null` and code −32600, and its message names the limit and
-> nothing of the body. The middleware keeps its bounds, behind the scan.
+> mounted inside `BearerAuthMiddleware` around the SDK's app, on every POST the
+> router hands to that mount, which is every request that can reach either SDK
+> parse, whose body fits within `MAX_REQUEST_BODY_BYTES`. A path the mount does
+> not match gets the router's 404 unscanned. The middleware exempts only `GET`
+> and `HEAD` whose decoded `scope["path"]` is exactly `/health` (not
+> `URL.path`), so the scan reads no unauthenticated body; T-6 records the HIGH
+> that held on PR #1261's branch until it did. It refuses a body holding a NUL
+> byte, more than `2 × MAX_PARAMS_NODES + 1024` = 201,024 opening braces and
+> brackets, commas and strings together, nesting deeper than
+> `MAX_PARAMS_NESTING + 2` = 34, or a string, key or value, longer than
+> `MAX_ENVELOPE_STRING_BYTES` = 65,536 wire bytes anywhere outside
+> `params.arguments`. The answer is HTTP 400 with JSON-RPC `id: null` and code
+> −32600, and its message names the limit and nothing of the body. The
+> middleware keeps its bounds, behind the scan.
 >
 > **Why this rather than the alternatives measured before it.** A count of
 > brackets and commas that ignores position refuses #1256's bodies and not

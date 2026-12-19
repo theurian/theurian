@@ -519,13 +519,14 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   - `retrieval.embeddingModel` drops its account of an earlier version (entry
     above), and names the unranked scan among the reasons it is `""`.
 
-- **The daemon refuses an MCP request body past a value, nesting or string
+- **The daemon refuses an MCP request body past a token, nesting or string
   limit before the SDK parses it**
   ([#1256](https://github.com/theurian/theurian/issues/1256),
   [#1257](https://github.com/theurian/theurian/issues/1257); ADR-0031
   Amendment 2). `daemon/body_scan.py` reads the raw bytes of every POST the
-  bearer check passes, whatever its path, within the body cap, and refuses:
-  - more than 201,024 opening brackets, commas and strings together
+  router hands to the MCP mount, which is every request that can reach either
+  SDK parse, within the body cap, and refuses:
+  - more than 201,024 opening braces and brackets, commas and strings together
     (`2 × MAX_PARAMS_NODES + 1024`);
   - nesting deeper than 34 levels (`MAX_PARAMS_NESTING + 2`), the body depth at
     which `params.arguments` reaches its own limit of 32;
@@ -537,12 +538,16 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   `{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Request refused before parsing: …"}}`.
   The message names only the limit and its value, carries no byte of the body,
   and is the same wherever the limit was passed; a refused body opens no
-  session. A refused body sent to a path the daemon does not serve gets this
-  400 rather than a 404. The bearer check now exempts only `GET` and `HEAD`
-  `/health`, so no unauthenticated body is read, and a POST, PUT or DELETE to
-  `/health` without the token gets 401 where 0.6.0 answered 404. A
-  top-level member of more than 100,000 values, which 0.6.0 admitted and handed
-  to the tool, is now refused. Not BREAKING. Inside
+  session. A refused body sent to a path the mount matches but no route serves,
+  such as `/nope`, gets this 400 rather than a 404; a path the mount does not
+  match, such as `/a%0Ab`, still gets the router's 404 unscanned. The bearer
+  check now exempts only `GET` and `HEAD` to exactly `/health`, so no
+  unauthenticated body is read, and a POST, PUT or DELETE to `/health` without
+  the token gets 401 where 0.6.0 answered 404. A top-level member that takes the
+  body past 201,024 opening braces and brackets, commas and strings is now
+  refused, where 0.6.0 admitted about 8.7M `{}` there and handed them to the
+  tool; one within that limit is still admitted, for example 150,000 integers or
+  100,500 `{}`. Not BREAKING. Inside
   `params.arguments`, values and nesting past these limits were refused already,
   after the parse, as an `isError` tool result, and now get the error above
   instead; a body past `_unbounded`'s own limits and within these still gets
