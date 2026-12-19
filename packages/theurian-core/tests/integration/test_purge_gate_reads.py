@@ -11,6 +11,7 @@ record that lacks the build is benign.
 from __future__ import annotations
 
 import errno
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -20,6 +21,18 @@ import pytest
 
 sys.path.append(str(Path(__file__).parent))
 
+from git_harness import commit_migrations
+from test_state_provenance import (
+    LAUNDER_LEAK,
+    PROJECT_ID,
+    _at,
+    _call,
+    _git,
+    _register,
+    _seed_launder_repo,
+    _serialise,
+    runner,
+)
 from test_withdrawal_purge import (
     BUILD_ID,
     EVERY_SENSITIVITY,
@@ -40,9 +53,12 @@ from theurian.application.withdrawal_purge import (
     PURGE_FAILED_UNTAINTED_REMEDY,
     WithdrawalPurge,
 )
+from theurian.cli import commands
 from theurian.cli.commands import _purge_withdrawal
+from theurian.cli.main import app
 from theurian.infrastructure.determinism import UlidGenerator
 from theurian.mcp.search import Fallback, _published_index
+from theurian.security.regular_file import read_text_from_a_regular_file
 
 pytestmark = pytest.mark.integration
 
@@ -152,3 +168,54 @@ def test_a_readable_provenance_without_the_source_build_stays_the_benign_skip(
     payload = read_active_index_pointer(paths).payload
     assert payload is not None
     assert not payload.get("purgeFailed")
+
+
+def test_a_fault_on_the_gates_pointer_read_alone_does_not_launder_a_doctored_index(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AC-2 (#1242): RED before the fix, GREEN after.
+
+    A fault on the gate's pointer read alone, read as "no pointer", skipped the provenance
+    gate; the use case's second read then succeeded and purged a committed, doctored index,
+    and `migrate apply` recorded the copy as built here. The control, no fault, is
+    test_state_provenance.py::test_migrate_apply_does_not_launder_a_doctored_index_via_withdrawal_purge.
+    """
+    author = tmp_path / "author" / "demo"
+    _seed_launder_repo(author)
+    victim = tmp_path / "victim" / "demo"
+    _git(tmp_path, "clone", "-q", str(author), str(victim))
+    data = tmp_path / "victim-data"
+    registry = _register(victim, data)
+    real_purge, real_read = commands._purge_withdrawal, read_text_from_a_regular_file
+    reads_in_the_gate: list[Path] = []
+
+    def purge_with_a_fault_on_its_first_read(*args: Any, **kwargs: Any) -> WithdrawalPurge:
+        def read(path: Path, *a: Any, **k: Any) -> str:
+            reads_in_the_gate.append(path)
+            if len(reads_in_the_gate) == 1:
+                raise OSError(errno.EIO, "Input/output error", str(path))
+            return real_read(path, *a, **k)
+
+        with monkeypatch.context() as faulted:
+            faulted.setattr(project_service, "read_text_from_a_regular_file", read)
+            return real_purge(*args, **kwargs)
+
+    monkeypatch.setattr(commands, "_purge_withdrawal", purge_with_a_fault_on_its_first_read)
+
+    with _at(victim, data):
+        commit_migrations()
+        applied = runner.invoke(app, ["migrate", "apply", "--json"], catch_exceptions=False)
+
+    assert applied.exit_code == 0, applied.output
+    assert reads_in_the_gate, "the fault never fired: the gate's read was not reached"
+    assert reads_in_the_gate[0].name == "active-index.json", reads_in_the_gate
+    purge = json.loads(applied.output)["indexPurge"]
+    assert purge["published"] is False, purge
+    assert purge["failed"] is True, purge
+    assert purge["reason"] == "purge-failed: unreadable-pointer", purge
+    assert purge["remedy"] == PURGE_FAILED_UNTAINTED_REMEDY, purge
+    assert purge["indexBuildId"] is None, purge
+    search = _call(
+        registry, "knowledge.search", projectId=PROJECT_ID, query="signed bearer token gateway"
+    )
+    assert LAUNDER_LEAK not in _serialise(search), search
