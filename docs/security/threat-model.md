@@ -1477,16 +1477,22 @@ space the expression **never under-predicts** — worst over-prediction −14.88
 short of the request's fixed overhead, by which a measured peak sits above it
 where it is tight, which is why it is recorded as the bound this daemon can be
 held to rather than as a figure to expect. **Corrected 2026-12-19: an earlier
-version of this sentence omitted the fixed overhead.** At `1dd1430a` the
+version of this sentence omitted the fixed overhead.** Even with it, the
+sentence's last clause, which records the expression as "the bound this daemon
+can be held to", applies only to one large string leaf in
+`params.arguments.query`. Two other bodies measure far above what the
+expression gives from the terms above, both on CPython 3.13.18 at `1dd1430a`:
+about 8.7M empty objects in `params.arguments.query`, at 656.2 MiB (26.25x)
+([#1256](https://github.com/theurian/theurian/issues/1256)), and one leaf of
+U+007F filler plus one U+1F600 in `params.name`, at 650.1 MiB (26.0x)
+([#1257](https://github.com/theurian/theurian/issues/1257)). At `1dd1430a` the
 overhead measured +0.07x to +0.13x on CPython 3.13.18 and +0.14x to +0.15x on
 3.14.10 for the five shapes above, and +0.00x to +0.05x at the cap and on the
 ratio-worst row. The sweep is not in the tree; 15 distinct single-large-leaf
 shapes in `params.arguments.query`, measured on both interpreters on 2026-12-16
-at `39425e32`, stand in for it, worst over-prediction −14.86x on 3.13.18 and
-−14.85x on 3.14.10. A body of many small values, and a large leaf at another
-request position, are outside it
-([#1256](https://github.com/theurian/theurian/issues/1256),
-[#1257](https://github.com/theurian/theurian/issues/1257)).
+at `39425e32`, stand in for the sweep, worst over-prediction −14.86x on 3.13.18
+and −14.85x on 3.14.10. Neither a body of many small values nor a large leaf at
+another request position is among those 15 shapes.
 
 Three path families follow, and they are the honest unit of this record.
 **(i) Charge-refused shapes** meet `_unbounded` before `iter_errors` is ever
