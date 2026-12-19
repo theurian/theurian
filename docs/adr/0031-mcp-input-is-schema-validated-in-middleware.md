@@ -926,6 +926,21 @@ path the request takes rather than on how big it is:
   their wire bytes where one leaf of the same size parses at 1.00x. That excess
   is bounded *absolutely* rather than by the body: `MAX_PARAMS_NODES` caps it at
   a few MiB.
+  *Amended 2026-12-19
+  ([#1256](https://github.com/theurian/theurian/issues/1256)): that sentence is
+  false for a many-leaf body. `_unbounded` counts values against
+  `MAX_PARAMS_NODES` only after the parse has built them, so the parse pays the
+  per-object overhead in full first: at the cap, ~8.7M empty objects in
+  `params.arguments.query` peak at 656.2 MiB (26.25x) on CPython 3.13.18 and
+  657.0 MiB (26.28x) on 3.14.10, Python heap (`tracemalloc`), at `1dd1430a` and
+  at `core-v0.6.0` alike. No pre-parse node bound exists yet for a test to hold
+  this against; the issue owns it.*
+  *Amended 2026-12-19 (#1042 c3): the heading's multiples and the one further
+  buffer above the 1-byte kind are what the bodies first measured showed, not a
+  rule. One large string leaf in `params.arguments.query` of ASCII filler then
+  one U+00E9 stays at the 1-byte kind and parses at 2.0x on CPython 3.13.18.
+  Item 2 of the addendum below states what `PARSE_TERM` pins on each
+  interpreter.*
 - **`jsonschema`'s message construction — on refusal paths only.** *Most*
   keywords build their message with `{instance!r}` — including every constraint
   the published schemas apply to a string field that a large value can fail
@@ -955,8 +970,10 @@ peak = max(2*wire + parse_peak,                          # the parse moment
 ```
 
 where `kind` is the *parsed* string's bytes per code point. **Read it as an upper
-bound, not as a prediction.** It is tight — within **+0.12x**, and always above,
-by the request's fixed overhead — for the five single-large-leaf shapes
+bound, not as a prediction.** It is tight — within **+0.12x** on CPython 3.13 on
+2026-09-15 (+0.13x on 3.13.18 and +0.15x on 3.14.10 in the 2026-12-19 addendum
+below), and always above, by the request's fixed overhead — for the five
+single-large-leaf shapes
 `test_request_memory_model.py` pins, whose widest code point is printable or
 1-byte. Outside that set it over-predicts, because the render moment's `kind` is
 the parsed string's while the strings it prices sit at the `repr` output's: a
@@ -964,13 +981,33 @@ body of non-printable astral characters measures 8.11x where the expression says
 23.00x, and one of non-printable U+0600 measures 9.11x against 15.00x. A DEL-only
 body is unaffected, its parsed kind already being 1. Swept over the code point
 space the expression **never under-predicts** — worst over-prediction −14.88x —
-which is why it is recorded as the bound this daemon can be held to rather than
-as a figure to expect.
+short of the request's fixed overhead, by which a measured peak sits above it
+where it is tight, which is why it is recorded as the bound this daemon can be
+held to rather than as a figure to expect. *Amended 2026-12-19: the clause on
+the fixed overhead is new; without it the sentence was false even for the
+single-large-leaf shapes measured below. With it, the sentence's last clause,
+which records the expression as "the bound this daemon can be held to",
+applies only to one large string leaf in `params.arguments.query`. Two other
+bodies measure far above what the expression gives from the terms above, both
+on CPython 3.13.18 at `1dd1430a`: about 8.7M empty objects in
+`params.arguments.query`, at 656.2 MiB (26.25x)
+([#1256](https://github.com/theurian/theurian/issues/1256)), and one leaf of
+U+007F filler plus one U+1F600 in `params.name`, at 650.1 MiB (26.0x)
+([#1257](https://github.com/theurian/theurian/issues/1257)). At `1dd1430a`,
+for the five shapes above, the overhead measured +0.07x to +0.13x on CPython
+3.13.18 and +0.14x to +0.15x on 3.14.10, and at the cap and on the ratio-worst
+row it measured +0.00x to +0.05x. The sweep is not in the tree; 15 distinct
+single-large-leaf shapes in `params.arguments.query`, measured on both
+interpreters on 2026-12-16 at `39425e32` with the driver the 2026-12-19
+addendum below names, stand in for the sweep, worst over-prediction −14.86x on
+3.13.18 and −14.85x on 3.14.10. Neither a body of many small values nor a large
+leaf at another request position is among those 15 shapes.*
 
 Three path families follow, and they are the honest unit of this record.
 **(i) Charge-refused shapes** meet `_unbounded` before `iter_errors` is ever
 called, so only the parse moment exists. One authenticated at-cap POST per row,
-one fresh process each:
+one fresh process each, on CPython 3.13; the rows on 3.14, and the worse shape
+these four miss, are in the 2026-12-19 addendum below:
 
 | Body at 26,214,400 wire bytes | `tracemalloc` peak | vs wire bytes | `ru_maxrss` |
 | :-- | --: | --: | --: |
@@ -981,8 +1018,9 @@ one fresh process each:
 
 **The parse moment reproduces every one of those rows**: 2x + 1x = 3.00x for
 both 1-byte-kind bodies, 2x + 3x = 5.00x with a 2-byte character, 2x + 5x =
-7.00x with an astral one, the dense-U+007F row's extra 0.01x being the charge's
-own chunked transient. Holding on all four is what makes it a model rather than
+7.00x with an astral one, on CPython 3.13 (on 3.14, 2x + 2x = 4.00x and 2x + 4x
+= 6.00x), the dense-U+007F row's extra 0.01x being the charge's own chunked
+transient. Holding on all four is what makes it a model rather than
 an arithmetic that fits one row.
 
 **(ii) `jsonschema`-answered shapes** carry both moments, and whichever is larger
@@ -992,18 +1030,26 @@ Round-3 measurements, `tracemalloc`, one authenticated POST each:
 
 | Worst by | Peak | The instance that reaches it |
 | :-- | :-- | :-- |
-| ratio | **114.1 MiB = 38.04x** the wire bytes | `"\x7f" * 3,145,717` plus one U+1F600 — only **3,145,848 wire bytes**, charged 12,582,869, just under the budget and therefore admitted. Its render moment is 38.00x against a 7.00x parse moment, so the render decides it |
+| ratio | **114.1 MiB = 38.04x** the wire bytes | `"\x7f" * 3,145,717` plus one U+1F600 — only **3,145,848 wire bytes**, charged 12,582,869, just under the budget and therefore admitted. Its render moment is 38.00x against a 7.00x parse moment on CPython 3.13 (6.00x on 3.14), so the render decides it |
 | absolute | **~194–200 MiB, up to 8.00x** | CJK filler plus ASCII plus one astral character, at the cap, saturating the wire bound and the render budget at once |
 
 **(iii) Valid shapes** render nothing, so family (i)'s composition applies with no
 second moment.
 
 **The moments are not added.** Presenting the three terms additively over-states
-a printable 2-byte body by 1.88x the wire bytes — 7.00x predicted against 5.12x
-measured — by charging it for buffers already freed; and the `max` is
-load-bearing rather than a formality, since printable CJK peaks at its *parse*
-moment, 5.00x against a 4.00x render moment. Different shapes' peaks are decided
-by different terms, and neither term alone is the model.
+a printable 2-byte body by 1.88x the wire bytes on CPython 3.13 — 7.00x predicted
+against 5.12x measured — by charging it for buffers already freed; and the `max`
+is load-bearing rather than a formality there, since printable CJK peaks at its
+*parse* moment, 5.00x against a 4.00x render moment. On 3.14 neither holds of
+these two shapes: the additive sum is 5.00x against 5.15x measured, and printable
+CJK's parse moment is 2.67x, so its 4.00x render moment decides. The 3.14
+figures are the driver's `printable_two_byte` and `printable_cjk` shapes, each
+the `query` argument of a `knowledge.search` call, at its `scaled` size of up to
+1,000,000 wire bytes, measured 2026-12-19 at `1dd1430a` on CPython 3.14.10 with
+`m4_request.py`
+(https://github.com/theurian/theurian/pull/1255#issuecomment-7865450873).
+Different shapes' peaks are decided by different terms, and neither term alone
+is the model.
 
 **The worst of family (i) is 7.00x, and 3.00x is the ASCII row** — an earlier
 draft of this paragraph recorded the ASCII row as though it bounded every body,
@@ -1018,6 +1064,12 @@ and why it is **not monotone in the row order** — the 2-byte row reads lower
 than the ASCII row there while `tracemalloc` reads half again higher. Read the
 `tracemalloc` column for what a request costs; `ru_maxrss` answers what the
 process peaked at, which is not the same question.
+*Amended 2026-12-19, by the addendum below: the opening clause is false on
+CPython 3.13 and 3.14 alike. 7.00x is the largest of the four rows above, on
+3.13 only, and one large string leaf in `params.arguments.query` of ASCII or
+U+007F filler, then one U+0600, then one U+1F600, is refused at 8.00x on both.
+The ratio-worst row, at 114.1 MiB, does not exceed 175.1 MiB, and the
+five-fold is over the four rows, not over that 8.00x body.*
 
 Two sentences earlier drafts of this paragraph carried are **withdrawn**, and
 family (ii) is the counterexample to each: *"the multiple is set by the body's
@@ -1036,6 +1088,31 @@ The derivation also couples this daemon's per-request memory ceiling to a
 raises every row above by three times as much, and then by up to four times that
 again for a body carrying one astral character — which is recorded on
 `MAX_REQUEST_BODY_BYTES` because nothing at the `security/paths.py` end says so.
+*Amended 2026-12-19 (#1042 c3): "every row above" is false. Raising
+`MAX_SOURCE_FILE_BYTES` by Δ raises `MAX_REQUEST_BODY_BYTES` by 3Δ, the cap's
+formula `3 * MAX_SOURCE_FILE_BYTES + 1024 * 1024`, which
+`test_input_validation_dispatch.py::test_the_transport_body_cap_is_derived_from_the_cap_on_a_landed_file`
+asserts from the live constants. Family (i)'s rows scale with the cap. Family
+(ii)'s ratio-worst row is sized by the fixed render budget,
+`MAX_PARAMS_RENDERED_CHARS`, and does not move with Δ; its absolute row sits at
+the cap and that budget at once, and no figure for it at another cap is
+recorded. For one shape at one position — ASCII or U+007F filler, then one
+U+0600, then one U+1F600, as one large string leaf in
+`params.arguments.query` — the rise is 24Δ, not the clause's 12Δ: 3Δ × 8.00x,
+that body's peak at the cap in the addendum's item 3, which is the transport's
+2x plus its 6.00x parse.
+`test_request_memory_model.py` records those as `TRANSPORT_TERM` (2.0) and
+`PARSE_TERM`'s `two_step_widening` (6.0 in its 3.13 and 3.14 rows alike), and
+`test_request_memory_model.py::test_a_charge_refused_request_holds_twice_the_wire_bytes_beyond_its_parse`
+and
+`test_request_memory_model.py::test_the_parse_term_is_the_multiple_of_the_wire_bytes_the_model_records`
+measure each against its constant, on the interpreter running them, to within
+the module's `TOLERANCE` of 0.5. No rise per Δ is recorded for another shape,
+leaf count or request position
+([#1256](https://github.com/theurian/theurian/issues/1256),
+[#1257](https://github.com/theurian/theurian/issues/1257)). The rise is
+recorded here, not on `MAX_REQUEST_BODY_BYTES`, whose comment states only the
+coupling and points here.*
 The *number* of concurrent arrivals is bounded
 nowhere in-process; that is T-6's recorded deferral, and the figures are on
 [#26](https://github.com/theurian/theurian/issues/26#issuecomment-5661638879).
@@ -1132,3 +1209,86 @@ as an enumeration of measured rows with their instruments and instances named.
 The three paragraphs above are the third form; the falsified universals are kept
 as attributed retired claims rather than deleted, so a reader meets the
 correction instead of a gap.
+
+**Addendum, 2026-12-19 — #1042 cluster 3: on CPython 3.14 the parse term and
+the render-width populations move, and family (i)'s table misses a
+charge-refused body that costs more than any of its rows.**
+Appended, as the two addenda above are, and those stay as written; the
+paragraphs above carry an interpreter qualifier or a dated note where a figure
+below differs. Measured 2026-12-19 at `1dd1430a` on CPython 3.13.18 (Unicode
+15.1.0) and 3.14.10 (Unicode 16.0.0), both with `mcp==2.3.0` (the anchor block
+above names 2.1.1), `pydantic_core==2.50.5` and `jsonschema==4.26.0`:
+`tracemalloc`, one authenticated POST per shape in a fresh process, through
+`build_server` and an in-process `TestClient`, each shape one large string
+leaf, the `query` argument of a `knowledge.search` call
+(`params.arguments.query`), posted by item 4's driver.
+
+1. **Two mechanisms.** *Unicode data:* 5,185 code points unassigned in 15.1.0
+   are printable in 16.0.0 — 17 of them 3-byte in UTF-8, 5,168 4-byte — and
+   none moved the other way, so `repr` renders them raw instead of escaped. The
+   render-width populations over all 1,114,112 code points move with them, from
+   `{1: 149,624, 2: 4, 4: 64, 6: 9,956, 10: 954,464}` on 15.1.0 to
+   `{1: 154,809, 2: 4, 4: 64, 6: 9,939, 10: 949,296}` on 16.0.0; the five
+   widths do not. *The UTF-8 decoder:* after ASCII filler, each of one U+00E9,
+   one U+0600 and one U+1F600 leaves 3.13's parse one wire-byte-sized buffer
+   above the finished string, and 3.14's at it (item 2's bodies). Plain
+   `bytes.decode` shows the same multiples as `pydantic_core.from_json` on
+   each, so the interpreter moved, not the parser.
+2. **The parse term, as `PARSE_TERM` pins it.** For one 1,000,000-byte string
+   leaf of ASCII filler in `params.arguments.query`,
+   `test_request_memory_model.py`'s `PARSE_TERM` holds 1.0x with nothing after
+   the filler, on both interpreters; 3.0x on 3.13 and 2.0x on 3.14 with one
+   U+0600 after it; 5.0x and 4.0x with one U+1F600; and 6.0x on both with one
+   U+0600 and then one U+1F600.
+   `test_the_parse_term_is_the_multiple_of_the_wire_bytes_the_model_records`
+   measures each against the running interpreter's row, to within the module's
+   `TOLERANCE` of 0.5. Measured the way that test measures, on 2026-12-19, the
+   same leaf with one U+00E9 parses at 2.0x on 3.13.18 and 1.0x on 3.14.10, and
+   with one U+00E9 and then one U+1F600 at 5.0x on both; neither is pinned.
+   These are measurements of those bodies, not a rule for any other.
+3. **A charge-refused body peaks above every row of family (i)'s table, on
+   both interpreters.** At the 26,214,400-byte cap, one large string leaf in
+   `params.arguments.query` of ASCII or U+007F filler, then one U+0600, then
+   one U+1F600, is refused by the render charge and peaks at **200.1 MiB = 8.00x**:
+   the transport's 2x and the 6.00x parse. U+00E9 in place of U+0600 peaks at
+   175.1 MiB = 7.00x on both. The four table rows reproduce on 3.13.18 to 0.01x
+   and read 75.2, 75.2, 100.2 and 150.2 MiB on 3.14.10 (3.01x, 3.01x, 4.01x and
+   6.01x). So 7.00x was the largest of the four on 3.13 only, and the four were
+   enumerated by widest code point, the class the round-two addendum above
+   names. These are measurements of the named shapes, not a per-request
+   ceiling, and none is recorded for other leaf counts or request positions
+   ([#1256](https://github.com/theurian/theurian/issues/1256),
+   [#1257](https://github.com/theurian/theurian/issues/1257)).
+4. **The ratio-worst gap, measured rather than bounded.** Family (ii)'s
+   ratio-worst row, `"\x7f" * 3,145,717` plus one U+1F600 at 3,145,848 wire
+   bytes, peaks at 114.1 MiB = 38.04x on both, **4.75 times** the 8.00x shape
+   (4.754 from the unrounded peaks, on each interpreter). The paragraph above
+   says five-fold over the four table rows, which holds; T-6 said five-fold over
+   every family-(i) ratio, which this falsifies, and T-6 now says only that the
+   row exceeds them. The factor belongs to this date, commit and set of
+   versions, and nothing pins it. Re-check with #1042 cluster 3's driver,
+   `m4_request.py`, which is not in the tree; it is posted at
+   https://github.com/theurian/theurian/pull/1255#issuecomment-7865450873,
+   sha256 `6011be9618fb63a3fe15218b1185be70e718469c6a5636ae8dbd31836ae3e5ef`.
+   Run one process per shape on each interpreter:
+
+   ```console
+   $ python m4_request.py <archive of 1dd1430a> <shape> cap <workdir>
+   ```
+
+   with `<shape>` each of item 3's `ascii`, `dense_del`, `del_plus_two_byte`,
+   `del_plus_astral`, `ascii_u0600_astral`, `del_u0600_astral` and
+   `ascii_u00e9_astral`, and `ratio_worst_del_plus_astral_3145717`. In the tree,
+   `test_request_memory_model.py::test_the_ratio_worst_member_of_family_two_exceeds_every_charge_refused_row`
+   holds the direction only: from the model, at about a million wire bytes, it
+   asserts the ratio-worst shape's render moment exceeds the largest value in
+   the running interpreter's `PARSE_TERM` row plus `TRANSPORT_TERM`. It
+   measures nothing and pins no factor.
+5. **What this corrects above, by line at `1dd1430a`:** :914-920, the parse
+   bullet; :957-960, the +0.12x, which is +0.13x on 3.13.18 and +0.15x on
+   3.14.10 over the five shapes at about a million wire bytes; :970-986,
+   family (i)'s table and its composition; :995, the ratio row's 7.00x parse
+   moment, 6.00x on 3.14; :1001-1006, the additive over-statement and printable
+   CJK's parse moment, both 3.13 only; :1008, the family-(i) paragraph's
+   opening clause, item 3; and :1010-1012, the 175.1 MiB and the five-fold.
+   Each now carries its interpreter or a note pointing here.

@@ -583,7 +583,7 @@ def test_every_member_of_every_class_measures_the_factors_its_row_records(name: 
 
     A row records two factors for a whole class. Measuring its representative
     checks them for one character; this checks them for every character the
-    partition puts in the class -- 954,464 of them for ``astral``, one for
+    partition puts in the class -- 1,048,576 of them for ``astral``, one for
     ``delete`` -- so a row whose factors are right about its representative and
     wrong about its class fails here.
 

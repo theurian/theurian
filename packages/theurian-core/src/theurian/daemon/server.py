@@ -133,149 +133,37 @@ UNAUTHENTICATED_PATHS: Final = frozenset({"/health"})
 #:
 #: **What the bound costs, per request -- and it is not a single multiple of the
 #: wire bytes, nor a function of the body alone.** Up to three terms are live
-#: while one at-cap request is in flight, and *which* of them exist depends on
-#: the path the request takes, not on how big it is:
-#:
-#: * **the transport's buffers: 2x the wire bytes, whatever the body holds.**
-#:   ``RequestBodyLimitMiddleware`` accumulates the body into a ``bytearray`` and
-#:   then makes the ``bytes`` copy itself (``bytes(received_body)``,
-#:   ``transport_security.py``); Starlette's ``request.body()`` joins that single
-#:   chunk and hands back the very same object rather than copying again. Both
-#:   are live when the parse begins.
-#: * **the parse's own peak: 1x, 3x or 5x the wire bytes, set by the body's
-#:   widest code point.** The SDK parses with ``pydantic_core.from_json(body)``
-#:   (``streamable_http.py``), straight from the bytes. PEP 393 then sizes the
-#:   resulting ``str`` by its **widest** member -- measured 1 byte per code point
-#:   for an all-ASCII body, 2 once any BMP character is present, 4 once any
-#:   astral one is -- so the finished string alone is 1x, 2x or 4x the wire
-#:   bytes, and one emoji anywhere in a 26 MB body quadruples it. Above the
-#:   1-byte kind the parse holds one further wire-byte-sized buffer while it
-#:   widens, which is the difference between those and the 1x/3x/5x measured for
-#:   the call as a whole. Nothing downstream copies the string again:
-#:   ``jsonrpc_message_adapter.validate_python`` peaks at 0.0 MiB and hands back
-#:   the very same object (checked by identity). **Those multiples are measured
-#:   over single-large-leaf bodies**, which is the shape this cap is sized for. A
-#:   body of many small values instead pays CPython's per-object overhead, which
-#:   the ratio does not include -- ~46 bytes a value, measured, taking 98,900
-#:   distinct short strings to 4.87x their wire bytes where one leaf of the same
-#:   size parses at 1.00x, and the round-4 sweep to 7.57x on shorter ones. That
-#:   excess is bounded *absolutely* rather than by the body:
-#:   :data:`~theurian.mcp.validation.MAX_PARAMS_NODES` caps it at a few MiB.
-#: * **``jsonschema``'s message construction, on refusal paths only.** *Most*
-#:   keywords build their message with ``{instance!r}`` -- including every
-#:   constraint the published schemas apply to a string field that a large value
-#:   can fail (``maxLength``, ``minLength``, ``pattern``), and ``type`` and
-#:   ``enum`` besides. Measured on ``jsonschema==4.26.0``, ``required``,
-#:   ``const`` and ``maximum`` name no instance value at all, and the two in
-#:   ``mcp/validation.py``'s ``_KEYWORDS_THAT_NAME_KEYS`` name only a key; an
-#:   earlier draft said every keyword but those two rendered the instance, which
-#:   over-states the set. A request that *passes* the charge gate and then fails
-#:   a rendering keyword makes ``iter_errors`` build the instance -- a second
-#:   string, up to
-#:   :data:`~theurian.mcp.validation.MAX_PARAMS_RENDERED_CHARS` characters.
-#:
-#:   **That string sits at the width of the ``repr`` *output*, which is not
-#:   always the parsed string's.** ``repr`` escapes every non-printable code
-#:   point to ASCII, so only a code point that survives it raw can widen the
-#:   result: the render strings take the parsed kind when the widest code point
-#:   is *printable*, and 1 byte per character when every wide one is escaped
-#:   (the rule is exact -- the output's kind is the kind of the widest printable
-#:   code point, checked over 200,000 mixed strings with no exception).
-#:   Bounded by ``2 x MAX_PARAMS_RENDERED_CHARS x 4`` bytes, ~96 MiB isolated.
-#:
-#: Three path families follow, and they are the honest unit of this record.
-#: **One expression bounds all three**, and it is a maximum rather than a sum,
-#: because a peak is a maximum over *time*: the parse's transient buffers are
-#: freed before ``jsonschema`` renders anything, so the two never stand together::
+#: while one at-cap request is in flight: the transport's buffers, the parse,
+#: and ``jsonschema``'s render of the instance on refusal paths. *Which* of them
+#: exist depends on the path the request takes, not on how big it is. ADR-0031
+#: composes them as a maximum rather than a sum, because the parse's transient
+#: buffers are freed before ``jsonschema`` renders anything::
 #:
 #:     peak = max(
-#:         2*wire + parse_peak,                          # the parse moment
-#:         2*wire + code_points*kind + 2*rendered*kind,  # the render moment
+#:         2*wire + parse_peak,                          # while it parses
+#:         2*wire + code_points*kind + 2*rendered*kind,  # while jsonschema renders
 #:     )
 #:
 #: where ``kind`` is the *parsed* string's bytes per code point. **Read it as an
-#: upper bound, not as a prediction.** It is tight -- within **+0.12x**, and
-#: always above, by the request's fixed overhead -- for the five shapes
-#: ``test_request_memory_model.py`` pins, which are single-large-leaf bodies
-#: whose widest code point is printable or 1-byte. Outside that set it
-#: over-predicts, because the render moment's ``kind`` is the *parsed* string's
-#: while the strings it prices sit at the ``repr`` output's: a body of
-#: non-printable astral characters measures 8.11x where the expression says
-#: 23.00x, and one of non-printable U+0600 measures 9.11x against 15.00x. A
-#: DEL-only body is unaffected, its parsed kind already being 1. Swept over the
-#: code point space, the expression never under-predicts -- worst
-#: over-prediction -14.88x -- which is why it is recorded as the bound this
-#: daemon can be held to rather than as a figure to expect.
+#: upper bound, not as a prediction**, for one large string leaf in
+#: ``params.arguments.query`` and short of the request's fixed overhead, by which
+#: a measured peak sits above it where it is tight. No per-request ceiling is
+#: recorded for other leaf counts or request positions:
+#: https://github.com/theurian/theurian/issues/1256 and
+#: https://github.com/theurian/theurian/issues/1257. The measured terms, the
+#: three path families and their rows are ADR-0031's *Amendment 1*, and how they
+#: move between CPython versions is its addendum dated 2026-12-19. They are not
+#: restated here: the parse term moves with the interpreter's UTF-8 decoder, and
+#: the copy this comment carried went stale when it did (#1042).
 #:
-#: **(i) Charge-refused shapes: the parse moment only.** ``_unbounded`` refuses
-#: before ``iter_errors`` is ever called, so nothing renders and the second
-#: moment does not exist. One authenticated at-cap POST, one fresh process per
-#: row, ``tracemalloc``, measured 2026-09-15 at this cap (26,214,400 wire bytes):
-#:
-#: ======================== =============== ==============
-#: Body                     ``tracemalloc`` ``ru_maxrss``
-#: ======================== =============== ==============
-#: all ASCII                75.1 MiB 3.00x  ~50 MiB
-#: dense U+007F             75.2 MiB 3.01x  ~50 MiB
-#: U+007F + one 2-byte      125.1 MiB 5.00x ~25 MiB
-#: U+007F + one astral      175.1 MiB 7.00x ~75 MiB
-#: ======================== =============== ==============
-#:
-#: The parse moment reproduces every one of those rows: 2x + 1x = 3.00x for both
-#: 1-byte-kind bodies, 2x + 3x = 5.00x with a 2-byte character, 2x + 5x = 7.00x
-#: with an astral one. The dense-U+007F row's extra 0.01x is the charge's own
-#: chunked transient, priced on
-#: :func:`~theurian.mcp.validation._chunked_width`. Holding on all four is the
-#: check that this is the right model rather than an arithmetic that fits one
-#: row. **3.00x is the ASCII row, not a bound**; 7.00x is the worst of these
-#: four, and an earlier draft recorded the ASCII row as though it were
-#: universal. The ``tracemalloc`` column reproduces to the tenth of a MiB across
-#: runs; ``ru_maxrss`` is a process high-water mark that moves by a few hundred
-#: KB and depends on what the process already touched, so it is quoted to the
-#: MiB. The two instruments are named beside their own figures because they
-#: answer different questions and disagree by design.
-#:
-#: **(ii) ``jsonschema``-answered shapes: both moments, and whichever is larger
-#: wins.** A body of *printable* multi-byte text is charged one character per
-#: code point, so it passes the gate that the family-(i) rows meet and reaches
-#: ``iter_errors``. Round-3 measurements, ``tracemalloc``, one authenticated POST
-#: each -- these are peaks, so the max form leaves them where they were:
-#:
-#: * **ratio-worst: 114.1 MiB = 38.04x the wire bytes**, at only 3,145,848 wire
-#:   bytes -- ``"\x7f" * 3,145,717`` plus one U+1F600, charged 12,582,869, just
-#:   under the budget and therefore admitted. Its render moment is 38.00x against
-#:   a 7.00x parse moment, so the render decides it.
-#: * **absolute-worst: ~194-200 MiB, up to 8.00x**, at the cap: CJK filler plus
-#:   ASCII plus one astral character, saturating the wire cap and the render
-#:   budget at the same time.
-#:
-#: **The two moments are not added.** An earlier draft of this paragraph
-#: presented the three terms additively, which over-states a printable 2-byte
-#: body by 1.88x the wire bytes -- 7.00x predicted against 5.12x measured -- by
-#: charging it for buffers that were already freed. And the ``max`` is
-#: load-bearing rather than a formality: printable CJK peaks at its *parse*
-#: moment, 5.00x against a 4.00x render moment, so different terms decide
-#: different shapes' peaks and neither alone is the model.
-#:
-#: Both rows exceed the 175.1 MiB that family (i) tops out at, and the first
-#: exceeds every ratio in that table by five-fold at an eighth of the size. **The
-#: per-request figure is therefore not a function of the body's widest code point
-#: alone, and not monotone in the body's length**; an earlier draft of this
-#: paragraph said both, and this family is the counterexample to each. The render
-#: moment exists only on the refusal path of a rendering keyword, is uncorrelated
-#: with the size of the request that triggers it, and is bounded by the render
-#: budget times the kind times two.
-#:
-#: **(iii) Valid shapes: the parse moment only.** Nothing fails, so nothing
-#: renders; family (i)'s composition applies without a second moment.
-#:
-#: Raising this constant raises every row proportionally, and the derivation
-#: makes them track a *filesystem* constant: raising
+#: Raising this constant moves family (i)'s rows with it, while family (ii)'s
+#: ratio-worst row is sized by the fixed render budget and does not move. The
+#: derivation makes this constant track a *filesystem* one: raising
 #: :data:`~theurian.security.paths.MAX_SOURCE_FILE_BYTES` for a reason about
-#: files raises this daemon's per-request memory ceiling by three times as much,
-#: then by up to four times that again for a body carrying one astral character.
+#: files raises :data:`MAX_REQUEST_BODY_BYTES` by three times as much, and what
+#: that does to a request's memory is recorded in ADR-0031's *Amendment 1*.
 #: Nothing at the ``security/paths.py`` end says so, which is why it is recorded
-#: here. The *number* of concurrent arrivals multiplies every family above and is
+#: here. The *number* of concurrent arrivals multiplies every path family and is
 #: not bounded in-process at all -- that is T-6's recorded deferral, unchanged by
 #: anything here, and the aggregate knob and its figures are on
 #: https://github.com/theurian/theurian/issues/26#issuecomment-5661638879.

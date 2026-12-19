@@ -404,8 +404,8 @@ raises.
 > neither carrying an invalid `Host` or `Origin`. mcp 2.3.0 logs an invalid
 > `Host` or `Origin` header verbatim at WARNING
 > (`mcp/server/transport_security.py:69`, `:91`), a check the daemon enables
-> (`daemon/server.py:307-310`); T-6's #1128 block records what that line cost and
-> what it still writes. Of the headers that check reads — `content-type`,
+> (`_allowed` in `daemon/server.py`); T-6's #1128 block records what that line cost
+> and what it still writes. Of the headers that check reads — `content-type`,
 > `host` and `origin` (`transport_security.py:105`, `:114`, `:119`) — it logs only
 > `host` and `origin`, so `Authorization` is not among what it logs. The
 > measurement below, and `test_the_token_never_reaches_the_log` — which asserts
@@ -1421,6 +1421,21 @@ how big it is:
   4.87x their wire bytes where one leaf of the same size parses at 1.00x. That
   excess is bounded *absolutely* rather than by the body: `MAX_PARAMS_NODES` caps
   it at a few MiB.
+  **Corrected 2026-12-19
+  ([#1256](https://github.com/theurian/theurian/issues/1256)): that sentence is
+  false for a many-leaf body.** `_unbounded` counts values against
+  `MAX_PARAMS_NODES` only after the parse has built them, so the parse pays the
+  per-object overhead in full first: at the cap, ~8.7M empty objects in
+  `params.arguments.query` peak at 656.2 MiB (26.25x) on CPython 3.13.18 and
+  657.0 MiB (26.28x) on 3.14.10, Python heap (`tracemalloc`), at `1dd1430a` and
+  at `core-v0.6.0` alike. No pre-parse node bound exists yet for a test to hold
+  this against; the issue owns it.
+  **Corrected 2026-12-19 (#1042 c3): this bullet's 1x, 3x or 5x is what the
+  bodies first measured showed, not a rule.** One large string leaf in
+  `params.arguments.query` of ASCII filler then one U+00E9 parses at 2.0x on
+  CPython 3.13.18 and 1.0x on 3.14.10. What `test_request_memory_model.py`'s
+  `PARSE_TERM` pins on each interpreter is item 2 of ADR-0031 Amendment 1's
+  addendum of that date.
 - **`jsonschema`'s message construction — on refusal paths only.** *Most*
   keywords build their message with `{instance!r}` — including every constraint
   the published schemas apply to a string field that a large value can fail
@@ -1448,8 +1463,10 @@ peak = max(2*wire + parse_peak,                          # the parse moment
 ```
 
 where `kind` is the *parsed* string's bytes per code point. **Read it as an upper
-bound, not as a prediction.** It is tight — within **+0.12x**, and always above,
-by the request's fixed overhead — for the five single-large-leaf shapes
+bound, not as a prediction.** It is tight — within **+0.12x** on CPython 3.13 on
+2026-09-15, and within +0.13x on 3.13.18 and +0.15x on 3.14.10 at `1dd1430a` on
+2026-12-19, always above, by the request's fixed overhead — for the five
+single-large-leaf shapes
 `test_request_memory_model.py` pins, whose widest code point is printable or
 1-byte. Outside that set it over-predicts, because the render moment's `kind` is
 the parsed string's while the strings it prices sit at the `repr` output's: a
@@ -1457,16 +1474,38 @@ body of non-printable astral characters measures 8.11x where the expression says
 23.00x, and one of non-printable U+0600 measures 9.11x against 15.00x. A DEL-only
 body is unaffected, its parsed kind already being 1. Swept over the code point
 space the expression **never under-predicts** — worst over-prediction −14.88x —
-which is why it is recorded as the bound this daemon can be held to rather than
-as a figure to expect.
+short of the request's fixed overhead, by which a measured peak sits above it
+where it is tight, which is why it is recorded as the bound this daemon can be
+held to rather than as a figure to expect. **Corrected 2026-12-19: an earlier
+version of this sentence omitted the fixed overhead.** Even with it, the
+sentence's last clause, which records the expression as "the bound this daemon
+can be held to", applies only to one large string leaf in
+`params.arguments.query`. Two other bodies measure far above what the
+expression gives from the terms above, both on CPython 3.13.18 at `1dd1430a`:
+about 8.7M empty objects in `params.arguments.query`, at 656.2 MiB (26.25x)
+([#1256](https://github.com/theurian/theurian/issues/1256)), and one leaf of
+U+007F filler plus one U+1F600 in `params.name`, at 650.1 MiB (26.0x)
+([#1257](https://github.com/theurian/theurian/issues/1257)). At `1dd1430a` the
+overhead measured +0.07x to +0.13x on CPython 3.13.18 and +0.14x to +0.15x on
+3.14.10 for the five shapes above, and +0.00x to +0.05x at the cap and on the
+ratio-worst row. The sweep is not in the tree; 15 distinct single-large-leaf
+shapes in `params.arguments.query`, measured on both interpreters on 2026-12-16
+at `39425e32`, stand in for the sweep, worst over-prediction −14.86x on 3.13.18
+and −14.85x on 3.14.10. Neither a body of many small values nor a large leaf at
+another request position is among those 15 shapes.
 
 Three path families follow, and they are the honest unit of this record.
 **(i) Charge-refused shapes** meet `_unbounded` before `iter_errors` is ever
 called, so only the parse moment exists. Measured at this cap by `tracemalloc`,
-one authenticated POST per row in a fresh process: 3.00x (75.1 MiB) all-ASCII,
-3.01x (75.2 MiB) dense U+007F, 5.00x (125.1 MiB) with one 2-byte character,
-7.00x (175.1 MiB) with one astral character — **3.00x being the ASCII row and
-7.00x the worst of those four, neither a bound over all shapes.**
+one authenticated POST per row in a fresh process, on CPython 3.13: 3.00x
+(75.1 MiB) all-ASCII, 3.01x (75.2 MiB) dense U+007F, 5.00x (125.1 MiB) with one
+2-byte character, 7.00x (175.1 MiB) with one astral character — **3.00x being
+the ASCII row and 7.00x the worst of those four, neither a bound over all
+shapes.** Measured again on 2026-12-19 at `1dd1430a`, each as one large string
+leaf in `params.arguments.query` (ADR-0031's addendum of that date), the last
+two read 4.01x (100.2 MiB) and 6.01x (150.2 MiB) on 3.14.10, and on both
+interpreters ASCII or U+007F filler, then one U+0600, then one U+1F600 is
+refused here at 8.00x (200.1 MiB).
 **(ii) `jsonschema`-answered shapes** carry both moments, and whichever is larger
 wins: *printable* multi-byte text is charged one character per code point, so it
 passes the gate family (i) meets and reaches `iter_errors`. Its worst measured
@@ -1474,7 +1513,7 @@ instances, round 3, `tracemalloc`, one authenticated POST each:
 
 | Worst by | Peak | The instance that reaches it |
 | :-- | :-- | :-- |
-| ratio | **114.1 MiB = 38.04x** the wire bytes | `"\x7f" * 3,145,717` plus one U+1F600 — only **3,145,848 wire bytes**, charged 12,582,869 and so admitted. Its render moment is 38.00x against a 7.00x parse moment |
+| ratio | **114.1 MiB = 38.04x** the wire bytes | `"\x7f" * 3,145,717` plus one U+1F600 — only **3,145,848 wire bytes**, charged 12,582,869 and so admitted. Its render moment is 38.00x against a 7.00x parse moment on CPython 3.13 (6.00x on 3.14) |
 | absolute | **~194–200 MiB, up to 8.00x** | CJK filler plus ASCII plus one astral character, at the cap, saturating the wire bound and the render budget at once |
 
 **(iii) Valid shapes** render nothing, so family (i)'s composition applies with no
@@ -1483,11 +1522,14 @@ second moment.
 Two sentences earlier versions of this paragraph carried are **withdrawn**, and
 family (ii) is the counterexample to each: *"a function of the body's widest code
 point, not of its length"*, and *"those rows are the two terms and nothing
-else"*. The ratio-worst row exceeds every family-(i) ratio five-fold at an eighth
-of the size, so the cost is neither monotone in the body's length nor decided by
-its width alone. The `ru_maxrss` figures quoted beside these on the constant
-itself answer a different question — a process high-water mark rather than the
-Python heap — and the two are not interchangeable. Separately,
+else"*. The ratio-worst row exceeds every family-(i) ratio measured, at an
+eighth of the size, so the cost is neither monotone in the body's length nor
+decided by its width alone. By how much is a dated measurement in ADR-0031's
+2026-12-19 addendum: an earlier version of this sentence said five-fold, which
+held over the four rows above on CPython 3.13 and not over the 8.00x body above.
+The `ru_maxrss` figures ADR-0031 Amendment 1 quotes beside these answer a
+different question — a process high-water mark rather than the Python heap —
+and the two are not interchangeable. Separately,
 `mcp/validation.py`'s `_rendered_width` fallback once reprred a whole leaf,
 peaking (`tracemalloc`) at 100 MiB on a dense-U+007F leaf and 400 MiB on the same
 leaf carrying one emoji; chunked accumulation with early exit now holds that
@@ -1517,6 +1559,12 @@ acceptance ADR-0032 sizes for, and the one slice B4 depends on. The reduction
 that does fit is bounding the render at the point it is spent, inside
 `jsonschema`'s message construction rather than ahead of it, and it is filed
 separately as [#696](https://github.com/theurian/theurian/issues/696).
+**Corrected 2026-12-19:** a body of many leaves in `params.arguments.query`, and
+one large leaf in `params.name` or the JSON-RPC `id`, each peak above that
+~200 MiB, and no per-request ceiling is recorded for other leaf counts or
+request positions
+([#1256](https://github.com/theurian/theurian/issues/1256),
+[#1257](https://github.com/theurian/theurian/issues/1257)).
 
 **The MCP SDK parses each message's caller-supplied trace context before
 Theurian's input validation runs
@@ -1630,7 +1678,7 @@ was measured on 0.6.0 only.
 The cost was the handler's, so it reached every caller text that a logger hands
 to root. mcp 2.3.0 logs an invalid `Host` or `Origin` header whole at WARNING
 (`mcp/server/transport_security.py:69`, `:91`), a check the daemon enables
-(`daemon/server.py:307-310`), and a failed `resources/read` URI at INFO, with
+(`_allowed` in `daemon/server.py`), and a failed `resources/read` URI at INFO, with
 `%r` (`mcp/server/mcpserver/server.py:473`). In 0.6.0's order on 2026-12-07, a
 25,000- and a 50,000-byte `Host` header took 2,708.2 ms and 11,084.5 ms to answer
 421, and an `Origin` header 2,651.6 ms and 10,583.9 ms to answer 403, each sent
