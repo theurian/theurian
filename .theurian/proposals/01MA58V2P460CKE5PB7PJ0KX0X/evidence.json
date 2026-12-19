@@ -1,0 +1,17 @@
+{
+  "proposalId": "01MA58V2P460CKE5PB7PJ0KX0X",
+  "migrationId": "01MA58V2P460CKE5PB7PJ0KX0Y",
+  "itemId": "architecture.a-purge-is-a-build",
+  "agentId": "claude-code-theurian-tests",
+  "taskId": "reseed-0024",
+  "model": "claude-sonnet-5-5",
+  "reasoning": "the revision this supersedes pins the body as it stood at 6ea86078, and e71048e4 (#1240) moved the source since",
+  "sourceAnchors": [
+    {
+      "provider": "git",
+      "sourceUri": "https://github.com/theurian/theurian.git",
+      "commitSha": "e71048e4997d212bc02699ef54ce7411bb1417f3",
+      "filePath": "docs/adr/0024-a-purge-is-a-build.md"
+    }
+  ]
+}
