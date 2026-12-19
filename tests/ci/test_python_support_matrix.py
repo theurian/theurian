@@ -1,9 +1,10 @@
-"""Classifier minors equal the `python` axis; every leg runs the suite on its own `matrix.python`.
+"""A 3.X classifier is a published claim backed by a `core.yml` leg (#1042, 2026-12-07, item 2).
 
-(#1042) Owner decision 2026-12-07, item 2: a `Programming Language :: Python :: 3.X`
-classifier is a published claim, and its only evidence is a `core.yml` leg that
-runs 3.X, so the classifiers equal the `python` list of the `test` and of the
-`e2e` matrix, each job on its own.
+Per job (`test`, `e2e`) this reads the YAML and checks: classifier minors equal the
+`python` axis; no matrix `include`/`exclude`; every setup-uv `python-version` is
+`${{ matrix.python }}`; no `if:` on a pytest step; well-formed 3.X classifiers.
+It does not observe the interpreter a leg runs or whether its failure gates
+(#1260: https://github.com/theurian/theurian/issues/1260).
 """
 
 from __future__ import annotations
