@@ -782,60 +782,41 @@ def _refused_before_the_parse(message: str) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": message}}
 
 
-def _raw(message: object) -> bytes:
+def _tools_call(query: object = "q", *, name: str = "knowledge.search", **extra: str) -> bytes:
+    """A ``tools/call`` whose ``"@"`` the caller replaces."""
+    params = {"name": name, "arguments": {"projectId": "demo", "query": query}}
+    message = {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": params, **extra}
     return json.dumps(message, separators=(",", ":"), ensure_ascii=False).encode()
 
 
-def _tools_call(
-    query: object = "q", *, name: object = "knowledge.search", id_: object = 2, **extra: object
-) -> dict[str, object]:
-    return {
-        "jsonrpc": "2.0",
-        "id": id_,
-        "method": "tools/call",
-        "params": {"name": name, "arguments": {"projectId": "demo", "query": query}},
-        **extra,
-    }
+def _empty_objects(room: int) -> bytes:
+    return b"[" + b",".join([b"{}"] * ((room - 1) // 3)) + b"]"
 
 
-def _empty_objects_to_the_cap(message: dict[str, object]) -> bytes:
-    """``message`` with its ``"@"`` value replaced by ``[{},{},...]`` up to the body cap."""
-    skeleton = _raw(message)
-    room = MAX_REQUEST_BODY_BYTES - len(skeleton) + len(b'"@"')
-    return skeleton.replace(b'"@"', b"[" + b",".join([b"{}"] * ((room - 1) // 3)) + b"]", 1)
+def _del_then_astral(room: int) -> bytes:
+    return b'"' + DEL.encode() * (room - 6) + WIDE_ASTRAL.encode() + b'"'
 
 
-def _del_then_astral_to_the_cap(place: Callable[[str], dict[str, object]]) -> bytes:
-    """``place``'s message carrying a DEL...U+1F600 leaf that fills the body to the cap."""
-    room = MAX_REQUEST_BODY_BYTES - len(_raw(place("")))
-    return _raw(place(DEL * (room - len(WIDE_ASTRAL.encode())) + WIDE_ASTRAL))
-
-
-#: The five faces #1256 and #1257 reported, at the body cap, and the refusal the
-#: scan answers each with.
-PRE_PARSE_FACES: Final[dict[str, tuple[Callable[[], bytes], str]]] = {
-    "empty objects in arguments.query": (
-        lambda: _empty_objects_to_the_cap(_tools_call("@")),
-        VALUES_REFUSAL,
-    ),
+#: The five faces #1256 and #1257 reported: a skeleton, what fills its ``"@"`` to
+#: the body cap, and the refusal the scan answers it with.
+PRE_PARSE_FACES: Final[dict[str, tuple[Callable[[], bytes], Callable[[int], bytes], str]]] = {
+    "empty objects in arguments.query": (lambda: _tools_call("@"), _empty_objects, VALUES_REFUSAL),
     "empty objects as a top-level member": (
-        lambda: _empty_objects_to_the_cap(_tools_call(x="@")),
+        lambda: _tools_call(x="@"),
+        _empty_objects,
         VALUES_REFUSAL,
     ),
     "an over-budget ASCII leaf then empty objects": (
-        lambda: _empty_objects_to_the_cap(
-            _tools_call(["a" * (MAX_PARAMS_RENDERED_CHARS + 1), "@"])
-        ),
+        lambda: _tools_call(["a" * (MAX_PARAMS_RENDERED_CHARS + 1), "@"]),
+        _empty_objects,
         VALUES_REFUSAL,
     ),
     "a DEL then astral leaf in params.name": (
-        lambda: _del_then_astral_to_the_cap(lambda leaf: _tools_call(name=leaf)),
+        lambda: _tools_call(name="@"),
+        _del_then_astral,
         STRING_REFUSAL,
     ),
-    "a DEL then astral leaf in id": (
-        lambda: _del_then_astral_to_the_cap(lambda leaf: _tools_call(id_=leaf)),
-        STRING_REFUSAL,
-    ),
+    "a DEL then astral leaf in id": (lambda: _tools_call(id="@"), _del_then_astral, STRING_REFUSAL),
 }
 
 
@@ -844,9 +825,11 @@ def test_a_face_of_1256_or_1257_is_refused_before_the_parse_under_the_ceiling(
     face: str, tmp_path: Path
 ) -> None:
     """AC1-AC5. The scan's refusal, rather than ``_unbounded``'s or the SDK's, is
-    what shows the body was never parsed."""
-    build, refusal = PRE_PARSE_FACES[face]
-    raw = build()
+    what shows the body was never parsed. #1257's ``id`` face was the SDK echoing
+    the leaf back as the response's ``id``."""
+    build, fill, refusal = PRE_PARSE_FACES[face]
+    skeleton = build()
+    raw = skeleton.replace(b'"@"', fill(MAX_REQUEST_BODY_BYTES - len(skeleton) + 3), 1)
     assert MAX_REQUEST_BODY_BYTES - 3 <= len(raw) <= MAX_REQUEST_BODY_BYTES, len(raw)
 
     with open_client(build_server(ProjectRegistry(path=tmp_path / "p.json")), tmp_path) as (
@@ -859,6 +842,8 @@ def test_a_face_of_1256_or_1257_is_refused_before_the_parse_under_the_ceiling(
 
     assert answer.status_code == 400, answer.text[:300]
     assert answer.json() == _refused_before_the_parse(refusal)
+    for spelling in (DEL.encode(), b"\\u007f", WIDE_ASTRAL.encode(), b"\\ud83d"):
+        assert spelling not in answer.content.lower(), spelling
     assert whole <= PRE_PARSE_CEILING, (
         f"{face} at the body cap peaks at {whole / 2**20:.1f} MiB, past the "
         f"{PRE_PARSE_CEILING / 2**20:.1f} MiB ceiling"

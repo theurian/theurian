@@ -1,10 +1,6 @@
-"""The pre-parse scan over the wire: what it answers, and what it leaves alone
-(#1256, #1257).
-
-``daemon/server.py``'s ``PreParseScan`` sits between bearer auth and the SDK's
-body parse. So the refusals here are the scan's own, the post-parse refusals it
-must let through are ``mcp/validation.py``'s, and the session a refusal lands on
-must stay usable.
+"""``daemon/server.py``'s ``PreParseScan`` over the wire (#1256, #1257): the
+refusals it answers between bearer auth and the SDK's body parse, the post-parse
+refusals it lets through, and the session a refusal lands on.
 """
 
 from __future__ import annotations
@@ -35,14 +31,7 @@ from theurian.mcp.validation import (
     OVERSIZED_REFUSAL,
 )
 
-from mcp_wire_session import (  # isort: skip
-    INITIALIZE,
-    PROTOCOL_VERSION,
-    headers,
-    mcp_session,
-    open_client,
-    payload,
-)
+from mcp_wire_session import INITIALIZE, headers, mcp_session, open_client, payload  # isort: skip
 
 pytestmark = pytest.mark.integration
 
@@ -76,27 +65,25 @@ POSITIONS: Final = {
     ),
 }
 
-OUTSIDE_ARGUMENTS: Final = tuple(sorted(set(POSITIONS) - {"arguments.query"}))
-
 #: Per limit: a fragment past it, its refusal, and the positions it applies at --
 #: every one but ``arguments.query`` for the envelope string cap.
-LIMITS: Final[dict[str, tuple[bytes, str, tuple[str, ...]]]] = {
+LIMITS: Final[dict[str, tuple[bytes, str, list[str]]]] = {
     "values": (
         b'["' + SENTINEL + b'"' + b",0" * (2 * MAX_PARAMS_NODES + 1024) + b"]",
         VALUES_REFUSAL,
-        tuple(sorted(POSITIONS)),
+        sorted(POSITIONS),
     ),
     "nesting": (
         b"[" * (MAX_PARAMS_NESTING + 3) + b'"' + SENTINEL + b'"' + b"]" * (MAX_PARAMS_NESTING + 3),
         NESTING_REFUSAL,
-        tuple(sorted(POSITIONS)),
+        sorted(POSITIONS),
     ),
     "envelope string": (
         b'"' + SENTINEL + b"a" * (MAX_ENVELOPE_STRING_BYTES + 1 - len(SENTINEL)) + b'"',
         STRING_REFUSAL,
-        OUTSIDE_ARGUMENTS,
+        sorted(set(POSITIONS) - {"arguments.query"}),
     ),
-    "encoding": (b'"' + SENTINEL + b'\x00"', ENCODING_REFUSAL, tuple(sorted(POSITIONS))),
+    "encoding": (b'"' + SENTINEL + b'\x00"', ENCODING_REFUSAL, sorted(POSITIONS)),
 }
 
 LIST_TOOLS: Final = b'{"jsonrpc":"2.0","id":3,"method":"tools/list"}'
@@ -117,15 +104,14 @@ def _refusal(message: str) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": message}}
 
 
-def _empty_objects_to(size: int, where: str) -> bytes:
-    """``[{},{},...]`` at ``where``, filling the body to within a few bytes of ``size``."""
-    room = size - len(_placed(b"[]", where))
-    body = _placed(b"[" + b",".join([b"{}"] * ((room + 1) // 3)) + b"]", where)
-    assert size - 3 <= len(body) <= size, (len(body), size)
+def _holding_a_nul(size: int) -> bytes:
+    skeleton = _placed(b'"\x00"', "arguments.query")
+    body = skeleton.replace(b'"\x00"', b'"' + b"a" * (size - len(skeleton)) + b'\x00"', 1)
+    assert len(body) == size
     return body
 
 
-# -- AC8: one refusal per limit, whatever the position ----------------------------
+# -- AC8: what a refusal says ----------------------------------------------------
 
 
 @pytest.mark.parametrize("limit", sorted(LIMITS))
@@ -152,34 +138,14 @@ def test_a_refusal_is_byte_identical_across_positions_and_echoes_nothing(
     assert SENTINEL not in body
 
 
-def test_a_refused_id_comes_back_null_with_no_byte_of_its_leaf(
-    registry: ProjectRegistry, tmp_path: Path
-) -> None:
-    """#1257's ``id`` face: the SDK echoes a string ``id`` it answers, so the
-    scan's answer must carry ``null`` and none of the leaf in any spelling."""
-    room = MAX_REQUEST_BODY_BYTES - len(_placed(b'""', "id"))
-    leaf = "\x7f" * (room - 4) + "\U0001f600"
-    raw = _placed(json.dumps(leaf, ensure_ascii=False).encode(), "id")
-    assert len(raw) == MAX_REQUEST_BODY_BYTES
-
-    with open_client(build_server(registry), tmp_path) as (client, session):
-        answer = client.post("/mcp", content=raw, headers=headers(session))
-
-    assert answer.status_code == 400
-    assert answer.json()["id"] is None
-    for spelling in (b"\x7f", b"\\u007f", "\U0001f600".encode(), b"\\ud83d"):
-        assert spelling not in answer.content.lower(), spelling
-
-
 # -- AC7: the post-parse refusals the scan lets through ---------------------------
 
 
-def _scalar_at_level(level: int) -> dict[str, Any]:
+def _scalar_at_level(level: int) -> Any:
     """Arguments whose one scalar sits at ``level``, the arguments object being 1."""
     value: Any = 1
     for _ in range(level - 1):
         value = {"a": value}
-    assert isinstance(value, dict)
     return value
 
 
@@ -188,7 +154,7 @@ def _scalar_at_level(level: int) -> dict[str, Any]:
 #: ASCII leaf the DoR measured; and a scalar one level past
 #: ``MAX_PARAMS_NESTING``, whose innermost object sits at body depth
 #: ``MAX_PARAMS_NESTING + 2``, the scan's own limit.
-POST_PARSE: Final[dict[str, tuple[Callable[[], dict[str, Any]], int, str]]] = {
+POST_PARSE: Final[dict[str, tuple[Callable[[], Any], int, str]]] = {
     # The arguments object, the key and the list are three values.
     "values": (lambda: {"v": [{}] * (MAX_PARAMS_NODES - 2)}, MAX_PARAMS_NODES, "values"),
     "characters": (
@@ -225,8 +191,7 @@ def test_a_post_parse_refusal_keeps_its_exact_message_behind_the_scan(
 def test_an_unauthenticated_post_at_the_cap_is_answered_401_unscanned(
     registry: ProjectRegistry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Bearer auth runs first, so a caller without the token never reaches the
-    scan. The authenticated post is the control that the spy sees the scan run."""
+    """The authenticated post is the control that the spy sees the scan run."""
     scanned: list[int] = []
 
     def spy(body: bytes) -> str | None:
@@ -234,15 +199,12 @@ def test_an_unauthenticated_post_at_the_cap_is_answered_401_unscanned(
         return scan(body)
 
     monkeypatch.setattr(daemon_server, "scan", spy)
-    at_cap = _empty_objects_to(MAX_REQUEST_BODY_BYTES, "a top-level member")
+    wrong_token = {"Authorization": "Bearer not-the-token"}
 
     with open_client(build_server(registry), tmp_path) as (client, session):
         scanned.clear()
-        wrong = client.post(
-            "/mcp",
-            content=at_cap,
-            headers={**headers(session), "Authorization": "Bearer not-the-token"},
-        )
+        at_cap = _holding_a_nul(MAX_REQUEST_BODY_BYTES)
+        wrong = client.post("/mcp", content=at_cap, headers={**headers(session), **wrong_token})
         unauthenticated = list(scanned)
         client.post("/mcp", content=LIST_TOOLS, headers=headers(session))
 
@@ -252,16 +214,10 @@ def test_an_unauthenticated_post_at_the_cap_is_answered_401_unscanned(
 
 
 def test_a_refused_initialize_opens_no_session(registry: ProjectRegistry, tmp_path: Path) -> None:
-    """Refused before the session manager sees it. An accepted initialize on the
-    same server is the control that the registry read here moves."""
-    oversized = {
-        **INITIALIZE,
-        "params": {
-            "protocolVersion": PROTOCOL_VERSION,
-            "capabilities": {},
-            "clientInfo": {"name": "a" * (MAX_ENVELOPE_STRING_BYTES + 1), "version": "1"},
-        },
-    }
+    """An accepted initialize on the same server is the control that the
+    registry read here moves."""
+    oversized = json.loads(json.dumps(INITIALIZE))
+    oversized["params"]["clientInfo"]["name"] = "a" * (MAX_ENVELOPE_STRING_BYTES + 1)
     server = build_server(registry)
 
     with open_client(server, tmp_path) as (client, _):
@@ -297,18 +253,11 @@ def test_a_session_answers_normally_after_each_kind_of_refusal(
     assert payload(listed)["result"]["tools"]
 
 
-def _holding_a_nul(size: int) -> bytes:
-    skeleton = _placed(b'"\x00"', "arguments.query")
-    body = skeleton.replace(b'"\x00"', b'"' + b"a" * (size - len(skeleton)) + b'\x00"', 1)
-    assert len(body) == size
-    return body
-
-
 def test_the_scan_answers_up_to_the_body_cap_and_the_sdks_413_past_it(
     registry: ProjectRegistry, tmp_path: Path
 ) -> None:
     """A body past the cap is replayed unscanned to the SDK's
-    ``RequestBodyLimitMiddleware``. Both bodies hold a NUL, which the scan
+    ``RequestBodyLimitMiddleware``; both bodies hold a NUL, which the scan
     refuses wherever it reads one."""
     with open_client(build_server(registry), tmp_path) as (client, session):
         at_cap = client.post(
