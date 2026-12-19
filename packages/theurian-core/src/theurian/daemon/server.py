@@ -24,7 +24,7 @@ from mcp.server import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import INVALID_REQUEST, ErrorData, JSONRPCError
 from starlette.applications import Starlette
-from starlette.datastructures import URL, Headers
+from starlette.datastructures import Headers
 from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -41,9 +41,15 @@ from theurian.security.tokens import (
     verify_token,
 )
 
-#: Paths reachable without a credential. Deliberately a fixed set rather than a
-#: prefix match: a prefix would let `/healthcheck-admin` through by accident.
+#: Paths reachable without a credential, by the methods below only. Deliberately a
+#: fixed set rather than a prefix match: a prefix would let `/healthcheck-admin`
+#: through by accident.
 UNAUTHENTICATED_PATHS: Final = frozenset({"/health"})
+
+#: ``HEAD`` because Starlette adds it to a ``GET`` route. Exempting by path alone
+#: let an unauthenticated ``POST /health`` fall through to the catch-all mount,
+#: where :class:`PreParseScan` read its body up to the cap.
+UNAUTHENTICATED_METHODS: Final = frozenset({"GET", "HEAD"})
 
 _MCP_PATH: Final = "/mcp"
 
@@ -235,15 +241,9 @@ class DaemonConfig:
             raise ValueError(msg)
 
 
-def _unauthenticated(scope: Scope) -> bool:
-    """The bearer gate's exemption, shared with :class:`PreParseScan` so the two
-    cannot disagree: ``URL.path`` drops tab, CR and LF, so ``/health%0A`` is
-    exempt where a ``scope["path"]`` compare would not be."""
-    return URL(scope=scope).path in UNAUTHENTICATED_PATHS
-
-
 class BearerAuthMiddleware(BaseHTTPMiddleware):
-    """Requires a bearer token on everything except ``/health``.
+    """Requires a bearer token on everything except ``GET`` and ``HEAD``
+    ``/health``.
 
     ``/health`` is exempt so that the ``SessionStart`` hook and the
     single-instance probe can run without a credential. It returns liveness and
@@ -258,7 +258,10 @@ class BearerAuthMiddleware(BaseHTTPMiddleware):
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        if _unauthenticated(request.scope):
+        if (
+            request.method in UNAUTHENTICATED_METHODS
+            and request.scope["path"] in UNAUTHENTICATED_PATHS
+        ):
             return await call_next(request)
 
         presented = extract_bearer(request.headers.get(AUTHORIZATION_HEADER))
@@ -315,15 +318,14 @@ class PreParseScan:
     :func:`~theurian.daemon.body_scan.scan` refuses before the mounted MCP app
     parses it (#1256, #1257).
 
-    Mounted inside :class:`BearerAuthMiddleware`, it skips what that gate
-    exempts, so it reads no unauthenticated body, and scans every other POST
-    whatever its path; no exempt path matches the SDK's route. A refused body
-    to an unknown path therefore gets the scan's ``400``, not the router's
-    ``404``, by decision: the refusal discloses nothing, the read is bounded by
-    the same cap, and a guard with no route predicate cannot disagree with the
-    router. An exact ``/mcp`` compare did: Starlette's ``^/mcp$`` also matches
-    ``/mcp%0A`` and routes on the path after ``root_path``, and both reached
-    the SDK's parse unscanned.
+    Mounted inside :class:`BearerAuthMiddleware`, which exempts no ``POST``, so
+    no unauthenticated body is read. It scans every ``POST`` whatever its path,
+    so a refused body to an unknown path gets the scan's ``400``, not the
+    router's ``404``, by decision: the refusal discloses nothing, the read is
+    bounded by the same cap, and a guard with no path predicate cannot disagree
+    with the router. An exact ``/mcp`` compare did: Starlette's ``^/mcp$`` also
+    matches ``/mcp%0A`` and routes on the path after ``root_path``, and both
+    reached the SDK's parse unscanned.
 
     A body whose ``content-length`` declares past
     :data:`MAX_REQUEST_BODY_BYTES` is passed on unread, and one that only
@@ -346,12 +348,7 @@ class PreParseScan:
         self._app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if (
-            scope["type"] != "http"
-            or scope["method"] != "POST"
-            or _unauthenticated(scope)
-            or _declared_over_cap(scope)
-        ):
+        if scope["type"] != "http" or scope["method"] != "POST" or _declared_over_cap(scope):
             await self._app(scope, receive, send)
             return
         pending, whole = await _read_within_cap(receive)
