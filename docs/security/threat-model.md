@@ -8298,7 +8298,8 @@ already-lost there.
 
 **Noted 2026-12-19 ([#1242](https://github.com/theurian/theurian/issues/1242),
 fixed in PR [#1248](https://github.com/theurian/theurian/pull/1248)): the purge's
-provenance gate held only while its own pointer read succeeded.** That read
+provenance gate held only while its own pointer read succeeded and no pointer
+write, such as git's, landed between that read and the use case's own.** That read
 answered an unreadable pointer as an absent one, so a fault on it alone skipped
 the gate, and `migrate apply` copied a committed, doctored index forward,
 recorded it as built here, and ranked search served it: graded HIGH, since every
@@ -8307,9 +8308,11 @@ harm). Such a fault now fails the purge as `purge-failed: unreadable-pointer`,
 untainted, without running it; while it lasts serve's read answers
 `index-pointer-invalid`, and once it clears a stale build this installation
 built can be served again (T-17a residual 2's transient-fault case) while a
-doctored one stays stood aside. The gate reads the pointer once and hands that
-read to the use case, so no pointer write after that read changes which build is
-purged. (Until PR #1248's round one, 2026-12-19, this recorded a premise-closed
+doctored one stays stood aside. The gate's read is the only one that decides which build is
+purged and what is recorded; the taint re-reads the pointer only to compare
+before it writes, and records nothing. A pointer written between the gate's read
+and the use case's own laundered the same way with both reads succeeding, which
+handing the gate's read to the use case closes. (Until PR #1248's round one, 2026-12-19, this recorded a premise-closed
 residual, replaced because git is a pointer writer.) The purge gate does not compare project ids: serve's
 `index-project-mismatch` gate covers serving.
 

@@ -144,7 +144,7 @@ NOTHING_TO_PURGE: str = "nothing-to-purge"
 #: SEC-7).
 UNTRUSTED_SOURCE_INDEX: str = "untrusted-source-index"
 
-#: The gate could not grade the pointer or the provenance record, so the purge
+#: The pointer or the provenance record could not be graded, so the purge
 #: fails rather than skip the check (#1242, #1244). Wire strings, reported as is.
 UNREADABLE_POINTER: str = "purge-failed: unreadable-pointer"
 UNREADABLE_PROVENANCE: str = "purge-failed: unreadable-provenance"
