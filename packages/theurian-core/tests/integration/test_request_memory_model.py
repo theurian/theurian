@@ -617,13 +617,13 @@ def test_the_ratio_worst_member_of_family_two_exceeds_every_charge_refused_row()
     wire = len(_raw_call(query))
 
     predicted = _render_moment(query, wire) / wire
-    worst_charge_refused = max(_parse_term().values()) + TRANSPORT_TERM
+    largest_pinned_composition = max(_parse_term().values()) + TRANSPORT_TERM
 
     assert RATIO_WORST in JSONSCHEMA_ANSWERED, RATIO_WORST
-    assert predicted > worst_charge_refused, (
+    assert predicted > largest_pinned_composition, (
         f"the ratio-worst family-(ii) shape is predicted at {predicted:.2f}x the wire bytes "
-        f"and the largest composition the pins hold at {worst_charge_refused:.2f}x. The record "
-        f"says the first exceeds the second, and a model that no longer produces that is "
+        f"and the largest composition the pins hold at {largest_pinned_composition:.2f}x. The "
+        f"record says the first exceeds the second, and a model that no longer produces that is "
         f"back to describing the memory cost as a function of the body's widest code point "
         f"alone, which is the claim family (ii) is the counterexample to"
     )
