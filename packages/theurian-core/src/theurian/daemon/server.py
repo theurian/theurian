@@ -45,6 +45,8 @@ from theurian.security.tokens import (
 #: prefix match: a prefix would let `/healthcheck-admin` through by accident.
 UNAUTHENTICATED_PATHS: Final = frozenset({"/health"})
 
+_MCP_PATH: Final = "/mcp"
+
 #: How many bytes of one HTTP request body this daemon reads before answering
 #: ``413``. This is the transport tier's own denial-of-service bound, and until
 #: #669 it was a number nobody here chose: ``build_app`` called
@@ -302,8 +304,9 @@ def _declared_over_cap(scope: Scope) -> bool:
 
 
 class PreParseScan:
-    """Answers a POST body :func:`~theurian.daemon.body_scan.scan` refuses before
-    the mounted MCP app parses it (#1256, #1257).
+    """Answers a POST body to ``/mcp`` that
+    :func:`~theurian.daemon.body_scan.scan` refuses before the mounted MCP app
+    parses it (#1256, #1257).
 
     Mounted inside :class:`BearerAuthMiddleware`, so no unauthenticated body is
     read. A body whose ``content-length`` declares past
@@ -312,6 +315,11 @@ class PreParseScan:
     ``RequestBodyLimitMiddleware`` still gives either the ``413``. A refusal is
     answered before the session manager sees the request, so it creates no
     session and leaves the caller's usable.
+
+    It runs ahead of the SDK's Content-Type, Accept, Host and Origin checks, so
+    a body the scan refuses gets its ``400`` where a clean one would get the
+    SDK's ``400``, ``406``, ``421`` or ``403`` (measured 2026-12-19 against
+    ``mcp==2.3.0``); the refusal names only public limits.
 
     Every body is replayed as the chunks it arrived in, the joined copy dropped
     after the scan: replaying the join as one chunk kept it alive beside the
@@ -322,7 +330,12 @@ class PreParseScan:
         self._app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or scope["method"] != "POST" or _declared_over_cap(scope):
+        if (
+            scope["type"] != "http"
+            or scope["method"] != "POST"
+            or scope["path"] != _MCP_PATH
+            or _declared_over_cap(scope)
+        ):
             await self._app(scope, receive, send)
             return
         pending, whole = await _read_within_cap(receive)
@@ -389,7 +402,7 @@ def build_app(config: DaemonConfig, mcp: MCPServer) -> Starlette:
     # recorded (#669). :data:`MAX_REQUEST_BODY_BYTES` carries what it is derived
     # from and what it leaves open.
     mcp_app = mcp.streamable_http_app(
-        streamable_http_path="/mcp",
+        streamable_http_path=_MCP_PATH,
         host=config.host,
         max_request_body_size=MAX_REQUEST_BODY_BYTES,
         transport_security=_allowed(config.host, config.port),
