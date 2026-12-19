@@ -1611,9 +1611,10 @@ when the body fits within `MAX_REQUEST_BODY_BYTES`. The middleware exempts only
 `URL.path`), so each such POST carries the token, and the scan reads no
 unauthenticated body. **Recorded 2026-12-19:** Starlette's `BaseHTTPMiddleware`,
 and so `BearerAuthMiddleware`, passes a scope that is not `http` through
-unauthenticated. No websocket implementation is in `uv.lock`, neither
-`websockets` nor `wsproto`, so uvicorn cannot deliver a websocket scope in the
-configuration the lock installs; PR #1261's round-three security review drove a
+unauthenticated. Core declares no websocket implementation: `[daemon]` pins
+`uvicorn==0.56.0` without its `standard` extra, and neither `websockets` nor
+`wsproto` is in `uv.lock`, so uvicorn cannot deliver a websocket scope in the
+dependency set Core declares; PR #1261's round-three security review drove a
 websocket scope into the app directly, and it closed with 0 messages read and 0
 scans. Installing either implementation re-opens this family. Before the parse,
 it refuses a body holding a NUL byte, more than 201,024 opening braces and
@@ -1732,9 +1733,14 @@ pins, serves the path. Measured for the population above, and bounded by the
 body cap, it was graded LOW on PR #1261's first review round.
 
 **Accepted residual: strings outside `params.arguments` are bounded one at a
-time, not in total.** 399 of them at the envelope cap fit in one body and pass
-the scan: 149.8 MiB on the default path, admitted, and 249.49 MiB with an astral
-character in each on the 2026-07-28 path. It is accepted for this entry's
+time, not in total.** Two bodies at the cap measure it, and the scan passes
+both. On the default path, a top-level array of 399 strings, each U+007F filler
+and one U+1F600 at exactly 65,536 bytes, 26,150,195 wire bytes in all
+(`body_peak.py`, `strings_outside`), peaks at 149.8 MiB and is admitted. On the
+2026-07-28 path, 399 strings in `params._meta`, each one U+1F600 then ASCII
+filler at 65,528 bytes, 26,149,291 wire bytes in all (`adv_era_leaf.py`,
+`env_strings_astral`), peak at 249.49 MiB and stop at that path's envelope
+check. It is accepted for this entry's
 reasons above: the surface is loopback-bound and bearer-authenticated, nothing
 about the cost discloses content, and the number of concurrent arrivals that
 multiplies it is the deferral recorded above.

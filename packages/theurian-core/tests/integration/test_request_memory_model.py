@@ -1,4 +1,4 @@
-"""What one in-flight request costs, pinned at the worst member of each path family.
+"""What one in-flight request costs, pinned at the enumerated members of each path family.
 
 ``daemon/server.py`` prices a request as up to **three** terms -- the transport's
 buffers, the parse's own peak, and ``jsonschema``'s message construction -- and
@@ -20,8 +20,8 @@ is refused by the render charge before jsonschema sees it"* -- was false for
 every printable multi-byte body, which is charged one character per code point
 and passes. And the 5.03x family (ii) produces on plain ASCII had already been
 *measured* and written into this module's own prose, as a reason to steer away
-from it. So: the families are enumerated first, each family's worst member is
-the fixture, and the parts are checked against the measured whole.
+from it. So: the families are enumerated first, each family's enumerated
+members are the fixtures, and the parts are checked against the measured whole.
 
 **One expression fits the shapes this module pins**, which is what makes it a
 model rather than an arithmetic that fits one row. A request's peak is the
