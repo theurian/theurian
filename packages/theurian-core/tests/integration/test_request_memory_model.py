@@ -35,8 +35,7 @@ moments it passes through::
 Family (i) never reaches the second moment, so its peak is the first -- the
 two-term composition the four recorded at-cap rows check. Family (ii) reaches
 both, and for its ratio-worst member the second is several times the first.
-Family
-(iii) is family (i) without a refusal.
+Family (iii) is family (i) without a refusal.
 
 **Read the expression as an upper bound, not as a prediction**, which is how
 ``daemon/server.py`` now records it. It is tight -- always above, by
@@ -49,11 +48,12 @@ over-predicts rather than failing, because the render moment's ``kind`` is the
 *output* -- and ``repr`` escapes every non-printable code point to ASCII, so
 only a code point that survives it raw can widen the result. A body of
 non-printable astral characters measures about 8.1x where the expression says
-23.00x (3.13.18 and 3.14.10, 2026-12-19). No shape measured under-predicts,
-which is why it is the bound the daemon can be held to; the sweep over the
-whole code point space that first recorded this is not in the tree. The arms below drive the shapes
-inside the scope; the over-prediction outside it is recorded in ADR-0031's
-Amendment 1, not asserted here.
+23.00x (3.13.18 and 3.14.10, 2026-12-19). The expression is an upper bound
+short of the request's fixed overhead, by which a measured peak sits above it
+where it is tight; that is why it is the bound the daemon can be held to. The
+sweep over the whole code point space that first recorded this is not in the
+tree. The arms below drive the shapes inside the scope; the over-prediction
+outside it is recorded in ADR-0031's Amendment 1, not asserted here.
 
 **The recorded rows themselves stay unpinned, on purpose.** Nothing in the build
 computes a recorded row, so a test asserting one would transcribe the
@@ -130,9 +130,12 @@ BODY_BYTES: Final = 1_000_000
 
 #: What the model says the parse peaks at, as a multiple of the wire bytes, for a
 #: body whose code point count is about its wire byte count, keyed by
-#: ``sys.version_info[:2]`` because CPython 3.14's UTF-8 decoder allocates the
-#: widest kind once where 3.13's widens in steps (measured 2026-12-19 on
-#: 3.13.18 and 3.14.10 with pydantic_core 2.50.5).
+#: ``sys.version_info[:2]`` because the parse term depends on the *path* the body
+#: widens through, not on its widest code point: on 3.14 ASCII keeps no extra
+#: buffer when it first widens, where 3.13 keeps one wire-byte-sized buffer, and
+#: a second widening step costs a further buffer on both (ADR-0031's addendum,
+#: items 1-2; measured 2026-12-19 on 3.13.18 and 3.14.10 with pydantic_core
+#: 2.50.5).
 #:
 #: The first three members are a single widener after ASCII filler.
 #: ``two_step_widening`` is ASCII, then one 2-byte code point, then one astral
@@ -163,7 +166,14 @@ def _parse_term() -> dict[str, float]:
         f"of the {len(PARSE_KINDS)} members here and record it before trusting any figure "
         f"that composes from it"
     )
-    return PARSE_TERM[version]
+    row = PARSE_TERM[version]
+    assert set(row) == set(PARSE_KINDS), (
+        f"PARSE_TERM[{version}] and PARSE_KINDS disagree: only in the row "
+        f"{sorted(set(row) - set(PARSE_KINDS))}, only in the tuple "
+        f"{sorted(set(PARSE_KINDS) - set(row))}; a row member no arm drives is a figure "
+        f"nothing measures"
+    )
+    return row
 
 
 #: What the model says the transport holds while the parse runs: a ``bytearray``
@@ -238,10 +248,10 @@ def _peak_of(work: Callable[[], object]) -> int:
     suite and the worker count. The smallest margin of the arms measured,
     family (ii)'s ``plain_ascii``, read 382,640 to 383,053 B over three runs that
     day (3.13), 365,383 to 365,686 B on 3.13.18 and 354,447 to 354,697 B on
-    3.14.10 on 2026-12-19 -- about eight times that refill -- its tolerance less the deviation
-    pytest's assertion introspection prints in full on the ``assert … <= 0``
-    line with ``TOLERANCE = 0``, not the two-decimal ratio in the arm's own
-    message. Outside that scope the arms hold by margin, not by construction.
+    3.14.10 on 2026-12-19 -- about eight times that refill. Its tolerance less
+    the deviation is the figure pytest's assertion introspection prints in full
+    on the ``assert … <= 0`` line with ``TOLERANCE = 0``, not the two-decimal
+    ratio in the arm's own message. Outside that scope the arms hold by margin, not by construction.
     The chunked-transient arm's margin was 3,892 B, under one message, so that
     arm measures in a child interpreter (:func:`_chunked_peak_in_child`), which
     no worker thread reaches in or out of that scope. On macOS on 2026-10-14
@@ -303,9 +313,9 @@ def _chunked_peak_in_child(
     run. ``-I`` drops ``PYTHON*`` variables and the cwd; ``-S`` stops ``site``, so
     no ``.pth`` or ``sitecustomize`` executes (coverage's included); the paths come
     from the parent as arguments. ``-B`` writes no bytecode into the tree, which
-    ``tools/mutate.py`` relies on. The child reports ``sys.flags.isolated``, ``no_site`` and
-    ``dont_write_bytecode`` and the ``validation.__file__`` it imported; the parent
-    refuses any that is off or foreign. ``flags`` and ``first_path`` exist so the
+    ``tools/mutate.py`` relies on. The child reports ``sys.flags.isolated``, ``no_site``
+    and ``dont_write_bytecode`` and the ``validation.__file__`` it imported; the
+    parent refuses any that is off or foreign. ``flags`` and ``first_path`` exist so the
     tests can remove a flag or plant a foreign tree and watch the refusal.
     """
     from theurian.mcp import validation
@@ -410,11 +420,13 @@ def test_the_parse_term_is_the_multiple_of_the_wire_bytes_the_model_records(kind
     """The model's second term, measured where the SDK actually parses.
 
     PEP 393 sizes a ``str`` by its widest member, so the same million wire bytes
-    cost a different heap depending on the widest code point in them, and on
+    cost a different heap depending on the kinds the body widens through, and on
     CPython's decoder (:data:`PARSE_TERM` holds the multiples per version) -- a
-    function of the body's *widest code point*, not of its length. That phrasing is
-    correct **of this term** and was withdrawn as a claim about the whole request, where family
-    (ii)'s third term is uncorrelated with either.
+    function of that widening path, not of the body's length. The path, not the
+    widest code point alone, decides it: ``two_step_widening`` shares
+    ``four_byte_kind``'s widest code point and peaks higher. That phrasing was
+    withdrawn as a claim about the whole request, where family (ii)'s third term
+    is uncorrelated with either.
 
     **Scoped to a single large leaf**, which is the shape this cap is sized for
     and the shape these bodies are. A body of many small values instead pays
@@ -447,8 +459,8 @@ def test_the_parse_term_is_the_multiple_of_the_wire_bytes_the_model_records(kind
     ratio = _peak_of(lambda: pydantic_core.from_json(raw)) / len(raw)
 
     assert abs(ratio - expected) <= TOLERANCE, (
-        f"parsing a {len(raw)}-byte body whose widest code point puts the result in the "
-        f"{kind.replace('_', ' ')} peaks at {ratio:.2f}x the wire bytes, not the "
+        f"parsing a {len(raw)}-byte {kind.replace('_', ' ')} body peaks at "
+        f"{ratio:.2f}x the wire bytes, not the "
         f"{expected:.2f}x MAX_REQUEST_BODY_BYTES's model records. That term is one "
         f"of the three the recorded rows compose from, so a term that moved makes every one "
         f"of those rows a reading with no model behind it"
