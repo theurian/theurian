@@ -191,7 +191,10 @@ def test_an_lstat_failure_never_reads_through_a_planted_link(
 def test_apply_env_reference_keeps_the_users_lines_when_only_the_following_stat_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Measured on 3.14: 26 bytes became the block alone (``O_TRUNC``); 3.13 raised (passes)."""
+    """Measured at b33aa611: on 3.14 the file became the block alone (``O_TRUNC``).
+
+    On 3.13 the apply raised.
+    """
     _private_data_dir(tmp_path)
     context = _ctx(tmp_path)
     context.env_file.write_text(_USER_LINE)
