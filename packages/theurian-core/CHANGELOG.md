@@ -129,11 +129,12 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   provenance read answered "not built here", so the purge was skipped, untainted,
   and once the fault cleared the build holding the withdrawn rows could be served;
   it now fails as `purge-failed: unreadable-provenance` and taints the pointer
-  when the taint write succeeds. A fault on its pointer read, or a pointer
-  written between the gate's read and the use case's own read, skipped the gate, so
+  when the taint write succeeds. A fault on its pointer read skipped the gate, so
   a committed, doctored index could be copied forward, recorded as built here, and
   served by ranked search; it now fails as `purge-failed: unreadable-pointer`, with the
-  remedy saying the index may still be served, without running the purge. This is
+  remedy saying the index may still be served, without running the purge. A pointer
+  written between the gate's read and the use case's own read laundered the same
+  way while both reads succeeded. This is
   wire-visible: both report `failed: true`, where the apply reported a benign
   `untrusted-source-index` or published a purge of a source it never verified. A
   single pointer read at the gate is now handed to the use case, so no pointer
