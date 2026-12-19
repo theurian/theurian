@@ -71,6 +71,12 @@ def headers(session: str | None = None) -> dict[str, str]:
     return built
 
 
+def refusal_envelope(message: str) -> dict[str, Any]:
+    """``daemon/server.py``'s refusal of a request before it has an id;
+    ``-32600`` is JSON-RPC's Invalid Request."""
+    return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": message}}
+
+
 def payload(response: Any) -> dict[str, Any]:
     """One JSON-RPC message out of a response that may be SSE or plain JSON.
 

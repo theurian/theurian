@@ -103,7 +103,7 @@ from theurian.mcp.validation import (
     _rendered_width,
 )
 
-from mcp_wire_session import headers, open_client, payload  # isort: skip
+from mcp_wire_session import headers, open_client, payload, refusal_envelope  # isort: skip
 
 pytestmark = pytest.mark.integration
 
@@ -198,26 +198,17 @@ TRANSPORT_TERM: Final = 2.0
 TOLERANCE: Final = 0.5
 
 
-def _raw_call(query: str) -> bytes:
-    """A serialized ``tools/call`` carrying ``query``, raw UTF-8.
+def _raw_call(query: object = "q", *, name: str = "knowledge.search", **extra: str) -> bytes:
+    """A serialized ``tools/call`` carrying ``query``, raw UTF-8; ``extra`` adds
+    top-level members.
 
     Raw rather than ``ensure_ascii``-escaped because the body's *widest code
     point* is a variable under test, and escaping erases it: an escaped
     ``\\uXXXX`` body is pure ASCII on the wire whatever it decodes to.
     """
-    return json.dumps(
-        {
-            "jsonrpc": "2.0",
-            "id": 2,
-            "method": "tools/call",
-            "params": {
-                "name": "knowledge.search",
-                "arguments": {"projectId": "demo", "query": query},
-            },
-        },
-        separators=(",", ":"),
-        ensure_ascii=False,
-    ).encode()
+    params = {"name": name, "arguments": {"projectId": "demo", "query": query}}
+    message = {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": params, **extra}
+    return json.dumps(message, separators=(",", ":"), ensure_ascii=False).encode()
 
 
 def _peak_of(work: Callable[[], object]) -> int:
@@ -777,18 +768,6 @@ def test_a_child_that_imports_another_theurian_is_refused(tmp_path: Path) -> Non
 PRE_PARSE_CEILING: Final = int(200.1 * 2**20)
 
 
-def _refused_before_the_parse(message: str) -> dict[str, Any]:
-    """``daemon/server.py``'s refusal envelope; ``-32600`` is JSON-RPC's Invalid Request."""
-    return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": message}}
-
-
-def _tools_call(query: object = "q", *, name: str = "knowledge.search", **extra: str) -> bytes:
-    """A ``tools/call`` whose ``"@"`` the caller replaces."""
-    params = {"name": name, "arguments": {"projectId": "demo", "query": query}}
-    message = {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": params, **extra}
-    return json.dumps(message, separators=(",", ":"), ensure_ascii=False).encode()
-
-
 def _empty_objects(room: int) -> bytes:
     return b"[" + b",".join([b"{}"] * ((room - 1) // 3)) + b"]"
 
@@ -800,23 +779,23 @@ def _del_then_astral(room: int) -> bytes:
 #: The five faces #1256 and #1257 reported: a skeleton, what fills its ``"@"`` to
 #: the body cap, and the refusal the scan answers it with.
 PRE_PARSE_FACES: Final[dict[str, tuple[Callable[[], bytes], Callable[[int], bytes], str]]] = {
-    "empty objects in arguments.query": (lambda: _tools_call("@"), _empty_objects, VALUES_REFUSAL),
+    "empty objects in arguments.query": (lambda: _raw_call("@"), _empty_objects, VALUES_REFUSAL),
     "empty objects as a top-level member": (
-        lambda: _tools_call(x="@"),
+        lambda: _raw_call(x="@"),
         _empty_objects,
         VALUES_REFUSAL,
     ),
     "an over-budget ASCII leaf then empty objects": (
-        lambda: _tools_call(["a" * (MAX_PARAMS_RENDERED_CHARS + 1), "@"]),
+        lambda: _raw_call(["a" * (MAX_PARAMS_RENDERED_CHARS + 1), "@"]),
         _empty_objects,
         VALUES_REFUSAL,
     ),
     "a DEL then astral leaf in params.name": (
-        lambda: _tools_call(name="@"),
+        lambda: _raw_call(name="@"),
         _del_then_astral,
         STRING_REFUSAL,
     ),
-    "a DEL then astral leaf in id": (lambda: _tools_call(id="@"), _del_then_astral, STRING_REFUSAL),
+    "a DEL then astral leaf in id": (lambda: _raw_call(id="@"), _del_then_astral, STRING_REFUSAL),
 }
 
 
@@ -841,7 +820,7 @@ def test_a_face_of_1256_or_1257_is_refused_before_the_parse_under_the_ceiling(
         answer = client.post("/mcp", content=raw, headers=headers(session))
 
     assert answer.status_code == 400, answer.text[:300]
-    assert answer.json() == _refused_before_the_parse(refusal)
+    assert answer.json() == refusal_envelope(refusal)
     for spelling in (DEL.encode(), b"\\u007f", WIDE_ASTRAL.encode(), b"\\ud83d"):
         assert spelling not in answer.content.lower(), spelling
     assert whole <= PRE_PARSE_CEILING, (
@@ -900,9 +879,9 @@ print(json.dumps({"file": validation.__file__, "isolated": flags.isolated, "no_s
 def _pre_parse_peak_in_child(raw: bytes, data: Path) -> dict[str, Any]:
     """Whole-request peak of posting ``raw``, in a child that runs nothing else.
 
-    In-process, the 0.1 MiB bound the caller holds sits less than one
-    pytest-xdist ``runtests`` message above the reading (:func:`_peak_of`). The
-    first post warms the refusal path with ``raw``'s first 64 bytes.
+    In-process, a 0.1 MiB bound sat less than one pytest-xdist ``runtests``
+    message above the reading (:func:`_peak_of`). The first post warms the
+    refusal path with ``raw``'s first 64 bytes.
     """
     from theurian.mcp import validation
 
@@ -932,9 +911,10 @@ def test_a_utf16_or_utf32_body_is_refused_before_it_is_decoded(
     encoding: str, tmp_path: Path
 ) -> None:
     """WatchDog 2026-12-19. ``json.loads`` decodes UTF-16 and UTF-32, so the scan
-    refuses a NUL byte rather than misread their tokens. Without that check this
-    body passes the scan, and ``json.loads`` alone peaked at 328.2 MiB on the
-    UTF-16 one (3.13.18, 2026-12-20)."""
+    refuses a NUL byte rather than misread their tokens. Unrefused, the same
+    bodies peak at 213.8 MiB (UTF-32) and 378.1 MiB (UTF-16); the refusal reads
+    91.0-91.4 KB on 3.13 and 99.3-99.7 KB on 3.14 in the child process. 1 MiB
+    separates the two by two orders of magnitude and leaves CI headroom."""
     raw = _hidden_from_a_byte_scan(encoding)
     assert len(raw) > MAX_REQUEST_BODY_BYTES - 2 * MAX_ENVELOPE_STRING_BYTES, len(raw)
     assert len(raw) <= MAX_REQUEST_BODY_BYTES, len(raw)
@@ -943,10 +923,10 @@ def test_a_utf16_or_utf32_body_is_refused_before_it_is_decoded(
     report = _pre_parse_peak_in_child(raw, tmp_path)
 
     assert report["status"] == 400, report["body"][:300]
-    assert json.loads(report["body"]) == _refused_before_the_parse(ENCODING_REFUSAL)
-    assert report["peak"] <= 0.1 * 2**20, (
+    assert json.loads(report["body"]) == refusal_envelope(ENCODING_REFUSAL)
+    assert report["peak"] <= 2**20, (
         f"a {encoding} body at the cap peaks at {report['peak']} bytes before its refusal, "
-        f"past 0.1 MiB"
+        f"past 1 MiB"
     )
 
 

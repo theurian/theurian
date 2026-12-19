@@ -9,6 +9,7 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Final
+from unittest.mock import Mock, call
 
 import pytest
 
@@ -31,7 +32,14 @@ from theurian.mcp.validation import (
     OVERSIZED_REFUSAL,
 )
 
-from mcp_wire_session import INITIALIZE, headers, mcp_session, open_client, payload  # isort: skip
+from mcp_wire_session import (  # isort: skip
+    INITIALIZE,
+    headers,
+    mcp_session,
+    open_client,
+    payload,
+    refusal_envelope,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -98,12 +106,6 @@ def _placed(fragment: bytes, where: str) -> bytes:
     return POSITIONS[where].replace(b"@", fragment, 1)
 
 
-def _refusal(message: str) -> dict[str, Any]:
-    """The SDK's own shape for a request refused before it has an id;
-    ``-32600`` is JSON-RPC's Invalid Request."""
-    return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": message}}
-
-
 def _holding_a_nul(size: int) -> bytes:
     skeleton = _placed(b'"\x00"', "arguments.query")
     body = skeleton.replace(b'"\x00"', b'"' + b"a" * (size - len(skeleton)) + b'\x00"', 1)
@@ -119,7 +121,8 @@ def test_a_refusal_is_byte_identical_across_positions_and_echoes_nothing(
     limit: str, registry: ProjectRegistry, tmp_path: Path
 ) -> None:
     """A refusal that varied with where the limit was passed, or quoted what
-    passed it, would tell the caller more than the limit (DoR §6)."""
+    passed it, would tell the caller more than the limit (DoR §6). AC10c: the
+    session then answers ``tools/list`` normally, so a refusal leaves it usable."""
     fragment, refusal, positions = LIMITS[limit]
     assert len(positions) >= 3
 
@@ -128,14 +131,17 @@ def test_a_refusal_is_byte_identical_across_positions_and_echoes_nothing(
             client.post("/mcp", content=_placed(fragment, where), headers=headers(session))
             for where in positions
         ]
+        listed = client.post("/mcp", content=LIST_TOOLS, headers=headers(session))
 
     assert [answer.status_code for answer in answers] == [400] * len(positions)
     assert {answer.headers["content-type"] for answer in answers} == {"application/json"}
     bodies = {answer.content for answer in answers}
     assert len(bodies) == 1, f"the {limit} refusal differs by position: {bodies}"
     (body,) = bodies
-    assert json.loads(body) == _refusal(refusal)
+    assert json.loads(body) == refusal_envelope(refusal)
     assert SENTINEL not in body
+    assert listed.status_code == 200, listed.text
+    assert payload(listed)["result"]["tools"]
 
 
 # -- AC7: the post-parse refusals the scan lets through ---------------------------
@@ -192,25 +198,20 @@ def test_an_unauthenticated_post_at_the_cap_is_answered_401_unscanned(
     registry: ProjectRegistry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The authenticated post is the control that the spy sees the scan run."""
-    scanned: list[int] = []
-
-    def spy(body: bytes) -> str | None:
-        scanned.append(len(body))
-        return scan(body)
-
+    spy = Mock(wraps=scan)
     monkeypatch.setattr(daemon_server, "scan", spy)
     wrong_token = {"Authorization": "Bearer not-the-token"}
 
     with open_client(build_server(registry), tmp_path) as (client, session):
-        scanned.clear()
+        spy.reset_mock()
         at_cap = _holding_a_nul(MAX_REQUEST_BODY_BYTES)
         wrong = client.post("/mcp", content=at_cap, headers={**headers(session), **wrong_token})
-        unauthenticated = list(scanned)
+        unauthenticated = list(spy.call_args_list)
         client.post("/mcp", content=LIST_TOOLS, headers=headers(session))
 
     assert wrong.status_code == 401
     assert unauthenticated == []
-    assert scanned == [len(LIST_TOOLS)]
+    assert spy.call_args_list == [call(LIST_TOOLS)]
 
 
 def test_a_refused_initialize_opens_no_session(registry: ProjectRegistry, tmp_path: Path) -> None:
@@ -229,28 +230,10 @@ def test_a_refused_initialize_opens_no_session(registry: ProjectRegistry, tmp_pa
         after_acceptance = set(sessions)
 
     assert refused.status_code == 400
-    assert refused.json() == _refusal(STRING_REFUSAL)
+    assert refused.json() == refusal_envelope(STRING_REFUSAL)
     assert "mcp-session-id" not in refused.headers
     assert after_refusal == before
     assert after_acceptance == before | {accepted.headers["mcp-session-id"]}
-
-
-@pytest.mark.parametrize("limit", sorted(LIMITS))
-def test_a_session_answers_normally_after_each_kind_of_refusal(
-    limit: str, registry: ProjectRegistry, tmp_path: Path
-) -> None:
-    fragment, refusal, _ = LIMITS[limit]
-
-    with open_client(build_server(registry), tmp_path) as (client, session):
-        refused = client.post(
-            "/mcp", content=_placed(fragment, "params.name"), headers=headers(session)
-        )
-        listed = client.post("/mcp", content=LIST_TOOLS, headers=headers(session))
-
-    assert refused.status_code == 400
-    assert refused.json() == _refusal(refusal)
-    assert listed.status_code == 200, listed.text
-    assert payload(listed)["result"]["tools"]
 
 
 def test_the_scan_answers_up_to_the_body_cap_and_the_sdks_413_past_it(
@@ -268,6 +251,6 @@ def test_the_scan_answers_up_to_the_body_cap_and_the_sdks_413_past_it(
         )
 
     assert at_cap.status_code == 400
-    assert at_cap.json() == _refusal(ENCODING_REFUSAL)
+    assert at_cap.json() == refusal_envelope(ENCODING_REFUSAL)
     assert past_cap.status_code == 413
     assert past_cap.content == b"Request body too large"
