@@ -1,4 +1,4 @@
-"""What one in-flight request costs, pinned at the worst member of each path family.
+"""What one in-flight request costs, pinned at the enumerated members of each path family.
 
 ``daemon/server.py`` prices a request as up to **three** terms -- the transport's
 buffers, the parse's own peak, and ``jsonschema``'s message construction -- and
@@ -20,12 +20,12 @@ is refused by the render charge before jsonschema sees it"* -- was false for
 every printable multi-byte body, which is charged one character per code point
 and passes. And the 5.03x family (ii) produces on plain ASCII had already been
 *measured* and written into this module's own prose, as a reason to steer away
-from it. So: the families are enumerated first, each family's worst member is
-the fixture, and the parts are checked against the measured whole.
+from it. So: the families are enumerated first, each family's enumerated
+members are the fixtures, and the parts are checked against the measured whole.
 
-**One expression bounds every family**, which is what makes it a model rather
-than an arithmetic that fits one row. A request's peak is the larger of the two
-moments it passes through::
+**One expression fits the shapes this module pins**, which is what makes it a
+model rather than an arithmetic that fits one row. A request's peak is the
+larger of the two moments it passes through::
 
     peak = max(
         2*wire + parse_peak,                           # the parse moment
@@ -37,23 +37,29 @@ two-term composition the four recorded at-cap rows check. Family (ii) reaches
 both, and for its ratio-worst member the second is several times the first.
 Family (iii) is family (i) without a refusal.
 
-**Read the expression as an upper bound, not as a prediction**, which is how
-``daemon/server.py`` now records it. It is tight -- always above, by
-the request's fixed overhead -- over the five shapes this module pins (measured
-2026-12-19 at 1dd1430a: +0.07x to +0.13x on CPython 3.13.18, +0.14x to +0.15x
-on 3.14.10), and those five share a scope: each is a **single large leaf** whose
-**widest code point is printable or 1-byte**. Outside that scope it
-over-predicts rather than failing, because the render moment's ``kind`` is the
-*parsed* string's while the strings it prices sit at the width of the ``repr``
-*output* -- and ``repr`` escapes every non-printable code point to ASCII, so
-only a code point that survives it raw can widen the result. A body of
-non-printable astral characters measures about 8.1x where the expression says
-23.00x (3.13.18 and 3.14.10, 2026-12-19). The expression is an upper bound
-short of the request's fixed overhead, by which a measured peak sits above it
-where it is tight (other leaf counts and request positions: #1256, #1257). The
-sweep over the whole code point space that first recorded this is not in the
-tree. The arms below drive the shapes inside the scope; the over-prediction
-outside it is recorded in ADR-0031's Amendment 1, not asserted here.
+**Read the expression as an upper bound for one large string leaf on the SDK's
+default parse path, not as a prediction**, which is how ``daemon/server.py``
+now records it. It is tight -- always above, by the request's fixed overhead --
+over the five shapes this module pins (measured 2026-12-19 at 1dd1430a: +0.07x
+to +0.13x on CPython 3.13.18, +0.14x to +0.15x on 3.14.10), and those five
+share a scope: each is a **single large leaf** whose **widest code point is
+printable or 1-byte**. Outside that scope, for the single-leaf bodies named
+next, it over-predicts rather than failing, because the render moment's
+``kind`` is the *parsed* string's while the strings it prices sit at the width
+of the ``repr`` *output* -- and ``repr`` escapes every non-printable code point
+to ASCII, so only a code point that survives it raw can widen the result. A
+body of non-printable astral characters measures about 8.1x where the
+expression says 23.00x (3.13.18 and 3.14.10, 2026-12-19). A body of many small
+values is outside the scope too, and there it under-predicts: 99,990 ``{}``
+measure 47.9x on 3.13.18 where it gives about 3x. It has no term for
+``json.loads``'s decode of the whole body on the SDK's 2026-07-28 path. The
+expression is an upper bound short of the request's fixed overhead, by which a
+measured peak sits above it where it is tight (other leaf counts, request
+positions and the 2026-07-28 path: the per-path rows in T-6 and ADR-0031's
+Amendment 2). The sweep over the
+whole code point space that first recorded this is not in the tree. The arms
+below drive the shapes inside the scope; the over-prediction outside it is
+recorded in ADR-0031's Amendment 1, not asserted here.
 
 **The recorded rows themselves stay unpinned, on purpose.** Nothing in the build
 computes a recorded row, so a test asserting one would transcribe the
@@ -420,9 +426,11 @@ def test_the_parse_term_is_the_multiple_of_the_wire_bytes_the_model_records(kind
     and the shape these bodies are. A body of many small values instead pays
     CPython's per-object overhead -- ~46 bytes a value, taking 98,900 short
     strings to 4.87x where one leaf of the same size parses at 1.00x -- which
-    these ratios do not include and which
-    :data:`~theurian.mcp.validation.MAX_PARAMS_NODES` bounds absolutely rather
-    than as a multiple of the body.
+    these ratios do not include.
+    :data:`~theurian.mcp.validation.MAX_PARAMS_NODES` does not bound it, being
+    counted after the parse; ``daemon/body_scan.py``'s limit of 201,024 opening
+    braces and brackets, commas and strings bounds how many values reach the
+    parse (#1256).
 
     One or two characters decide each widening row, and that is deliberate: those
     bodies are identical but for their last two to six bytes, so a ratio that failed to
@@ -523,7 +531,7 @@ def test_a_charge_refused_request_holds_twice_the_wire_bytes_beyond_its_parse(
 def test_a_jsonschema_answered_request_peaks_where_the_three_term_model_says(
     shape: str, tmp_path: Path
 ) -> None:
-    """Family (ii), every member, against the one expression that covers all three.
+    """Each of family (ii)'s five enumerated members, against the module's expression.
 
     A body charged under the render budget is *admitted*, and then a keyword
     that interpolates ``{instance!r}`` renders it: a second string at the parsed
@@ -595,7 +603,7 @@ def test_a_jsonschema_answered_request_peaks_where_the_three_term_model_says(
     )
 
 
-def test_the_ratio_worst_member_of_family_two_exceeds_every_charge_refused_row() -> None:
+def test_family_two_del_plus_astral_is_predicted_above_the_largest_pinned_composition() -> None:
     """The claim the withdrawn two-term model made false, stated as arithmetic.
 
     The earlier version of this module pinned family (i)'s composition while
@@ -614,13 +622,13 @@ def test_the_ratio_worst_member_of_family_two_exceeds_every_charge_refused_row()
     wire = len(_raw_call(query))
 
     predicted = _render_moment(query, wire) / wire
-    worst_charge_refused = max(_parse_term().values()) + TRANSPORT_TERM
+    largest_pinned_composition = max(_parse_term().values()) + TRANSPORT_TERM
 
     assert RATIO_WORST in JSONSCHEMA_ANSWERED, RATIO_WORST
-    assert predicted > worst_charge_refused, (
+    assert predicted > largest_pinned_composition, (
         f"the ratio-worst family-(ii) shape is predicted at {predicted:.2f}x the wire bytes "
-        f"and the largest composition the pins hold at {worst_charge_refused:.2f}x. The record "
-        f"says the first exceeds the second, and a model that no longer produces that is "
+        f"and the largest composition the pins hold at {largest_pinned_composition:.2f}x. The "
+        f"record says the first exceeds the second, and a model that no longer produces that is "
         f"back to describing the memory cost as a function of the body's widest code point "
         f"alone, which is the claim family (ii) is the counterexample to"
     )
@@ -832,8 +840,9 @@ def test_a_face_of_1256_or_1257_is_refused_before_the_parse_under_the_ceiling(
 
 
 #: Per path: whether the post carries the token, its status, and how many times
-#: it is scanned. The router hands ``/mcp%0A`` (``scope["path"]`` ``"/mcp\n"``)
-#: to the SDK and ``/nope`` to its 404.
+#: it is scanned. ``build_app``'s router hands both to the MCP mount; unscanned,
+#: the SDK app's router would serve ``/mcp%0A`` (``scope["path"]`` ``"/mcp\n"``)
+#: as ``/mcp`` and answer ``/nope`` with its 404.
 REFUSED_PATHS: Final = {
     "/mcp%0A": (True, 400, 1),
     "/nope": (True, 400, 1),

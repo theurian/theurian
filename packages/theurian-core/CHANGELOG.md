@@ -164,6 +164,40 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   that ran a withdrawal-replaying `theurian migrate apply` on any of those releases and has
   not rebuilt since runs `theurian index build`. Both are graded HIGH, with no
   advisory; #1244 is an environmental fail-open.
+- **An MCP request body is now bounded before the SDK parses it; one
+  authenticated request at the body cap could build 600–657 MiB of Python
+  objects** ([#1256](https://github.com/theurian/theurian/issues/1256),
+  [#1257](https://github.com/theurian/theurian/issues/1257); T-6 in
+  [the threat model](../../docs/security/threat-model.md), ADR-0031
+  Amendment 2). The SDK parses the body as written before this daemon's input
+  validation runs, and that validation counted values and characters only in
+  `params.arguments`. So a bearer-token holder could make one POST at the
+  26,214,400-byte cap build every object it described, and a string anywhere
+  else met no bound: the SDK echoed a string `id` whole, and an unknown
+  `params.name` was `repr`ed whole before its echo was cut. Each row is one POST
+  at the cap, in process, Python heap (`tracemalloc`), CPython 3.13.18 / 3.14.10:
+
+  | Body | 0.6.0 | Now |
+  | :-- | :-- | :-- |
+  | ~8.7M `{}` in `params.arguments.query` | 656.2 / 657.0 MiB, refused after the parse | 0.1 MiB, refused before it |
+  | U+007F filler and one U+1F600 in `params.name` | 650.1 / 650.1 MiB, refused as an unknown tool | 0.1 MiB, refused before it |
+  | the same in `id` | 600.1 MiB on 3.13.18, echoed whole | 0.1 MiB, refused before it, with `id: null` |
+
+  Two more were measured on `main` after 0.6.0 and not on it: ~8.7M `{}` as a
+  top-level member, 650.2 / 650.2 MiB and admitted, at `b9c4c08d` with #1256's
+  `many_leaf.py` (`empty_dict cap … toplevel`); and one ASCII string past the
+  render budget followed by ~4.5M `{}`, 374.1 MiB at `1dd1430a` (#1256's third
+  comment). Both are now refused before the parse at 0.1 MiB. Over uvicorn
+  rather than in process, on the default path and CPython 3.13, four of the five
+  (the two `{}` bodies and the two U+007F strings) peak at 50.4 MiB, against
+  602.2–658.3 MiB at `b9c4c08d`, measured with PR #1261's implementer's
+  `real_http.py`; the mixed body was not run over uvicorn. A body the bound
+  admits still costs what its parse builds, and that differs between the SDK's
+  two transport paths: T-6 records it per path as measured rows, not as one
+  ceiling. No Core
+  release through 0.6.0 bounds a body before the SDK parses it, and none before
+  0.6.0 was measured. Upgrading Core is the remedy. Both are graded HIGH, with
+  no advisory.
 
 ### Added
 
@@ -489,6 +523,94 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     ceiling and the recorded count is not.
   - `retrieval.embeddingModel` drops its account of an earlier version (entry
     above), and names the unranked scan among the reasons it is `""`.
+
+- **The daemon refuses an MCP request body past a token, nesting or string
+  limit before the SDK parses it**
+  ([#1256](https://github.com/theurian/theurian/issues/1256),
+  [#1257](https://github.com/theurian/theurian/issues/1257); ADR-0031
+  Amendment 2). `daemon/body_scan.py` reads the raw bytes of every POST the
+  router hands to the MCP mount, which is every request that can reach either
+  SDK parse, within the body cap, and refuses:
+  - more than 201,024 opening braces and brackets, commas and strings together
+    (`2 × MAX_PARAMS_NODES + 1024`);
+  - nesting deeper than 34 levels (`MAX_PARAMS_NESTING + 2`), the body depth at
+    which `params.arguments` reaches its own limit of 32;
+  - a string, key or value, longer than 65,536 bytes on the wire
+    (`MAX_ENVELOPE_STRING_BYTES`) outside `params.arguments`, such as `id`,
+    `method`, `params.name`, `params._meta` or an unknown top-level member.
+
+  A string the parse builds is charged only if its request reaches
+  `_unbounded`; one whose request never reaches it is built and never charged,
+  at the cost of one `arguments` leaf, within the per-path rows T-6 records.
+  That includes a string the parse drops because a later duplicate key replaces
+  it or a member that holds it, and every string under a method other than
+  `tools/call`, a non-string `name`, a non-object `arguments`, a tool this
+  daemon does not publish, or a 2026-07-28 request the SDK's envelope check
+  refuses after the parse.
+
+  The answer is HTTP 400 with
+  `{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Request refused before parsing: …"}}`.
+  The message names only the limit and its value, carries no byte of the body,
+  and is the same wherever the limit was passed; a refused body opens no
+  session. A refused body sent to a path the mount matches but no route serves,
+  such as `/nope`, gets this 400 rather than a 404; a path the mount does not
+  match, such as `/a%0Ab`, still gets a 404 unscanned. The bearer
+  check now exempts only `GET` and `HEAD` to exactly `/health`, so no
+  unauthenticated body is read, and a POST, PUT or DELETE to `/health` without
+  the token gets 401 where 0.6.0 answered 404.
+
+  The scan reads the body differently from both parsers in two ways: it
+  compares key bytes raw where they decode a key's escapes, and it counts
+  members as written where they keep only the last of duplicate keys, at any
+  depth. Any scan limit that lands somewhere `_unbounded` never counts, outside
+  the `params.arguments` the parse keeps or where the two readings differ,
+  refuses a body 0.6.0 served, including:
+  - a string outside `params.arguments` past 65,536 bytes, such as an `id`
+    0.6.0 echoed whole;
+  - an escaped spelling of `params` or `arguments`, such as `arguments` with
+    its final `s` written as a `\u` escape, which the scan reads as outside,
+    so its strings meet the 65,536-byte limit although the parse decodes it to
+    the same key: a `tools/call` carrying a 70,000-byte `body` under that
+    spelling is refused, where the plain spelling passes;
+  - a top-level member that takes the body past 201,024 opening braces and
+    brackets, commas and strings, where 0.6.0 admitted about 8.7M `{}` and
+    handed them to the tool; one within that limit is still admitted, for
+    example 150,000 integers or 100,000 `{}`;
+  - an envelope of more than the limit's 1,024 tokens of slack beside arguments
+    near `_unbounded`'s own limit, or one nested deeper than 34 levels;
+  - anything past a limit inside a member the parse later drops, because a
+    later duplicate key replaces it or a member that holds it. Arguments that
+    repeat a key until the body passes the limit were parsed to each key's last
+    value: arguments holding `projectId` and 70,000 repeated `"query":"q"`
+    members are now refused before the parse. A replaced `arguments` or
+    `params` nested deeper than 34 levels was parsed to the later, ordinary
+    one.
+
+  Not BREAKING, because no measured client sends any of them. The largest
+  envelope measured, a 2026-07-28 `tools/call` with every capability and a trace
+  context, holds 54 tokens and nests 6 deep. RFC 8259 §4 says the names within
+  an object SHOULD be unique, and that software receiving duplicate names
+  behaves unpredictably, so an object that repeats a key is not interoperable.
+  Inside the `params.arguments` the parse keeps, nesting past these limits was
+  refused already, after the parse, as an `isError` tool result, and now gets
+  the error above instead; a body past `_unbounded`'s own limits and within
+  these still gets that tool result. Outside `params.arguments`, the longest
+  string the SDK's own
+  client sends is its `_meta.tracestate`: 16,447 characters, up to 24,639 wire
+  bytes once `"` and `\` are escaped. The 65,536-byte cap is 2.66× that wire
+  figure (3.98× for an unescaped tracestate).
+
+- **The daemon refuses an MCP request body holding a NUL byte, before the SDK
+  parses it** ([#1256](https://github.com/theurian/theurian/issues/1256),
+  [#1257](https://github.com/theurian/theurian/issues/1257); ADR-0031
+  Amendment 2). JSON exchanged between systems is UTF-8 (RFC 8259 §8.1), and
+  the MCP transports require it. A UTF-8 JSON text holds no raw NUL byte; a
+  UTF-16 or UTF-32 one always does. The SDK's 2026-07-28 transport path parses
+  with `json.loads`, which decodes UTF-16 and UTF-32 bodies, so such a body was
+  parsed there. It now gets the HTTP 400 above, whose message asks for UTF-8.
+  The pre-parse limits are read from the bytes, and in a UTF-16 or UTF-32 body
+  the bytes are not the tokens the parser reads. Not BREAKING for a client that
+  sends UTF-8.
 
 ### Fixed
 
@@ -1133,13 +1255,27 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   `params.arguments.query` of ASCII filler, then one U+0600, then one U+1F600,
   at the 26,214,400-byte body cap, peaked at 200.1 MiB (8.00x) on Python
   3.13.18 and 3.14.10 on 2026-12-19, above the 7.00x the records gave: the
-  transport's 2x plus a 6.00x parse. No per-request ceiling is recorded for
-  other leaf counts or request positions
+  transport's 2x plus a 6.00x parse. Other leaf counts, request positions and
+  the SDK's 2026-07-28 transport path are recorded in T-6, per path, since the
+  pre-parse bound under *Security*
   ([#1256](https://github.com/theurian/theurian/issues/1256),
   [#1257](https://github.com/theurian/theurian/issues/1257)). The tests pinning
   the parse term and the render-width populations are now keyed by Python and
   Unicode version, and a version with no row fails by name. A records
   correction: the daemon's behaviour is unchanged.
+
+- **0.3.0's entry for the request body cap priced per-request memory with
+  figures a body of many small values exceeds**
+  ([#1256](https://github.com/theurian/theurian/issues/1256)). It said such a
+  body pays a per-object overhead "bounded absolutely by `MAX_PARAMS_NODES`",
+  that the recorded expression is "an **upper bound** … never under", and its
+  largest figure was "~194–200 MiB (up to 8.00x) at the cap". `_unbounded`
+  counted values only after the SDK had parsed the body, so on 0.6.0 ~8.7M `{}`
+  in `params.arguments.query` peaked at 656.2 MiB (26.25x) on CPython 3.13.18
+  and 657.0 MiB (26.28x) on 3.14.10, where the expression, with its 1x parse
+  term, gives about 3x; one string in `params.name` peaked at 650.1 MiB. Those
+  bodies are now refused before the parse (*Security*). A records correction
+  for a released entry, which stays as it shipped.
 
 ## [0.6.0] - 2026-12-02
 
