@@ -135,12 +135,9 @@ UNAUTHENTICATED_PATHS: Final = frozenset({"/health"})
 #: wire bytes, nor a function of the body alone.** Up to three terms are live
 #: while one at-cap request is in flight: the transport's buffers, the parse,
 #: and ``jsonschema``'s render of the instance on refusal paths. *Which* of them
-#: exist depends on the path the request takes, not on how big it is. For the
-#: single-large-leaf bodies ADR-0031 records, one expression bounds all three
-#: (a body of many small values is not bounded by it:
-#: https://github.com/theurian/theurian/issues/1256) -- a maximum rather than a
-#: sum, because the parse's transient buffers are freed before ``jsonschema``
-#: renders anything::
+#: exist depends on the path the request takes, not on how big it is. ADR-0031
+#: composes them as a maximum rather than a sum, because the parse's transient
+#: buffers are freed before ``jsonschema`` renders anything::
 #:
 #:     peak = max(
 #:         2*wire + parse_peak,                          # while it parses
@@ -148,20 +145,23 @@ UNAUTHENTICATED_PATHS: Final = frozenset({"/health"})
 #:     )
 #:
 #: where ``kind`` is the *parsed* string's bytes per code point. **Read it as an
-#: upper bound, not as a prediction**, short of the request's fixed overhead, by
-#: which a measured peak sits above it where it is tight. The measured terms, the
+#: upper bound, not as a prediction**, for one large string leaf in
+#: ``params.arguments`` and short of the request's fixed overhead, by which a
+#: measured peak sits above it where it is tight. No per-request ceiling is
+#: recorded for other leaf counts or request positions:
+#: https://github.com/theurian/theurian/issues/1256 and
+#: https://github.com/theurian/theurian/issues/1257. The measured terms, the
 #: three path families and their rows are ADR-0031's *Amendment 1*, and how they
 #: move between CPython versions is its addendum dated 2026-12-19. They are not
 #: restated here: the parse term moves with the interpreter's UTF-8 decoder, and
 #: the copy this comment carried went stale when it did (#1042).
 #:
-#: Raising this constant raises every one of those rows proportionally, and the
-#: derivation makes them track a *filesystem* constant: raising
+#: Raising this constant moves family (i)'s rows with it, while family (ii)'s
+#: ratio-worst row is sized by the fixed render budget and does not move. The
+#: derivation makes this constant track a *filesystem* one: raising
 #: :data:`~theurian.security.paths.MAX_SOURCE_FILE_BYTES` for a reason about
-#: files raises :data:`MAX_REQUEST_BODY_BYTES` by three times as much, and this
-#: daemon's per-request memory ceiling by the larger multiple ADR-0031's
-#: *Amendment 1* records for the single-large-leaf worst (a body of many small
-#: values rises further: https://github.com/theurian/theurian/issues/1256).
+#: files raises :data:`MAX_REQUEST_BODY_BYTES` by three times as much, and what
+#: that does to a request's memory is recorded in ADR-0031's *Amendment 1*.
 #: Nothing at the ``security/paths.py`` end says so, which is why it is recorded
 #: here. The *number* of concurrent arrivals multiplies every path family and is
 #: not bounded in-process at all -- that is T-6's recorded deferral, unchanged by
