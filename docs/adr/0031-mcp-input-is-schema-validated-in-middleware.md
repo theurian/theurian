@@ -935,6 +935,11 @@ path the request takes rather than on how big it is:
   657.0 MiB (26.28x) on 3.14.10, Python heap (`tracemalloc`), at `1dd1430a` and
   at `core-v0.6.0` alike. No pre-parse node bound exists yet for a test to hold
   this against; the issue owns it.*
+  *Amended 2026-12-19. The bound exists now (#1256, #1257): Amendment 2's
+  pre-parse scan refuses that body before the parse, at 0.1 MiB, and holds what
+  reaches the parse to 201,024 tokens of structure: 99,990 `{}` in
+  `params.arguments.query`, 300,096 wire bytes, peak at 13.7 MiB (47.9x) on
+  CPython 3.13.18 and 14.4 MiB (50.3x) on 3.14.10.*
   *Amended 2026-12-19 (#1042 c3): the heading's multiples and the one further
   buffer above the 1-byte kind are what the bodies first measured showed, not a
   rule. One large string leaf in `params.arguments.query` of ASCII filler then
@@ -1113,6 +1118,14 @@ leaf count or request position
 [#1257](https://github.com/theurian/theurian/issues/1257)). The rise is
 recorded here, not on `MAX_REQUEST_BODY_BYTES`, whose comment states only the
 coupling and points here.*
+*Amended 2026-12-19 (#1256, #1257): since Amendment 2, a string outside
+`params.arguments` is refused past 65,536 bytes and a body past 201,024 tokens
+of structure, and neither limit moves with Δ, so #1257's 78Δ for a string in
+`params.name` no longer applies. What still grows with the body cap is the
+strings inside `params.arguments` and how many capped strings fit outside it.
+The 24Δ above is the default path's one recorded rise; the 2026-07-28 path's
+11.00x row (Amendment 2) would rise 33Δ if its multiple held at another cap,
+which is not measured.*
 The *number* of concurrent arrivals is bounded
 nowhere in-process; that is T-6's recorded deferral, and the figures are on
 [#26](https://github.com/theurian/theurian/issues/26#issuecomment-5661638879).
@@ -1259,6 +1272,10 @@ leaf, the `query` argument of a `knowledge.search` call
    ceiling, and none is recorded for other leaf counts or request positions
    ([#1256](https://github.com/theurian/theurian/issues/1256),
    [#1257](https://github.com/theurian/theurian/issues/1257)).
+   *Amended 2026-12-19 (#1256, #1257): Amendment 2 records other leaf counts and
+   request positions per transport path, as rows and not as one ceiling. This
+   item's 8.00x body is the largest of its default-path rows, re-measured there
+   at 200.07 MiB on both interpreters.*
 4. **The ratio-worst gap, measured rather than bounded.** Family (ii)'s
    ratio-worst row, `"\x7f" * 3,145,717` plus one U+1F600 at 3,145,848 wire
    bytes, peaks at 114.1 MiB = 38.04x on both, **4.75 times** the 8.00x shape
@@ -1292,3 +1309,125 @@ leaf, the `query` argument of a `knowledge.search` call
    CJK's parse moment, both 3.13 only; :1008, the family-(i) paragraph's
    opening clause, item 3; and :1010-1012, the 175.1 MiB and the five-fold.
    Each now carries its interpreter or a note pointing here.
+
+## Amendment 2 — a request body is bounded before the SDK parses it (2026-12-19, #1256, #1257, PR #1261)
+
+> **This is an append-only amendment.** Decision 2 seats this ADR's control in
+> an SDK `ServerMiddleware`, and decision 3 carries the migration loader's
+> bounds to it, so `_unbounded` refuses arguments past `MAX_PARAMS_NESTING`,
+> `MAX_PARAMS_NODES` and `MAX_PARAMS_RENDERED_CHARS` before `jsonschema` is
+> handed them. Both stand. What neither recorded is that the seat runs after the
+> SDK has parsed the whole body: with `pydantic_core.from_json`
+> (`mcp/server/streamable_http.py`), or with `json.loads`
+> (`mcp/server/_streamable_http_modern.py`) for a request carrying
+> `MCP-Protocol-Version: 2026-07-28`. So those bounds limited what `jsonschema`
+> is handed, not what the parse builds, and since `_unbounded` walks only
+> `params.arguments`, a string anywhere else met no bound. Amendment 1 recorded
+> a body of many small values as bounded "*absolutely*" by `MAX_PARAMS_NODES`,
+> at "a few MiB". On `core-v0.6.0`, at the body cap, ~8.7M `{}` in
+> `params.arguments.query` peaked at 656.2 MiB on CPython 3.13.18 and 657.0 MiB
+> on 3.14.10. One string of U+007F filler and one U+1F600 peaked at 650.1 MiB as
+> `params.name`, which `_echo` `repr`ed whole before cutting it, and at
+> 600.1 MiB on 3.13.18 as `id`, which the SDK echoed whole.
+>
+> **The decision: a second seat, on the raw bytes, before either parse.**
+> `daemon/body_scan.py`'s `scan` runs in `daemon/server.py`'s `PreParseScan`,
+> mounted inside `BearerAuthMiddleware` around the SDK's app, on every POST
+> whose body fits within `MAX_REQUEST_BODY_BYTES`. It refuses a body holding a
+> NUL byte, more than `2 × MAX_PARAMS_NODES + 1024` = 201,024 opening brackets,
+> commas and strings together, nesting deeper than `MAX_PARAMS_NESTING + 2` =
+> 34, or a string, key or value, longer than `MAX_ENVELOPE_STRING_BYTES` =
+> 65,536 wire bytes anywhere outside `params.arguments`. The answer is HTTP 400
+> with JSON-RPC `id: null` and code −32600, and its message names the limit and
+> nothing of the body. The middleware keeps its bounds, behind the scan.
+>
+> **Why this rather than the alternatives measured before it.** A count of
+> brackets and commas that ignores position refuses #1256's bodies and not
+> #1257's, because one large string is about ten structural tokens. A cap on
+> every string that ignores position cannot be low enough to protect `id`
+> without refusing the large strings `params.arguments` legitimately carries.
+> Cutting the string before `_echo`'s `repr` would have closed `params.name`
+> alone; with the scan holding, a name reaching `_echo` is at most 65,536 bytes.
+
+**What sized the limits.** Measured 2026-12-19 against `mcp==2.3.0` by PR
+#1261's implementer, from the SDK's own client in both protocol eras over
+uvicorn on 127.0.0.1:7420 (`ac12_enum_full.py`), and in process for the last
+row (`body_peak.py`); neither driver is in the tree:
+
+| Measured | Figure | The limit it sizes |
+| :-- | :-- | :-- |
+| the longest string outside `params.arguments`, `_meta.tracestate`, which the SDK injects | 16,447 characters, up to 24,639 wire bytes once `"` and `\` are escaped | 65,536 bytes, 2.66× the wire figure (3.98× for an unescaped tracestate) |
+| the most tokens in an envelope: a 2026-07-28 `tools/call` with every capability advertised and a trace context in `_meta` | 54 | the 1,024 tokens of slack in 201,024 |
+| the deepest envelope | 6 | 34: `params.arguments`' own 32 and the two levels above it |
+| one string at the envelope cap as `id`, and as `params.name` | 1.7 MiB, 1.8 MiB | — |
+
+`PreParseScan` replays the body in the chunks it arrived in. Replaying the
+joined copy the scan read, as one chunk, kept that copy alive beside the SDK's
+own two: over uvicorn on 127.0.0.1:7420, U+007F filler and one U+1F600 as
+`params.arguments.query` peaked at 200.4 MiB that way and at 177.3 MiB as
+shipped (`real_http.py`, not in the tree).
+
+**What a request costs is recorded per transport path, as rows and not as one
+ceiling.** These are T-6's rows, under the same instrument: one POST at the
+26,214,400-byte cap through `build_server` and an in-process `TestClient`,
+`tracemalloc` over the whole request, one fresh process per row, CPython
+3.13.18 / 3.14.10, on 2026-12-19. The 200.07 MiB and 2026-07-28 rows were
+measured at `20a8152b`, a branch commit of PR #1261, and the others at
+`75b9175a`, a branch commit of PR #1261 with the same production code:
+
+| Path | Body | Peak | Answer |
+| :-- | :-- | --: | :-- |
+| default | each of the five bodies #1256 and #1257 report | 0.1 / 0.1 MiB | refused before the parse |
+| default | one string of ASCII, or of U+007F filler and one U+1F600, as `jsonrpc`, `id`, `method`, `params.name`, `params._meta.x` or a top-level member | 0.1 / 0.1 MiB | refused before the parse |
+| default | one ASCII string as `params.arguments.query` or `.projectId` | 75.1 / 75.2 MiB | refused after the parse, by the render budget |
+| default | U+007F filler and one U+1F600, at those two positions | 175.1 / 150.2 MiB | refused after the parse, by the render budget |
+| default | ASCII or U+007F filler, one U+0600, one U+1F600, as `params.arguments.query` | 200.07 / 200.07 MiB | refused after the parse, by the render budget |
+| default | 399 strings of U+007F filler and one U+1F600, each exactly 65,536 bytes, in one top-level member | 149.8 / 149.8 MiB | admitted |
+| 2026-07-28 | ASCII filler and one U+1F600, as `params.arguments.query` | 250.07 / 250.08 MiB | admitted by the scan |
+| 2026-07-28 | one U+1F600, an escaped newline, then ASCII filler, the same position | 275.07 / 275.07 MiB | admitted by the scan |
+| 2026-07-28 | 399 strings in `params._meta`, each one U+1F600 then ASCII filler, within 65,536 bytes | 249.49 / 249.49 MiB | admitted by the scan |
+
+The drivers, the mechanism the rows rest on, the accepted residual of 399
+envelope strings, and why no single ceiling is recorded are in T-6's paragraph
+of this date, and are not restated here. **Recorded 2026-12-19, mirroring T-6:
+the 2026-07-28 path's per-request cost was not recorded before this amendment.**
+No figure in Amendment 1 or its addenda names that path or `json.loads`. The
+cost predates PR #1261, since `mcp` 2.3.0, which Core 0.6.0 pins, serves the
+path; measured, and bounded by the body cap, it was graded LOW on PR #1261's
+first review round.
+
+What holds the seat, each test stated by what it builds and asserts:
+
+- `test_request_memory_model.py::test_a_face_of_1256_or_1257_is_refused_before_the_parse_under_the_ceiling`
+  posts each of the five bodies at the cap on the default path, and asserts the
+  scan's refusal, no spelling of U+007F or U+1F600 in the answer, and a peak of
+  at most 200.1 MiB, a bound for those five bodies only.
+- `test_request_memory_model.py::test_a_utf16_or_utf32_body_is_refused_before_it_is_decoded`
+  posts a UTF-16 and a UTF-32 body near the cap on the 2026-07-28 path, in a
+  child process, and asserts the encoding refusal at a peak of at most 1 MiB.
+- `test_pre_parse_scan_wire.py::test_a_refusal_is_byte_identical_across_positions_and_echoes_nothing`
+  passes each of the four limits at four or five positions and asserts one
+  response body for all of them, without the sentinel each body carries, and
+  that `tools/list` then answers on the same session.
+- `test_pre_parse_scan_wire.py::test_a_post_parse_refusal_keeps_its_exact_message_behind_the_scan`
+  sends one value past `MAX_PARAMS_NODES`, a 24 MiB ASCII `query` and a scalar
+  at level 33, and asserts `_unbounded`'s exact message for each.
+- `test_pre_parse_scan_wire.py::test_an_unauthenticated_post_at_the_cap_is_answered_401_unscanned`
+  asserts 401 and no call of a spy on `scan` for a wrong token, and one call for
+  the authenticated `tools/list` after it.
+- `test_pre_parse_scan_wire.py::test_a_refused_initialize_opens_no_session`
+  asserts that an `initialize` whose `clientInfo.name` is past the cap gets the
+  string refusal, no session header and no new session, and that an accepted one
+  adds one.
+- `test_pre_parse_scan_wire.py::test_the_scan_answers_up_to_the_body_cap_and_the_sdks_413_past_it`
+  asserts the encoding refusal for a body of exactly the cap holding a NUL, and
+  the SDK's `413 Request body too large` one byte past it.
+- `test_body_scan.py::test_a_generated_body_inside_every_limit_is_not_refused`
+  draws up to 200 `tools/call` bodies (seed 1256) whose arguments `_unbounded`
+  admits, with trees of up to ten leaves nested up to its limit, beside strings
+  outside them up to the envelope cap, and asserts the scan refuses none. The
+  value-count boundary is
+  `test_body_scan.py::test_arguments_of_exactly_max_params_nodes_values_are_not_refused`'s.
+- `test_request_memory_model.py::test_the_scan_allocates_under_a_mebibyte_over_an_escape_dense_leaf`
+  asserts that the scan passes an 8 MiB string of escaped quotes at a peak of at
+  most 1 MiB.
