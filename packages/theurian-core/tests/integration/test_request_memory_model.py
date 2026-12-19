@@ -391,8 +391,7 @@ def _render_moment(query: str, wire: int) -> int:
 #:   114.1 MiB / 38.04x.
 #:
 #: ``printable_cjk`` is carried because, on CPython 3.13, its parse moment
-#: *exceeds* its render moment (5.00x against 4.00x) -- the one member there
-#: whose peak the third term does not decide; on 3.14.10 the render moment wins
+#: *exceeds* its render moment (5.00x against 4.00x); on 3.14.10 the render moment wins
 #: (2.67x against 4.00x). A
 #: family enumerated only by its expensive members would not show that the
 #: ``max`` in the model is doing work.
@@ -428,8 +427,8 @@ def test_the_parse_term_is_the_multiple_of_the_wire_bytes_the_model_records(kind
     :data:`~theurian.mcp.validation.MAX_PARAMS_NODES` bounds absolutely rather
     than as a multiple of the body.
 
-    One or two characters decide each row, and that is deliberate: the bodies are
-    identical but for their last two to six bytes, so a ratio that failed to
+    One or two characters decide each widening row, and that is deliberate: those
+    bodies are identical but for their last two to six bytes, so a ratio that failed to
     move would mean the widening is not happening rather than that the body is
     different.
 
@@ -540,9 +539,8 @@ def test_a_jsonschema_answered_request_peaks_where_the_three_term_model_says(
     peak is a maximum over time and the parse's transient buffers are gone
     before the render begins. ``printable_cjk`` is the member that proves the
     ``max`` is load-bearing: its parse moment is 5.00x and its render moment
-    4.00x on CPython 3.13, so its peak is decided by the term the other members'
-    peaks are not; on 3.14.10 the render moment is 4.00x against a parse moment
-    of 2.67x.
+    4.00x on CPython 3.13; on 3.14.10 the render moment is 4.00x against a parse
+    moment of 2.67x.
 
     **Teeth depend on the interpreter**, and that is declared rather than
     implied. Where the ``max`` picks the parse moment, this arm stays green with
