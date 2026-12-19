@@ -285,7 +285,7 @@ ALLOWED: Final[dict[Key, str]] = {
         "A `False` is a refusal: `probe_core` publishes `core-present` CONFLICTING, which "
         "`_blocking_conflicts` aborts on, so setup writes nothing. ELOOP -> `False` is this "
         "function's recorded contract. The shipped `_executable()` passes a path that "
-        "`shutil.which` has just stat'ed, so EACCES, ENAMETOOLONG or EIO here is a race. "
+        "`shutil.which` has just stat'ed (or the running process's own `argv[0]`), so EACCES, ENAMETOOLONG or EIO here is a race. "
         'Re-measured at b33aa611: 3.14 says "Could not determine an absolute path" where '
         '3.13 said "Could not check core-present.", and both abort.'
     ),
