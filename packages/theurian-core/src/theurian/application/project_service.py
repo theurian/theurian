@@ -2980,9 +2980,10 @@ def mark_active_index_purge_failed(paths: ProjectPaths, *, expected_build_id: st
     - ``False`` when the recorded ``indexedSensitivities`` cannot be decoded: such
       a build is already stood aside by the flavor gate, so it serves nobody the
       withdrawn rows and there is nothing here to close by tainting it.
-    - ``False`` when the write itself is refused (``OSError``). The only caller is
+    - ``False`` when the write itself is refused (``OSError``). The callers are
       the purge's failure path (``withdrawal_purge._failed``), reached from its
-      ``except`` arm or from a build ``is_searchable`` rejected; an exception
+      ``except`` arm or from a build ``is_searchable`` rejected, and the purge
+      gate's unreadable-provenance arm (``cli/commands.py::_purge_withdrawal``); an exception
       escaping here would report a ``migrate apply`` failed for a migration that is
       already committed. A refused write can leave the stale build served until a
       rebuild, whichever purge failure preceded it, and needs no second fault: one
@@ -3707,7 +3708,7 @@ class BuildProvenance:
         :meth:`_load` answers ``{}`` for a fault, which is right where "not built
         here" means refuse, and wrong at the purge gate, where it means skip the
         purge. A file that cannot be read or is not an object vouches for nothing
-        either way; only a readable record lacking the build answers ``False``.
+        either way; a readable record lacking the build, or an absent file, answers ``False``.
         """
         try:
             raw = self._read()
@@ -3805,7 +3806,8 @@ def verify_state_provenance(
     ``cli/index_commands.py`` (``index build``) and ``cli/commands.py``
     (``migrate apply``, which discards rather than refuses); ``has_index`` in
     ``cli/commands.py`` (the withdrawal purge's copy-forward, answering
-    ``UNTRUSTED_SOURCE_INDEX``), ``mcp/search.py`` (the ranked path standing
+    ``UNTRUSTED_SOURCE_INDEX``; replaced by its graded twin ``index_build_recorded``
+    in PR #1248), ``mcp/search.py`` (the ranked path standing
     aside) and ``application/index_secret_scan.py`` (the scan verdict reading
     ``UNRECORDED``); ``has_findings`` in ``mcp/tools.py`` (``review.findings``);
     and ``has_review`` in ``mcp/tools.py`` (``review.search``).
