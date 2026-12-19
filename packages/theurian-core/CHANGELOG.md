@@ -537,11 +537,15 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     which `params.arguments` reaches its own limit of 32;
   - a string, key or value, longer than 65,536 bytes on the wire
     (`MAX_ENVELOPE_STRING_BYTES`) outside `params.arguments`, such as `id`,
-    `method`, `params.name`, `params._meta` or an unknown top-level member, as
-    the scan reads member order as written. The parse keeps the last of
-    duplicate keys, so a string in a `params` or `arguments` member that a later
-    duplicate replaces is built by the parse and never charged, at the cost of
-    one `arguments` leaf, within the per-path rows T-6 records.
+    `method`, `params.name`, `params._meta` or an unknown top-level member.
+
+  The scan reads the body as written, while both parsers keep only the last of
+  duplicate keys, at any depth. So a string the parse drops, because a later
+  duplicate key replaces it or a member that holds it, is built and never
+  charged, and so is a string in the arguments of a call to a tool this daemon
+  does not publish, which is refused before `_unbounded` runs. Each costs what
+  its parse builds, as one `arguments` leaf does, within the per-path rows T-6
+  records.
 
   The answer is HTTP 400 with
   `{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Request refused before parsing: …"}}`.
@@ -554,26 +558,33 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   unauthenticated body is read, and a POST, PUT or DELETE to `/health` without
   the token gets 401 where 0.6.0 answered 404.
 
-  Three populations 0.6.0 served are now refused, each counted as written:
+  Bodies 0.6.0 served are now refused wherever a limit falls outside the
+  `params.arguments` the parse keeps, each limit counting members as written:
+  - a string outside `params.arguments` past 65,536 bytes, such as an `id`
+    0.6.0 echoed whole;
   - a top-level member that takes the body past 201,024 opening braces and
     brackets, commas and strings, where 0.6.0 admitted about 8.7M `{}` and
     handed them to the tool; one within that limit is still admitted, for
     example 150,000 integers or 100,000 `{}`;
   - an envelope of more than the limit's 1,024 tokens of slack beside arguments
-    near `_unbounded`'s own limit;
-  - arguments that repeat a key until the body passes the limit, which 0.6.0
-    parsed to each key's last value: `{"projectId":"demo"}` followed by 70,000
-    repeated `"query":"q"` is now refused before the parse.
+    near `_unbounded`'s own limit, or one nested deeper than 34 levels;
+  - anything past a limit inside a member the parse later drops, because a
+    later duplicate key replaces it or a member that holds it. Arguments that
+    repeat a key until the body passes the limit were parsed to each key's last
+    value: `{"projectId":"demo"}` followed by 70,000 repeated `"query":"q"` is
+    now refused before the parse. A replaced `arguments` or `params` nested
+    deeper than 34 levels was parsed to the later, ordinary one.
 
   Not BREAKING, because no measured client sends any of them. The largest
   envelope measured, a 2026-07-28 `tools/call` with every capability and a trace
   context, holds 54 tokens and nests 6 deep. RFC 8259 §4 says the names within
   an object SHOULD be unique, and that software receiving duplicate names
   behaves unpredictably, so an object that repeats a key is not interoperable.
-  Inside `params.arguments`, nesting past these limits was refused already,
-  after the parse, as an `isError` tool result, and now gets the error above
-  instead; a body past `_unbounded`'s own limits and within these still gets
-  that tool result. Outside `params.arguments`, the longest string the SDK's own
+  Inside the `params.arguments` the parse keeps, nesting past these limits was
+  refused already, after the parse, as an `isError` tool result, and now gets
+  the error above instead; a body past `_unbounded`'s own limits and within
+  these still gets that tool result. Outside `params.arguments`, the longest
+  string the SDK's own
   client sends is its `_meta.tracestate`: 16,447 characters, up to 24,639 wire
   bytes once `"` and `\` are escaped. The 65,536-byte cap is 2.66× that wire
   figure (3.98× for an unescaped tracestate).

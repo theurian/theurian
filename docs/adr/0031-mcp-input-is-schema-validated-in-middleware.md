@@ -1368,15 +1368,17 @@ leaf, the `query` argument of a `knowledge.search` call
 > byte, more than `2 × MAX_PARAMS_NODES + 1024` = 201,024 opening braces and
 > brackets, commas and strings together, nesting deeper than
 > `MAX_PARAMS_NESTING + 2` = 34, or a string, key or value, longer than
-> `MAX_ENVELOPE_STRING_BYTES` = 65,536 wire bytes outside `params.arguments`,
-> as the scan reads member order as written. The parse keeps the last of
-> duplicate keys, so a string in a `params` or `arguments` member that a later
-> duplicate replaces is built by the parse and never charged, at the cost of
-> one `arguments` leaf, within T-6's per-path rows; and a key repeated until the
-> body passes 201,024 is refused, although the parse would collapse it. The
-> answer is HTTP 400 with JSON-RPC `id: null` and code −32600, and its message
-> names the limit and nothing of the body. The middleware keeps its bounds,
-> behind the scan.
+> `MAX_ENVELOPE_STRING_BYTES` = 65,536 wire bytes outside `params.arguments`.
+> The scan reads the body as written, while both parsers keep only the last of
+> duplicate keys, at any depth. So every limit counts a member the parse later
+> drops: a key repeated until the body passes 201,024 is refused although the
+> parse would collapse it, and so is an `arguments` or a `params` nested past
+> 34 that a later, ordinary one replaces. And a string the parse drops, because
+> a later duplicate key replaces it or a member that holds it, is built and
+> never charged, at the cost of one `arguments` leaf, within T-6's per-path
+> rows, which also record the unknown-tool case. The answer is HTTP 400 with
+> JSON-RPC `id: null` and code −32600, and its message names the limit and
+> nothing of the body. The middleware keeps its bounds, behind the scan.
 >
 > **Why this rather than the alternatives measured before it.** A count of
 > opening braces and brackets and commas that ignores position refuses #1256's
