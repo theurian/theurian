@@ -3675,12 +3675,16 @@ class BuildProvenance:
         here: ``.theurian/state``'s is driven end to end, this one is not.
         """
         try:
-            if not exists(self.path):
-                return {}
-            loaded = load_json(self.path.read_text(encoding="utf-8"))
+            loaded = self._read()
         except (OSError, json.JSONDecodeError, UnicodeDecodeError):
             return {}
         return loaded if isinstance(loaded, dict) else {}
+
+    def _read(self) -> object:
+        """The parsed file, ``{}`` when absent; raises on any fault reading or parsing it."""
+        if not exists(self.path):
+            return {}
+        return load_json(self.path.read_text(encoding="utf-8"))
 
     def _built(self, raw: dict[str, Any], root: Path, kind: str) -> list[str]:
         entry = raw.get(str(root.resolve()))
@@ -3696,6 +3700,22 @@ class BuildProvenance:
     def has_index(self, root: Path, index_build_id: str) -> bool:
         """Whether this installation built the retrieval index named by ``index_build_id``."""
         return index_build_id in self._built(self._load(), root, "index")
+
+    def index_build_recorded(self, root: Path, index_build_id: str) -> bool | None:
+        """Graded twin of :meth:`has_index` for the purge gate: ``None`` when unreadable.
+
+        :meth:`_load` answers ``{}`` for a fault, which is right where "not built
+        here" means refuse, and wrong at the purge gate, where it means skip the
+        purge. A file that cannot be read or is not an object vouches for nothing
+        either way; only a readable record lacking the build answers ``False``.
+        """
+        try:
+            raw = self._read()
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+            return None
+        if not isinstance(raw, dict):
+            return None
+        return index_build_id in self._built(raw, root, "index")
 
     def has_findings(self, root: Path, findings_store_id: str) -> bool:
         """Whether this installation built the review-finding store ``findings_store_id``."""

@@ -44,6 +44,7 @@ from theurian.application.project_service import (
     ensure_gitignore,
     entry_root,
     initialize_project,
+    mark_active_index_purge_failed,
     read_active_index,
     read_active_state,
     registry_deletion_remedy,
@@ -51,6 +52,8 @@ from theurian.application.project_service import (
     write_active_state,
 )
 from theurian.application.withdrawal_purge import (
+    PURGE_FAILED_REMEDY,
+    PURGE_FAILED_UNTAINTED_REMEDY,
     UNTRUSTED_SOURCE_INDEX,
     WithdrawalPurge,
     make_forest_recompute,
@@ -2912,6 +2915,9 @@ def migrate_apply(  # noqa: PLR0911, PLR0912, PLR0915 -- one early return (and n
     )
 
 
+UNREADABLE_PROVENANCE = "purge-failed: unreadable-provenance"
+
+
 def _purge_withdrawal(
     context: CommandContext,
     withdrawal_candidates: Sequence[WithdrawalCandidate],
@@ -2932,7 +2938,11 @@ def _purge_withdrawal(
     aside to the canonical scan. So the purge runs only over a provenanced source;
     an unprovenanced published source is left in place for that serve-side gate to
     degrade to the canonical state this apply just rebuilt and provenanced
-    (ADR-0004, SEC-7).
+    (ADR-0004, SEC-7). The provenance read is graded (#1244): a readable record
+    that lacks the build is that benign ``untrusted-source-index`` skip, but a
+    file that cannot be read fails the purge as ``purge-failed:
+    unreadable-provenance`` and taints the pointer, since a fault proves nothing
+    about whether the build was made here.
 
     Gated here at the composition root, beside the ``has_state`` gate in
     ``migrate_apply``: every provenance check in this codebase lives at a
@@ -2968,12 +2978,20 @@ def _purge_withdrawal(
     except ProjectPathEscapeError as exc:
         _fail_a_path_escape(exc, as_json=as_json)
         raise
-    if (
-        withdrawal_candidates
-        and source_build_id
-        and not provenance.has_index(context.paths.root, source_build_id)
-    ):
-        return WithdrawalPurge(published=False, reason=UNTRUSTED_SOURCE_INDEX)
+    if withdrawal_candidates and source_build_id:
+        recorded = provenance.index_build_recorded(context.paths.root, source_build_id)
+        if recorded is None:
+            tainted = mark_active_index_purge_failed(
+                context.paths, expected_build_id=source_build_id
+            )
+            return WithdrawalPurge(
+                published=False,
+                failed=True,
+                reason=UNREADABLE_PROVENANCE,
+                remedy=PURGE_FAILED_REMEDY if tainted else PURGE_FAILED_UNTAINTED_REMEDY,
+            )
+        if not recorded:
+            return WithdrawalPurge(published=False, reason=UNTRUSTED_SOURCE_INDEX)
     return publish_purge_for_withdrawal(
         context.paths,
         withdrawal_candidates=withdrawal_candidates,
