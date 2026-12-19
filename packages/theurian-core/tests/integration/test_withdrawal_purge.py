@@ -608,6 +608,59 @@ def test_a_pointer_write_failure_after_a_good_copy_discards_the_orphan(
     assert builds == [paths.index_for(BUILD_ID)], "the unpublished purged copy must be discarded"
 
 
+@pytest.mark.parametrize("taint_refused", [False, True])
+def test_a_refused_orphan_unlink_does_not_skip_the_taint_or_the_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, taint_refused: bool
+) -> None:
+    """#1237: a refused orphan unlink must not skip the taint or the report.
+
+    The unlink is refused at `Path.unlink`, not by patching `_discard`.
+    Escaping would end `migrate apply` in an exception after the migration committed, with the
+    stale build still served and no `failed`, no remedy and no taint.
+    """
+    paths = _paths(tmp_path)
+    withdrawn = _publish_source(paths, include_withdrawn=True)
+    published = paths.index_for(BUILD_ID)
+    real_unlink = Path.unlink
+
+    def _boom(*_args: object, **_kwargs: object) -> None:
+        raise OSError(errno.EROFS, "Read-only file system")
+
+    def _refuse_orphan_unlink(self: Path, *args: Any, **kwargs: Any) -> None:
+        if (
+            self.parent == paths.state
+            and self.name.startswith("theurian-index-")
+            and self != published
+        ):
+            raise OSError(errno.EROFS, "Read-only file system")
+        real_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr("theurian.application.withdrawal_purge.write_active_index_pointer", _boom)
+    monkeypatch.setattr(Path, "unlink", _refuse_orphan_unlink)
+    if taint_refused:
+        monkeypatch.setattr(project_service, "write_active_index_pointer", _boom)
+
+    outcome = publish_purge_for_withdrawal(
+        paths,
+        withdrawal_candidates=_deprecated_candidates(withdrawn),
+        ids=UlidGenerator(),
+        index_factory=SqliteIndexStore,
+    )
+
+    assert outcome.failed is True
+    assert outcome.published is False
+    assert outcome.remedy == (
+        PURGE_FAILED_UNTAINTED_REMEDY if taint_refused else PURGE_FAILED_REMEDY
+    )
+    payload = read_active_index_pointer(paths).payload
+    assert payload is not None
+    assert payload["indexBuildId"] == BUILD_ID
+    assert payload.get("purgeFailed", False) is (not taint_refused)
+    builds = sorted(paths.state.glob("theurian-index-*.sqlite"))
+    assert len(builds) == 2, "the refused unlink must have stranded the purged copy"
+    assert published in builds
+
+
 def _insert_unprovenanced_node(path: Path, node_id: str) -> None:
     """Add a `nodes` row with no `node_derivation` edge -- unprovenanced.
 
