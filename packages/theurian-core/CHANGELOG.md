@@ -1157,6 +1157,21 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   Unicode version, and a version with no row fails by name. A records
   correction: the daemon's behaviour is unchanged.
 
+- **The daemon's start-up now refuses an empty or whitespace-only stored token
+  instead of replacing it** ([#1169](https://github.com/theurian/theurian/issues/1169);
+  ADR-0011, point 8). The token store strips what it reads, and `ensure_token`
+  took the resulting empty string for no token, so `daemon start
+  --foreground`, which the installed service runs, silently wrote a new token
+  over a blank one. It now raises `BlankTokenError` and leaves the file as it
+  was. The start exits 1 with "The stored token at `<path>` is blank." and a
+  remedy that names the path: remove the file and re-run `theurian setup`, or
+  restore its contents. Under `--json` that is one `{error, remedy}` document
+  on stderr, with stdout empty.
+
+  Unchanged: with no token file the start mints one, and a non-blank stored
+  token is read as before. `theurian setup`'s `token` step already answered
+  `conflicting` for a blank token and left it in place; a test now pins that.
+
 ## [0.6.0] - 2026-12-02
 
 ### Security
