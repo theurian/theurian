@@ -1132,8 +1132,11 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   Amendment 1, addendum of 2026-12-19). ASCII filler carrying one U+0600 and
   then one U+1F600, at the 26,214,400-byte body cap, peaks at 200.1 MiB: the
   transport's 2x plus a 6.00x parse. The threat model's ~200 MiB per request
-  still holds. One widening character parses at 1x, 3x or 5x on 3.13 and at 1x,
-  2x or 4x on 3.14. The tests pinning the parse term and the render-width
+  (Python heap, `tracemalloc`) still holds for the single-large-leaf bodies it
+  was measured over; a body of many small values is not bounded by it
+  ([#1256](https://github.com/theurian/theurian/issues/1256)). After ASCII
+  filler, one widening character parses at 1x, 3x or 5x on 3.13 and at 1x, 2x
+  or 4x on 3.14. The tests pinning the parse term and the render-width
   populations are now keyed by Python and Unicode version, and a version with
   no row fails by name. A records correction: the daemon's behaviour is
   unchanged.

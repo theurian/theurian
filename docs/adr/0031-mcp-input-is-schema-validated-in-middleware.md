@@ -912,9 +912,10 @@ path the request takes rather than on how big it is:
   the `bytes` copy itself; Starlette's `request.body()` joins that single chunk
   and hands back the very same object rather than copying again.
 - **The parse's own peak — 1x, 3x or 5x, set by the widest code point, over
-  single-large-leaf bodies, on CPython 3.13 and for a body that widens once.**
-  On 3.14 it is 1x, 2x or 4x, and a body that widens twice parses at 6.00x on
-  both; the 2026-12-19 addendum below has the measurement. The SDK parses with
+  single-large-leaf bodies, on CPython 3.13 and for a body that widens once
+  after ASCII filler.** On 3.14 it is 1x, 2x or 4x, and a body that widens
+  twice parses at 6.00x on both; the 2026-12-19 addendum below has the
+  measurement. The SDK parses with
   `pydantic_core.from_json(body)` (`streamable_http.py`), straight from the
   bytes, and PEP 393 sizes the resulting `str` by its widest member — 1, 2 or 4
   bytes per code point — so the finished string alone is 1x, 2x or 4x, and above
@@ -927,7 +928,15 @@ path the request takes rather than on how big it is:
   not include — ~46 bytes a value, taking 98,900 distinct short strings to 4.87x
   their wire bytes where one leaf of the same size parses at 1.00x. That excess
   is bounded *absolutely* rather than by the body: `MAX_PARAMS_NODES` caps it at
-  a few MiB.
+  a few MiB. *Amended 2026-12-19
+  ([#1256](https://github.com/theurian/theurian/issues/1256)): that sentence is
+  false for a many-leaf body. `_unbounded` counts values against
+  `MAX_PARAMS_NODES` only after the parse has built them, so the parse pays the
+  per-object overhead in full first: at the cap, ~8.7M empty objects peak at
+  656.2 MiB (26.25x) on CPython 3.13.18 and 657.0 MiB (26.28x) on 3.14.10,
+  Python heap (`tracemalloc`), at `1dd1430a` and at `core-v0.6.0` alike. No
+  pre-parse node bound exists yet for a test to hold this against; the issue
+  owns it.*
 - **`jsonschema`'s message construction — on refusal paths only.** *Most*
   keywords build their message with `{instance!r}` — including every constraint
   the published schemas apply to a string field that a large value can fail
@@ -968,8 +977,18 @@ body of non-printable astral characters measures 8.11x where the expression says
 23.00x, and one of non-printable U+0600 measures 9.11x against 15.00x. A DEL-only
 body is unaffected, its parsed kind already being 1. Swept over the code point
 space the expression **never under-predicts** — worst over-prediction −14.88x —
-which is why it is recorded as the bound this daemon can be held to rather than
-as a figure to expect.
+short of the request's fixed overhead, by which a measured peak sits above it
+where it is tight, which is why it is recorded as the bound this daemon can be
+held to rather than as a figure to expect. *Amended 2026-12-19: the clause on
+the fixed overhead is new, and the sentence was false without it. At
+`1dd1430a`, for the five shapes above, the overhead measured +0.07x to +0.13x
+on CPython 3.13.18 and +0.14x to +0.15x on 3.14.10, and at the cap and on the
+ratio-worst row it measured +0.00x to +0.05x. The sweep is not in the tree; 15
+distinct single-large-leaf shapes, measured on both interpreters on 2026-12-16
+at `39425e32` with the driver the 2026-12-19 addendum below names, stand in
+for it, worst over-prediction −14.86x on 3.13.18 and −14.85x on 3.14.10. A
+body of many small values is outside it
+([#1256](https://github.com/theurian/theurian/issues/1256)).*
 
 Three path families follow, and they are the honest unit of this record.
 **(i) Charge-refused shapes** meet `_unbounded` before `iter_errors` is ever
@@ -1187,7 +1206,10 @@ in-process `TestClient`.
    on 3.13 only, and family (i)'s worst on neither: the four were enumerated by
    widest code point, which is round three's class, a measurement over a
    favourable instance written down as a bound. T-6's ~200 MiB per request
-   stands; this shape's peak is 200.1 MiB.
+   (Python heap, `tracemalloc`) stands over the single-large-leaf families
+   measured here; this shape's peak is 200.1 MiB. A body of many small values
+   is not bounded by it: see the parse bullet's amendment above and
+   [#1256](https://github.com/theurian/theurian/issues/1256).
 4. **The ratio-worst gap, measured rather than bounded.** Family (ii)'s
    ratio-worst row, `"\x7f" * 3,145,717` plus one U+1F600 at 3,145,848 wire
    bytes, peaks at 114.1 MiB = 38.04x on both, **4.75 times** the 8.00x shape
