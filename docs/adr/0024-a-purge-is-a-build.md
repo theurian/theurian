@@ -663,6 +663,9 @@ the pointer, exactly as ADR-0022 points 5 and 6 describe.**
    > unlikely coincidence of two faults, and gave no reason to suspect a stale
    > build after a purge that reported no failure.
    >
+   > **Noted 2026-12-19 in PR [#1248](https://github.com/theurian/theurian/pull/1248).**
+   > #1244 is closed by #1248, which fails the purge on that fault; #1237 tracked in #1246.
+   >
    > None of this point's three rules changes; the second one's open choice is
    > simply now made. What changes is where their counterpart has to be written.
    > `chunks.derived` and `chunk_derivation` are **dropped at v4**, because a

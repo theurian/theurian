@@ -119,10 +119,30 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   other gate. A refused unlink of the orphaned
   copy still escapes the purge before the taint
   ([#1237](https://github.com/theurian/theurian/issues/1237), open), and a fault
-  on the provenance read of `migrate apply`'s purge gate still skips the purge
-  as `untrusted-source-index`
-  ([#1244](https://github.com/theurian/theurian/issues/1244), open). Graded HIGH,
+  on the provenance read of `migrate apply`'s purge gate skipped the purge as
+  `untrusted-source-index` until the #1244 fix below. Graded HIGH,
   with no advisory.
+- **A fault on either read of `migrate apply`'s withdrawal-purge gate now fails
+  the purge** ([#1244](https://github.com/theurian/theurian/issues/1244),
+  [#1242](https://github.com/theurian/theurian/issues/1242); T-17a and T-19 in
+  [the threat model](../../docs/security/threat-model.md)). A fault on its
+  provenance read answered "not built here", so the purge was skipped, untainted,
+  and once the fault cleared the build holding the withdrawn rows could be served;
+  it now fails as `purge-failed: unreadable-provenance` and taints the pointer
+  when the taint write succeeds. A fault on its pointer read skipped the gate, so
+  a committed, doctored index could be copied forward, recorded as built here, and
+  served by ranked search; it now fails as `purge-failed: unreadable-pointer`, with the
+  remedy saying the index may still be served, without running the purge. This is
+  wire-visible: both report `failed: true`, where the apply reported a benign
+  `untrusted-source-index` or published a purge of a source it never verified. A
+  pointer swapped between the gate's read and the purge's own needs a concurrent
+  same-UID writer publishing an unprovenanced pointer, and the daemon publishes
+  only provenanced builds, so that residual is closed by premise. Core 0.6.0
+  carries both. A skipped purge can leave the stale build served after upgrading,
+  and as for #1235 `theurian index status` cannot show it, so every installation
+  that ran a withdrawal-replaying `theurian migrate apply` under 0.6.0 and has
+  not rebuilt since runs `theurian index build`. Both are graded HIGH, with no
+  advisory; #1244 is an environmental fail-open.
 
 ### Added
 
