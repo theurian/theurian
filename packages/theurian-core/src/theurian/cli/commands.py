@@ -2967,7 +2967,8 @@ def _purge_withdrawal(
     ``read_active_index_pointer`` absorbs the ways the pointer's contents can be
     wrong -- unparseable bytes, a top level that is not an object, no
     ``indexBuildId`` -- and answers ``unreadable``, but it resolves
-    ``active_index_pointer`` first, and a path that leaves the working tree refuses. By this point ``migrate apply``'s
+    ``active_index_pointer`` first, and a path that leaves the working tree
+    refuses. By this point ``migrate apply``'s
     lock section has closed its ``except TheurianError`` and
     ``publish_purge_for_withdrawal``'s own ``except Exception`` has not opened --
     the read happens before that call -- so the refusal escaped both and ended
