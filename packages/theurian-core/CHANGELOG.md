@@ -169,7 +169,7 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   objects** ([#1256](https://github.com/theurian/theurian/issues/1256),
   [#1257](https://github.com/theurian/theurian/issues/1257); T-6 in
   [the threat model](../../docs/security/threat-model.md), ADR-0031
-  Amendment 2). The SDK parses a whole body before this daemon's input
+  Amendment 2). The SDK parses the body as written before this daemon's input
   validation runs, and that validation counted values and characters only in
   `params.arguments`. So a bearer-token holder could make one POST at the
   26,214,400-byte cap build every object it described, and a string anywhere
@@ -536,8 +536,12 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   - nesting deeper than 34 levels (`MAX_PARAMS_NESTING + 2`), the body depth at
     which `params.arguments` reaches its own limit of 32;
   - a string, key or value, longer than 65,536 bytes on the wire
-    (`MAX_ENVELOPE_STRING_BYTES`) anywhere outside `params.arguments`, such as
-    `id`, `method`, `params.name`, `params._meta` or an unknown top-level member.
+    (`MAX_ENVELOPE_STRING_BYTES`) outside `params.arguments`, such as `id`,
+    `method`, `params.name`, `params._meta` or an unknown top-level member, as
+    the scan reads member order as written. The parse keeps the last of
+    duplicate keys, so a string in a `params` or `arguments` member that a later
+    duplicate replaces is built by the parse and never charged, at the cost of
+    one `arguments` leaf, within the per-path rows T-6 records.
 
   The answer is HTTP 400 with
   `{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Request refused before parsing: …"}}`.
@@ -548,20 +552,31 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   match, such as `/a%0Ab`, still gets a 404 unscanned. The bearer
   check now exempts only `GET` and `HEAD` to exactly `/health`, so no
   unauthenticated body is read, and a POST, PUT or DELETE to `/health` without
-  the token gets 401 where 0.6.0 answered 404. A top-level member that takes the
-  body past 201,024 opening braces and brackets, commas and strings is now
-  refused, where 0.6.0 admitted about 8.7M `{}` there and handed them to the
-  tool; one within that limit is still admitted, for example 150,000 integers or
-  100,500 `{}`. Not BREAKING. Inside
-  `params.arguments`, values and nesting past these limits were refused already,
-  after the parse, as an `isError` tool result, and now get the error above
+  the token gets 401 where 0.6.0 answered 404.
+
+  Three populations 0.6.0 served are now refused, each counted as written:
+  - a top-level member that takes the body past 201,024 opening braces and
+    brackets, commas and strings, where 0.6.0 admitted about 8.7M `{}` and
+    handed them to the tool; one within that limit is still admitted, for
+    example 150,000 integers or 100,500 `{}`;
+  - an envelope of more than the limit's 1,024 tokens of slack beside arguments
+    near `_unbounded`'s own limit;
+  - arguments that repeat a key until the body passes the limit, which 0.6.0
+    parsed to each key's last value: `{"projectId":"demo"}` followed by 70,000
+    repeated `"query":"q"` is now refused before the parse.
+
+  Not BREAKING, because no measured client sends any of them. The largest
+  envelope measured, a 2026-07-28 `tools/call` with every capability and a trace
+  context, holds 54 tokens and nests 6 deep. RFC 8259 §4 says the names within
+  an object SHOULD be unique, and that software receiving duplicate names
+  behaves unpredictably, so an object that repeats a key is not interoperable.
+  Inside `params.arguments`, nesting past these limits was refused already,
+  after the parse, as an `isError` tool result, and now gets the error above
   instead; a body past `_unbounded`'s own limits and within these still gets
   that tool result. Outside `params.arguments`, the longest string the SDK's own
   client sends is its `_meta.tracestate`: 16,447 characters, up to 24,639 wire
   bytes once `"` and `\` are escaped. The 65,536-byte cap is 2.66× that wire
-  figure (3.98× for an unescaped tracestate). The largest envelope measured, a
-  2026-07-28 `tools/call` with every capability and a trace context, holds 54
-  tokens against the limit's 1,024 of slack, and nests 6 deep.
+  figure (3.98× for an unescaped tracestate).
 
 - **The daemon refuses an MCP request body holding a NUL byte, before the SDK
   parses it** ([#1256](https://github.com/theurian/theurian/issues/1256),

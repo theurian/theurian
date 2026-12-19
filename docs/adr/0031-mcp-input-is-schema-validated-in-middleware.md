@@ -1341,7 +1341,7 @@ leaf, the `query` argument of a `knowledge.search` call
 > bounds to it, so `_unbounded` refuses arguments past `MAX_PARAMS_NESTING`,
 > `MAX_PARAMS_NODES` and `MAX_PARAMS_RENDERED_CHARS` before `jsonschema` is
 > handed them. Both stand. What neither recorded is that the seat runs after the
-> SDK has parsed the whole body: with `pydantic_core.from_json`
+> SDK has parsed the body as written: with `pydantic_core.from_json`
 > (`mcp/server/streamable_http.py`), or with `json.loads`
 > (`mcp/server/_streamable_http_modern.py`) for a request carrying
 > `MCP-Protocol-Version: 2026-07-28`. So those bounds limited what `jsonschema`
@@ -1368,10 +1368,15 @@ leaf, the `query` argument of a `knowledge.search` call
 > byte, more than `2 × MAX_PARAMS_NODES + 1024` = 201,024 opening braces and
 > brackets, commas and strings together, nesting deeper than
 > `MAX_PARAMS_NESTING + 2` = 34, or a string, key or value, longer than
-> `MAX_ENVELOPE_STRING_BYTES` = 65,536 wire bytes anywhere outside
-> `params.arguments`. The answer is HTTP 400 with JSON-RPC `id: null` and code
-> −32600, and its message names the limit and nothing of the body. The
-> middleware keeps its bounds, behind the scan.
+> `MAX_ENVELOPE_STRING_BYTES` = 65,536 wire bytes outside `params.arguments`,
+> as the scan reads member order as written. The parse keeps the last of
+> duplicate keys, so a string in a `params` or `arguments` member that a later
+> duplicate replaces is built by the parse and never charged, at the cost of
+> one `arguments` leaf, within T-6's per-path rows; and a key repeated until the
+> body passes 201,024 is refused, although the parse would collapse it. The
+> answer is HTTP 400 with JSON-RPC `id: null` and code −32600, and its message
+> names the limit and nothing of the body. The middleware keeps its bounds,
+> behind the scan.
 >
 > **Why this rather than the alternatives measured before it.** A count of
 > opening braces and brackets and commas that ignores position refuses #1256's

@@ -1601,8 +1601,8 @@ term, at the bound above.
 a request costs is recorded per transport path
 ([#1256](https://github.com/theurian/theurian/issues/1256),
 [#1257](https://github.com/theurian/theurian/issues/1257); ADR-0031
-Amendment 2).** The SDK parses a whole body before any of this daemon's MCP
-middleware runs, building every object it describes, and `_unbounded` counts
+Amendment 2).** The SDK parses the body as written before any of this daemon's
+MCP middleware runs, building every object it describes, and `_unbounded` counts
 only `params.arguments`, so none of the limits above bounded the parse.
 `daemon/body_scan.py`'s `scan`, run by `daemon/server.py`'s `PreParseScan`
 inside `BearerAuthMiddleware`, now reads the raw bytes of every POST the router
@@ -1620,10 +1620,17 @@ websocket scope into the app directly, and it closed with 0 messages read and 0
 scans. Installing either implementation re-opens this family. Before the parse,
 it refuses a body holding a NUL byte, more than 201,024 opening braces and
 brackets, commas and strings together (`2 × MAX_PARAMS_NODES + 1024`), nesting
-deeper than 34
-(`MAX_PARAMS_NESTING + 2`), or a string longer than 65,536 wire bytes
-(`MAX_ENVELOPE_STRING_BYTES`) outside `params.arguments`. The refusal is HTTP
-400 with JSON-RPC `id: null` and names only the limit:
+deeper than 34 (`MAX_PARAMS_NESTING + 2`), or a string longer than 65,536 wire
+bytes (`MAX_ENVELOPE_STRING_BYTES`) outside `params.arguments`, as the scan
+reads member order as written. The parse keeps the last of duplicate keys, so a
+string in a `params` or `arguments` member that a later duplicate replaces is
+read as inside, built by the parse and never charged, at the cost of one
+`arguments` leaf, within the per-path rows below: a body opening with
+`{"params":{"arguments":{"q":"<1 MiB>"}}` and ending with an ordinary `params`
+passed the scan, and its parse kept only the ordinary one. All three limits
+count members as written, so a key repeated past 201,024 is refused although
+the parse would collapse it. The refusal is HTTP 400 with JSON-RPC `id: null`
+and names only the limit:
 `test_pre_parse_scan_wire.py::test_a_refusal_is_byte_identical_across_positions_and_echoes_nothing`
 posts each limit's body at four or five positions and holds one response body
 across them, without the sentinel each body carries.
@@ -1711,9 +1718,12 @@ run over uvicorn.
 it.** No body reaches either parse past the token, nesting or envelope-string
 limits, or holding a NUL byte. What reaches it holds at most 201,024 opening
 braces and brackets, commas and strings (99,990 `{}` in
-`params.arguments.query` peak at 13.7 / 14.4 MiB),
-strings outside `params.arguments` of at most 65,536 bytes each, and strings
-inside it, which the render budget charges only after the parse. On the default
+`params.arguments.query` peak at 13.7 / 14.4 MiB), strings outside
+`params.arguments` of at most 65,536 bytes each, and strings inside it, which
+the render budget charges only after the parse, all as the scan reads member
+order as written: a string in a `params` or `arguments` member that a later
+duplicate replaces is built by the parse and never charged, at the cost of one
+`arguments` leaf. On the default
 path the largest row is one string inside `params.arguments`: the transport's
 two copies and a 6.00x parse (ADR-0031 Amendment 1, item 3 of the 2026-12-19
 addendum). On the 2026-07-28 path, `json.loads`'s decode of the whole body is
