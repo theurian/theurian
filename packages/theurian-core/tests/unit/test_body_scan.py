@@ -140,9 +140,7 @@ OUTSIDE_ARGUMENTS: Final[dict[str, Any]] = {
 def test_a_string_outside_arguments_past_the_cap_is_refused(position: str) -> None:
     """The last two bodies put a long string under an ``arguments`` key that is
     not ``params.arguments``: one beneath a root key other than ``params``, one
-    beneath a root array whose ``"params"`` element is not a key. Round 1 of
-    #1261 found a mutant for each surviving (a comma opening a key position in
-    an array; dropping the ``params`` root-key test)."""
+    beneath a root array whose ``"params"`` element is not a key."""
     assert scan(_encoded(OUTSIDE_ARGUMENTS[position])) == STRING_REFUSAL
 
 

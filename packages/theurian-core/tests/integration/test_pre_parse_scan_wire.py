@@ -271,8 +271,7 @@ def _drive(headers_: list[tuple[bytes, bytes]], total: int) -> tuple[int, int, i
 
 def test_a_declared_over_cap_body_reaches_the_sdk_unread() -> None:
     """The SDK answers ``413`` from ``content-length`` alone; reading the body
-    first to scan it would spend up to the cap on a request it refuses anyway
-    (#1261 round 1, code review)."""
+    first to scan it would spend up to the cap on a request it refuses anyway."""
     total = MAX_REQUEST_BODY_BYTES + CHUNK
     declared = [(b"content-length", str(total).encode())]
 
@@ -283,7 +282,7 @@ def test_a_declared_over_cap_body_reaches_the_sdk_unread() -> None:
 
 def test_a_chunked_over_cap_body_is_read_no_further_than_the_cap_plus_one_chunk() -> None:
     """With no ``content-length`` the cap is only learned by reading, so the
-    scan stops one chunk past it and replays what it read for the SDK's ``413``."""
+    bytes ``receive()`` hands out stay at or under the cap plus one chunk."""
     status, read, _ = _drive([], MAX_REQUEST_BODY_BYTES + 10 * CHUNK)
 
     assert status == 413
