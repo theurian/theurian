@@ -1,0 +1,38 @@
+apiVersion: theurian.dev/v1
+id: 01MA6E5TV9ZJZ46DSJWS3ZF703
+createdAt: '2026-12-19T06:00:11+00:00'
+author: Takehide Uchida
+description: 'Re-seed the served ADR-0023 twin from its current source: the corpus pins docs/adr/0023-trigram-index-beside-the-word-index.md
+  as it stood at 59e9d4e7, and 6b41d988 (#1248) moved the tracked document since.'
+operations:
+- op: createItem
+  itemId: architecture.trigram-index-beside-the-word-index
+  kind: architecture
+  namespace: architecture
+  owner: theurian-maintainers
+- op: upsertRevision
+  itemId: architecture.trigram-index-beside-the-word-index
+  revisionId: 01MA6E5TV9ZJZ46DSJWS3ZF704
+  expectedRevision: 01M75HG8N70TSY1MVKDSVSV480
+  contentFile: ../knowledge/architecture/trigram-index-beside-the-word-index.01MA6E5TV9ZJZ46DSJWS3ZF704.md
+  contentSha256: 5a75a72b12b96e5089c61bfb8d1398996f7048af7239268b4ab287182dd77b51
+  metadata:
+    title: 'ADR-0023: A trigram index beside the word index, not instead of it'
+    contentType: text/markdown
+    kind: architecture
+    namespace: architecture
+    status: approved
+    owner: theurian-maintainers
+    trustLevel: reviewed
+    sensitivity: public
+    labels:
+    - adr
+    - adr-0023
+    scope:
+      paths:
+      - packages/theurian-core/**
+    sourceAnchors:
+    - provider: git
+      sourceUri: https://github.com/theurian/theurian.git
+      commitSha: 6b41d988a24aec14a919bb0f54c0c96873f183a4
+      filePath: docs/adr/0023-trigram-index-beside-the-word-index.md

@@ -1,0 +1,38 @@
+apiVersion: theurian.dev/v1
+id: 01MA6E50A1QHDG7FBG0DFG1NHB
+createdAt: '2026-12-19T05:59:44+00:00'
+author: Takehide Uchida
+description: 'Re-seed the served ADR-0021 twin from its current source: the corpus pins docs/adr/0021-rank-fusion-over-score-normalisation.md
+  as it stood at e71048e4, and 6b41d988 (#1248) moved the tracked document since.'
+operations:
+- op: createItem
+  itemId: architecture.rank-fusion-over-score-normalisation
+  kind: architecture
+  namespace: architecture
+  owner: theurian-maintainers
+- op: upsertRevision
+  itemId: architecture.rank-fusion-over-score-normalisation
+  revisionId: 01MA6E50A1QHDG7FBG0DFG1NHC
+  expectedRevision: 01MA58THVGAQ6GCTJ7BQMZKD5N
+  contentFile: ../knowledge/architecture/rank-fusion-over-score-normalisation.01MA6E50A1QHDG7FBG0DFG1NHC.md
+  contentSha256: 03fa038db8152eb0096829907561f73671cf0265802810bfeceb7189c0b2b4dd
+  metadata:
+    title: 'ADR-0021: Fuse retrievers by rank, not by normalised score'
+    contentType: text/markdown
+    kind: architecture
+    namespace: architecture
+    status: approved
+    owner: theurian-maintainers
+    trustLevel: reviewed
+    sensitivity: public
+    labels:
+    - adr
+    - adr-0021
+    scope:
+      paths:
+      - packages/theurian-core/**
+    sourceAnchors:
+    - provider: git
+      sourceUri: https://github.com/theurian/theurian.git
+      commitSha: 6b41d988a24aec14a919bb0f54c0c96873f183a4
+      filePath: docs/adr/0021-rank-fusion-over-score-normalisation.md

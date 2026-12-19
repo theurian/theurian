@@ -1,0 +1,17 @@
+{
+  "proposalId": "01MA6E5TV9ZJZ46DSJWS3ZF702",
+  "migrationId": "01MA6E5TV9ZJZ46DSJWS3ZF703",
+  "itemId": "architecture.trigram-index-beside-the-word-index",
+  "agentId": "claude-code-theurian-tests",
+  "taskId": "reseed-0023",
+  "model": "claude-sonnet-5-5",
+  "reasoning": "the revision this supersedes pins the body as it stood at 59e9d4e7, and 6b41d988 (#1248) moved the source since",
+  "sourceAnchors": [
+    {
+      "provider": "git",
+      "sourceUri": "https://github.com/theurian/theurian.git",
+      "commitSha": "6b41d988a24aec14a919bb0f54c0c96873f183a4",
+      "filePath": "docs/adr/0023-trigram-index-beside-the-word-index.md"
+    }
+  ]
+}
