@@ -194,7 +194,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        python: ["3.13"]
+        python: ["3.13", "3.14"]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -222,14 +222,15 @@ jobs:
       - name: Contract tests against the installed CLI
         run: uv run pytest -m contract -v
       - uses: actions/upload-artifact@v7
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
         with:
           name: coverage
           path: coverage.xml
       # The ubuntu name `coverage` is a contract for its consumers, so macOS
       # uploads under its own name; the legs can then be compared per file.
+      # The 3.14 legs upload nothing: upload-artifact allows one artifact per name.
       - uses: actions/upload-artifact@v7
-        if: matrix.os == 'macos-latest'
+        if: matrix.os == 'macos-latest' && matrix.python == '3.13'
         with:
           name: coverage-macos
           path: coverage.xml
@@ -265,7 +266,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        python: ["3.13"]
+        python: ["3.13", "3.14"]
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
