@@ -181,6 +181,24 @@ MAX_PARAMS_NODES: Final = 100_000
 #: recording it necessary.
 MAX_PARAMS_RENDERED_CHARS: Final = 12 * 1024 * 1024
 
+#: How many wire bytes one JSON string *outside* ``params.arguments`` may span,
+#: key or value -- ``id``, ``method``, ``params.name``, ``_meta``, an unknown
+#: top-level key. Nothing after the parse bounds these (:func:`_unbounded` counts
+#: only ``params.arguments``), so ``daemon/body_scan.py`` refuses past this on the
+#: raw body, before the SDK parses it (#1256, #1257).
+#:
+#: **Derived from what the SDK's own client sends**, measured 2026-12-19 against
+#: ``mcp==2.3.0`` in both protocol eras. The longest is **16,447 bytes**:
+#: ``_meta.tracestate``, which the SDK injects into every request (SEP-414)
+#: through OpenTelemetry's default propagators, at W3C Trace Context's maximum of
+#: 32 members with 256-character keys and values. OpenTelemetry's injector caps
+#: ``_meta.baggage`` at 8,192; with no trace context the longest is 42, the key
+#: ``io.modelcontextprotocol/clientCapabilities``. This is 3.98x the longest.
+#: ``Implementation.description``, ``Icon.src`` -- where a ``data:`` URI is legal
+#: -- and open ``_meta`` keys carry no implied length, so a client sending one
+#: past this is refused; no measured client does.
+MAX_ENVELOPE_STRING_BYTES: Final = 64 * 1024
+
 #: How many code points :func:`_rendered_width`'s fallback reprs at a time once a
 #: leaf is wider than this. The fallback's whole cost is the transient ``repr``
 #: it builds, and that transient is denominated in *bytes*, not characters: PEP
