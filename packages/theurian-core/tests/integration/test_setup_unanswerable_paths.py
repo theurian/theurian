@@ -8,7 +8,6 @@ The env file adds the link, pipe and directory cases. A new file because
 
 from __future__ import annotations
 
-import contextlib
 import errno
 import os
 import stat
@@ -23,11 +22,11 @@ from setup_migrations import checked_by_the_loader, state_hash_from_the_loader
 from theurian.application import setup_steps
 from theurian.application.project_service import ProjectPaths, render_gitignore_block
 from theurian.application.setup_context import SetupContext
-from theurian.application.setup_service import SetupService
+from theurian.application.setup_service import SetupRequest, SetupService
 from theurian.domain.errors import SecurityError
-from theurian.domain.setup import SetupStep, StepId, StepStatus
+from theurian.domain.setup import SetupState, SetupStep, StepId, StepOutcome, StepStatus
 from theurian.infrastructure.secrets.file_store import TOKEN_KEY, FileSecretStore
-from theurian.security.env_file import env_file_contents
+from theurian.security.env_file import contains_current_block, env_file_contents
 
 sys.path.append(str(Path(__file__).parent))
 from test_setup_partial_failure import _context
@@ -103,7 +102,10 @@ def _fail_stat_of(monkeypatch: pytest.MonkeyPatch, target: Path, fail: str) -> N
 def _plant(
     step_id: StepId, fault: str, base: Path, stack: ExitStack, monkeypatch: pytest.MonkeyPatch
 ) -> SetupContext:
-    """``prefix-loop`` self-links a path or parent; ``unsearchable`` is chmod 000 on the parent."""
+    """``loop`` self-links an ancestor (the leaf itself for ``project-layout``).
+
+    ``unsearchable`` is chmod 000 on the parent.
+    """
     root, home, data = _repository(base), base / "home", _private_data_dir(base)
     state_hash = state_hash_from_the_loader(root)
     assert state_hash is not None
@@ -138,7 +140,7 @@ def _plant(
     return context
 
 
-@pytest.mark.parametrize("fault", ("prefix-loop", "unsearchable", "eio"))
+@pytest.mark.parametrize("fault", ("loop", "unsearchable", "eio"))
 @pytest.mark.parametrize(
     "step_name",
     (  # noqa: SIM905
@@ -195,10 +197,13 @@ def test_apply_env_reference_keeps_the_users_lines_when_only_the_following_stat_
     context.env_file.write_text(_USER_LINE)
     _fail_stat_of(monkeypatch, context.env_file, "stat")
 
-    with contextlib.suppress(OSError):
-        setup_steps.apply_env_reference(context)
+    setup_steps.apply_env_reference(context)
 
-    assert _USER_LINE in context.env_file.read_text(), "a line outside the block is not the apply's"
+    written = context.env_file.read_text()
+    assert contains_current_block(written, context.data_dir), (
+        "the apply returned and wrote its block"
+    )
+    assert _USER_LINE in written, "a line outside the block is not the apply's"
 
 
 def test_apply_env_reference_raises_and_leaves_the_file_when_lstat_and_stat_both_fail(
@@ -316,3 +321,21 @@ def test_a_pipe_or_directory_at_the_env_file_is_named_not_reported_absent(
     assert all(word in message for word in _CURE_WORDS), message
     assert "Device not configured" not in message
     assert "Errno" not in message
+
+
+def test_approving_conflicts_does_not_write_through_a_link_at_the_env_file(tmp_path: Path) -> None:
+    """WatchDog 2026-12-19: the approve path's env arm, no write through a link."""
+    data = _private_data_dir(tmp_path, token=False)
+    context = _ctx(tmp_path)
+    link, target = _the_env_link("to-a-user-file", tmp_path, data)
+    before, link_before = _state_of(target), _REAL_LSTAT(link)
+
+    report = SetupService(context).run(SetupRequest(approve_conflicts=True))
+
+    env, token = report.step(StepId.ENV_REFERENCE), report.step(StepId.TOKEN)
+    assert report.state is SetupState.DEGRADED
+    assert env is not None and env.status is StepStatus.CONFLICTING
+    assert env.outcome is StepOutcome.UNCHANGED
+    assert token is not None and token.outcome is StepOutcome.CHANGED, "the other steps applied"
+    assert _state_of(target) == before
+    assert _REAL_LSTAT(link) == link_before
