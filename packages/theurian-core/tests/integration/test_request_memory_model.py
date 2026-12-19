@@ -77,6 +77,7 @@ import ast
 import gc
 import inspect
 import json
+import os
 import shutil
 import site
 import subprocess
@@ -85,15 +86,19 @@ import threading
 import tracemalloc
 from collections.abc import Callable
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 import pydantic_core
 import pytest
 
 from theurian.application.project_service import ProjectRegistry
+from theurian.daemon.body_scan import ENCODING_REFUSAL, STRING_REFUSAL, VALUES_REFUSAL, scan
 from theurian.daemon.runner import build_server
+from theurian.daemon.server import MAX_REQUEST_BODY_BYTES
 from theurian.mcp.validation import (
     _CHUNK_CODE_POINTS,
+    MAX_ENVELOPE_STRING_BYTES,
+    MAX_PARAMS_NODES,
     MAX_PARAMS_RENDERED_CHARS,
     _rendered_width,
 )
@@ -762,3 +767,213 @@ def test_a_child_that_imports_another_theurian_is_refused(tmp_path: Path) -> Non
 
     with pytest.raises(AssertionError, match="imported theurian from"):
         _chunked_peak_in_child(first_path=str(tmp_path))
+
+
+# -- #1256 and #1257: bodies refused before the parse ----------------------------
+
+#: The whole-request ceiling #1256's ruling (2026-12-19) sets for the bodies it
+#: names: the 200.1 MiB ADR-0031 records for a render-charge-refused leaf at the
+#: body cap.
+PRE_PARSE_CEILING: Final = int(200.1 * 2**20)
+
+
+def _refused_before_the_parse(message: str) -> dict[str, Any]:
+    """``daemon/server.py``'s refusal envelope; ``-32600`` is JSON-RPC's Invalid Request."""
+    return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": message}}
+
+
+def _raw(message: object) -> bytes:
+    return json.dumps(message, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+def _tools_call(
+    query: object = "q", *, name: object = "knowledge.search", id_: object = 2, **extra: object
+) -> dict[str, object]:
+    return {
+        "jsonrpc": "2.0",
+        "id": id_,
+        "method": "tools/call",
+        "params": {"name": name, "arguments": {"projectId": "demo", "query": query}},
+        **extra,
+    }
+
+
+def _empty_objects_to_the_cap(message: dict[str, object]) -> bytes:
+    """``message`` with its ``"@"`` value replaced by ``[{},{},...]`` up to the body cap."""
+    skeleton = _raw(message)
+    room = MAX_REQUEST_BODY_BYTES - len(skeleton) + len(b'"@"')
+    return skeleton.replace(b'"@"', b"[" + b",".join([b"{}"] * ((room - 1) // 3)) + b"]", 1)
+
+
+def _del_then_astral_to_the_cap(place: Callable[[str], dict[str, object]]) -> bytes:
+    """``place``'s message carrying a DEL...U+1F600 leaf that fills the body to the cap."""
+    room = MAX_REQUEST_BODY_BYTES - len(_raw(place("")))
+    return _raw(place(DEL * (room - len(WIDE_ASTRAL.encode())) + WIDE_ASTRAL))
+
+
+#: The five faces #1256 and #1257 reported, at the body cap, and the refusal the
+#: scan answers each with.
+PRE_PARSE_FACES: Final[dict[str, tuple[Callable[[], bytes], str]]] = {
+    "empty objects in arguments.query": (
+        lambda: _empty_objects_to_the_cap(_tools_call("@")),
+        VALUES_REFUSAL,
+    ),
+    "empty objects as a top-level member": (
+        lambda: _empty_objects_to_the_cap(_tools_call(x="@")),
+        VALUES_REFUSAL,
+    ),
+    "an over-budget ASCII leaf then empty objects": (
+        lambda: _empty_objects_to_the_cap(
+            _tools_call(["a" * (MAX_PARAMS_RENDERED_CHARS + 1), "@"])
+        ),
+        VALUES_REFUSAL,
+    ),
+    "a DEL then astral leaf in params.name": (
+        lambda: _del_then_astral_to_the_cap(lambda leaf: _tools_call(name=leaf)),
+        STRING_REFUSAL,
+    ),
+    "a DEL then astral leaf in id": (
+        lambda: _del_then_astral_to_the_cap(lambda leaf: _tools_call(id_=leaf)),
+        STRING_REFUSAL,
+    ),
+}
+
+
+@pytest.mark.parametrize("face", sorted(PRE_PARSE_FACES))
+def test_a_face_of_1256_or_1257_is_refused_before_the_parse_under_the_ceiling(
+    face: str, tmp_path: Path
+) -> None:
+    """AC1-AC5. The scan's refusal, rather than ``_unbounded``'s or the SDK's, is
+    what shows the body was never parsed."""
+    build, refusal = PRE_PARSE_FACES[face]
+    raw = build()
+    assert MAX_REQUEST_BODY_BYTES - 3 <= len(raw) <= MAX_REQUEST_BODY_BYTES, len(raw)
+
+    with open_client(build_server(ProjectRegistry(path=tmp_path / "p.json")), tmp_path) as (
+        client,
+        session,
+    ):
+        client.post("/mcp", content=_raw_call("warm"), headers=headers(session))
+        whole = _peak_of(lambda: client.post("/mcp", content=raw, headers=headers(session)))
+        answer = client.post("/mcp", content=raw, headers=headers(session))
+
+    assert answer.status_code == 400, answer.text[:300]
+    assert answer.json() == _refused_before_the_parse(refusal)
+    assert whole <= PRE_PARSE_CEILING, (
+        f"{face} at the body cap peaks at {whole / 2**20:.1f} MiB, past the "
+        f"{PRE_PARSE_CEILING / 2**20:.1f} MiB ceiling"
+    )
+
+
+def _hidden_from_a_byte_scan(encoding: str) -> bytes:
+    """A ``ping`` carrying a list of ``{}`` that a byte scan reads as strings,
+    near the body cap.
+
+    In UTF-16 and UTF-32 a JSON ``"∀"`` holds three ``"`` bytes, U+2200 encoding
+    with a 0x22 byte, so to a byte scan each one leaves a string state the
+    opposite of how it found it. The ``{}`` between the two in each period sit in
+    what the scan reads as one string, short enough to pass the envelope cap.
+    """
+    toggle = '"∀"'
+    hidden = (MAX_ENVELOPE_STRING_BYTES - 16) // len(",{}".encode(encoding))
+    period = toggle + ",{}" * hidden + "," + toggle + ","
+    head, tail = '{"jsonrpc":"2.0","id":1,"method":"ping","x":[', '"a"]}'
+    room = MAX_REQUEST_BODY_BYTES - len((head + tail).encode(encoding))
+    return (head + period * (room // len(period.encode(encoding))) + tail).encode(encoding)
+
+
+#: Posts the body in ``argv[2]/body`` on the SDK's 2026-07-28 path, whose parse is
+#: ``json.loads``, and reports the request's peak and answer.
+_PRE_PARSE_PEAK_CHILD: Final = """
+import json, sys
+sys.path[:0] = json.loads(sys.argv[1])
+import gc, tracemalloc
+from pathlib import Path
+from theurian.application.project_service import ProjectRegistry
+from theurian.daemon.runner import build_server
+from theurian.mcp import validation
+from mcp_wire_session import headers, open_client
+
+data = Path(sys.argv[2])
+raw = (data / "body").read_bytes()
+with open_client(build_server(ProjectRegistry(path=data / "p.json")), data) as (client, session):
+    sent = {**headers(session), "MCP-Protocol-Version": "2026-07-28"}
+    client.post("/mcp", content=raw[:64], headers=sent)
+    gc.collect()
+    tracemalloc.start()
+    tracemalloc.reset_peak()
+    answer = client.post("/mcp", content=raw, headers=sent)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+flags = sys.flags
+print(json.dumps({"file": validation.__file__, "isolated": flags.isolated, "no_site": flags.no_site,
+                  "dont_write_bytecode": flags.dont_write_bytecode, "peak": peak,
+                  "status": answer.status_code, "body": answer.text}))
+"""
+
+
+def _pre_parse_peak_in_child(raw: bytes, data: Path) -> dict[str, Any]:
+    """Whole-request peak of posting ``raw``, in a child that runs nothing else.
+
+    In-process, the 0.1 MiB bound the caller holds sits less than one
+    pytest-xdist ``runtests`` message above the reading (:func:`_peak_of`). The
+    first post warms the refusal path with ``raw``'s first 64 bytes.
+    """
+    from theurian.mcp import validation
+
+    (data / "body").write_bytes(raw)
+    paths = [
+        str(Path(validation.__file__).parents[2]),
+        str(Path(__file__).parents[1]),
+        *site.getsitepackages(),
+    ]
+    argv = [sys.executable, "-I", "-S", "-B", "-c", _PRE_PARSE_PEAK_CHILD, json.dumps(paths)]
+    done = subprocess.run(  # noqa: S603 - argv is module-owned, never user input
+        [*argv, str(data)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+        env={**os.environ, "HOME": str(data), "THEURIAN_DATA_DIR": str(data)},
+    )
+    assert done.returncode == 0, f"the child exited {done.returncode}: {done.stderr}"
+    report: dict[str, Any] = json.loads(done.stdout)
+    _refuse_unclean(report, validation.__file__)
+    return report
+
+
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-32-le"])
+def test_a_utf16_or_utf32_body_is_refused_before_it_is_decoded(
+    encoding: str, tmp_path: Path
+) -> None:
+    """WatchDog 2026-12-19. ``json.loads`` decodes UTF-16 and UTF-32, so the scan
+    refuses a NUL byte rather than misread their tokens. Without that check this
+    body passes the scan, and ``json.loads`` alone peaked at 328.2 MiB on the
+    UTF-16 one (3.13.18, 2026-12-20)."""
+    raw = _hidden_from_a_byte_scan(encoding)
+    assert len(raw) > MAX_REQUEST_BODY_BYTES - 2 * MAX_ENVELOPE_STRING_BYTES, len(raw)
+    assert len(raw) <= MAX_REQUEST_BODY_BYTES, len(raw)
+    assert raw.decode(encoding).count("{}") > MAX_PARAMS_NODES
+
+    report = _pre_parse_peak_in_child(raw, tmp_path)
+
+    assert report["status"] == 400, report["body"][:300]
+    assert json.loads(report["body"]) == _refused_before_the_parse(ENCODING_REFUSAL)
+    assert report["peak"] <= 0.1 * 2**20, (
+        f"a {encoding} body at the cap peaks at {report['peak']} bytes before its refusal, "
+        f"past 0.1 MiB"
+    )
+
+
+def test_the_scan_allocates_under_a_mebibyte_over_an_escape_dense_leaf() -> None:
+    r"""Every second wire byte of this 8 MiB leaf is an escape. The textbook
+    string regex ``"[^"\\]*(?:\\.[^"\\]*)*"`` peaked at 285.6 MiB tokenizing the
+    DoR's 8 MiB string of ``,{["``, and at 556.50 MiB tokenizing this body on
+    CPython 3.13.18 and 3.14.10 (2026-12-20); the shipped one at 0.00 MiB."""
+    raw = _raw_call('"' * (4 * 2**20))
+    assert raw.count(b'\\"') == 4 * 2**20
+
+    peak = _peak_of(lambda: scan(raw))
+
+    assert scan(raw) is None
+    assert peak <= 2**20, f"scanning an 8 MiB escape-dense leaf peaks at {peak / 2**20:.1f} MiB"
