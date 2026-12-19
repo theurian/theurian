@@ -558,7 +558,7 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   - a top-level member that takes the body past 201,024 opening braces and
     brackets, commas and strings, where 0.6.0 admitted about 8.7M `{}` and
     handed them to the tool; one within that limit is still admitted, for
-    example 150,000 integers or 100,500 `{}`;
+    example 150,000 integers or 100,000 `{}`;
   - an envelope of more than the limit's 1,024 tokens of slack beside arguments
     near `_unbounded`'s own limit;
   - arguments that repeat a key until the body passes the limit, which 0.6.0
