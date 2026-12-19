@@ -1,9 +1,10 @@
 """Refuse an MCP request body from its raw bytes, before the SDK parses it.
 
 The SDK parses the whole body (``pydantic_core.from_json``, or ``json.loads`` on
-the 2026-07-28 path) before any of this daemon's code runs, building every
-object it describes, while ``mcp/validation.py``'s ``_unbounded`` counts only
-``params.arguments``, and only afterwards (#1256, #1257).
+the 2026-07-28 path) before the request reaches this daemon's MCP middleware,
+building every object it describes, while ``mcp/validation.py``'s
+``_unbounded`` counts only ``params.arguments``, and only afterwards (#1256,
+#1257).
 """
 
 from __future__ import annotations
