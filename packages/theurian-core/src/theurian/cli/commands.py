@@ -54,6 +54,8 @@ from theurian.application.project_service import (
 from theurian.application.withdrawal_purge import (
     PURGE_FAILED_REMEDY,
     PURGE_FAILED_UNTAINTED_REMEDY,
+    UNREADABLE_POINTER,
+    UNREADABLE_PROVENANCE,
     UNTRUSTED_SOURCE_INDEX,
     WithdrawalPurge,
     make_forest_recompute,
@@ -2894,10 +2896,7 @@ def migrate_apply(  # noqa: PLR0911, PLR0912, PLR0915 -- one early return (and n
     # (`_purge_withdrawal` declines an unprovenanced source), so this never
     # provenances a copy laundered out of a committed, doctored index. A fault on
     # the gate's own pointer read fails the purge instead of skipping the gate
-    # (#1242). Residual: a pointer swapped between the gate's read and the use
-    # case's read needs a concurrent writer publishing an unprovenanced pointer,
-    # and every pointer writer publishes a build it records as built here or
-    # re-publishes the pointer it read.
+    # (#1242); that read is handed to the use case, which does not read it again.
     if purge.published and purge.index_build_id is not None:
         provenance.record_index(context.paths.root, purge.index_build_id)
 
@@ -2917,10 +2916,6 @@ def migrate_apply(  # noqa: PLR0911, PLR0912, PLR0915 -- one early return (and n
         },
         as_json=as_json,
     )
-
-
-UNREADABLE_PROVENANCE = "purge-failed: unreadable-provenance"
-UNREADABLE_POINTER = "purge-failed: unreadable-pointer"
 
 
 def _purge_withdrawal(
@@ -2960,10 +2955,8 @@ def _purge_withdrawal(
     proves nothing about the build. A payload without an ``indexBuildId`` is
     graded unreadable too and fails here the same way. Only an absent pointer
     falls through to the use case, which answers ``no-published-index`` (#1235).
-    Residual: a pointer swapped between this read and the use case's read needs a
-    concurrent writer publishing an unprovenanced pointer, and every pointer
-    writer publishes a build it records as built here or re-publishes the
-    pointer it read.
+    The gate reads the pointer once and hands that read to the use case, which
+    does not read it again.
 
     **The read is graded here because nothing above it can be** (#525).
     ``read_active_index_pointer`` absorbs the ways the pointer's contents can be
@@ -3014,6 +3007,7 @@ def _purge_withdrawal(
         withdrawal_candidates=withdrawal_candidates,
         ids=context.ids,
         index_factory=SqliteIndexStore,
+        pointer=pointer,
         # Re-derive each affected scope's forest over the surviving rows, so a
         # purged build's trees equal a never-held corpus's (ADR-0008 decision 9).
         # Composed here, the composition root, because the callback closes over
