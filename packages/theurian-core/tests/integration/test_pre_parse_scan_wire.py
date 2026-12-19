@@ -14,6 +14,7 @@ from unittest.mock import Mock, call
 
 import pytest
 from mcp.server.transport_security import RequestBodyLimitMiddleware
+from starlette.types import Message
 
 from theurian.application.project_service import ProjectRegistry
 from theurian.daemon import server as daemon_server
@@ -246,7 +247,7 @@ def _drive(headers_: list[tuple[bytes, bytes]], total: int) -> tuple[int, int, i
     ``PreParseScan`` around the SDK's body-limit middleware, over a counting
     ``receive``. The status, the bytes ``receive`` handed out, and its calls."""
     handed = {"bytes": 0, "calls": 0}
-    sent: list[dict[str, Any]] = []
+    sent: list[Message] = []
 
     async def inner(scope: Any, receive: Any, send: Any) -> None:
         raise AssertionError("an over-cap body reached the MCP app")
@@ -257,7 +258,7 @@ def _drive(headers_: list[tuple[bytes, bytes]], total: int) -> tuple[int, int, i
         handed["bytes"] += size
         return {"type": "http.request", "body": b"a" * size, "more_body": handed["bytes"] < total}
 
-    async def send(message: dict[str, Any]) -> None:
+    async def send(message: Message) -> None:
         sent.append(message)
 
     app = PreParseScan(RequestBodyLimitMiddleware(inner, MAX_REQUEST_BODY_BYTES))
