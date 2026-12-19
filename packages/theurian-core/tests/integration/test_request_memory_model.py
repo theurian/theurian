@@ -537,9 +537,9 @@ def test_a_jsonschema_answered_request_peaks_where_the_three_term_model_says(
 
     Predicted as ``max(parse moment, render moment)`` -- not as a sum, because a
     peak is a maximum over time and the parse's transient buffers are gone
-    before the render begins. ``printable_cjk`` is the member that proves the
-    ``max`` is load-bearing: its parse moment is 5.00x and its render moment
-    4.00x on CPython 3.13; on 3.14.10 the render moment is 4.00x against a parse
+    before the render begins. On CPython 3.13 ``printable_cjk`` shows the ``max``
+    is load-bearing: its parse moment is 5.00x and its render moment 4.00x; on
+    3.14.10 the render moment is 4.00x against a parse
     moment of 2.67x.
 
     **Teeth depend on the interpreter**, and that is declared rather than
