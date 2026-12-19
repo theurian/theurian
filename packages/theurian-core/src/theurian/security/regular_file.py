@@ -119,7 +119,7 @@ def assert_a_regular_file(descriptor: int, path: Path) -> None:
         raise IrregularArtefactError(path, shape)
 
 
-def read_text_from_a_regular_file(path: Path, *, newline: str | None = None) -> str:
+def read_text_from_a_regular_file(path: Path) -> str:
     """``Path.read_text(encoding="utf-8")`` that cannot wait on a planted artefact.
 
     The drop-in for a small UTF-8 file at a path a local account can write.
@@ -130,9 +130,9 @@ def read_text_from_a_regular_file(path: Path, *, newline: str | None = None) -> 
     hands back, and a regular file is exactly what passes the check -- measured,
     an 8 GiB sparse file at a pointer path read for 15 seconds and took 16 GB of
     resident memory before it returned. Every caller today reads a file Theurian
-    itself writes and keeps small (the two state pointers, ``<data_dir>/env``,
-    the ingestion manifest), so no cap is imposed and none is claimed; a caller
-    that reads something an author controls wants
+    itself writes and keeps small (the two state pointers and the ingestion
+    manifest), so no cap is imposed and none is claimed; a caller that
+    reads something an author controls wants
     ``security/paths.py::read_source_file`` instead, which carries SEC-8's
     ``MAX_SOURCE_FILE_BYTES``.
 
@@ -140,16 +140,6 @@ def read_text_from_a_regular_file(path: Path, *, newline: str | None = None) -> 
     ``.theurian/state/active.json``: ``migrate status``, ``project status``,
     ``index status`` and ``findings build`` each sat inside ``read()`` until a
     12-second kill fired, with zero bytes on stdout and on stderr.
-
-    ``newline`` is forwarded to the decoder untouched and defaults to
-    ``Path.read_text``'s own: universal translation. ``<data_dir>/env`` passes
-    ``""``, because half of a byte-for-byte promise lives on the *read* -- with
-    translation on, every ``\\r\\n`` in a file Theurian only partly owns becomes
-    ``\\n`` before the merge sees it, and a ``\\r`` inside a quoted value comes
-    back as a newline that splits the assignment in two
-    (``setup_steps._read_env_file`` records the measurement). A drop-in that
-    silently dropped this argument would rewrite the line endings of lines
-    nobody asked it to touch.
 
     **Symbolic links are followed, exactly as ``Path.read_text`` follows them.**
     This function changes what a read *waits on*, not what it *resolves*; a link
@@ -172,7 +162,7 @@ def read_text_from_a_regular_file(path: Path, *, newline: str | None = None) -> 
     except BaseException:
         os.close(descriptor)
         raise
-    with os.fdopen(descriptor, encoding="utf-8", newline=newline) as handle:
+    with os.fdopen(descriptor, encoding="utf-8") as handle:
         return handle.read()
 
 
