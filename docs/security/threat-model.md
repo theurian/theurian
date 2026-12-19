@@ -404,7 +404,7 @@ raises.
 > neither carrying an invalid `Host` or `Origin`. mcp 2.3.0 logs an invalid
 > `Host` or `Origin` header verbatim at WARNING
 > (`mcp/server/transport_security.py:69`, `:91`), a check the daemon enables
-> (`daemon/server.py:307-310`); T-6's #1128 block records what that line cost and
+> (`daemon/server.py:190-193`); T-6's #1128 block records what that line cost and
 > what it still writes. Of the headers that check reads — `content-type`,
 > `host` and `origin` (`transport_security.py:105`, `:114`, `:119`) — it logs only
 > `host` and `origin`, so `Authorization` is not among what it logs. The
@@ -1410,7 +1410,11 @@ how big it is:
   the `bytes` copy itself; Starlette's `request.body()` hands back that same
   object rather than copying again.
 - **The parse's own peak — 1x, 3x or 5x, set by the body's widest code point,
-  over single-large-leaf bodies.** `pydantic_core.from_json(body)` reads straight
+  over single-large-leaf bodies, on CPython 3.13 and for a body that widens
+  once.** On 3.14 it is 1x, 2x or 4x, and a body that widens twice — ASCII, one
+  U+0600, then one astral character — parses at 6.00x on both, measured
+  2026-12-19 at `1dd1430a` on CPython 3.13.18 and 3.14.10 (ADR-0031 Amendment
+  1's addendum of that date). `pydantic_core.from_json(body)` reads straight
   from the bytes, and PEP 393 sizes the resulting `str` by its widest member — 1,
   2 or 4 bytes per code point. Nothing downstream copies it:
   `jsonrpc_message_adapter.validate_python` peaks at 0.0 MiB and hands back the
@@ -1448,8 +1452,10 @@ peak = max(2*wire + parse_peak,                          # the parse moment
 ```
 
 where `kind` is the *parsed* string's bytes per code point. **Read it as an upper
-bound, not as a prediction.** It is tight — within **+0.12x**, and always above,
-by the request's fixed overhead — for the five single-large-leaf shapes
+bound, not as a prediction.** It is tight — within **+0.12x** on CPython 3.13 on
+2026-09-15, and within +0.13x on 3.13.18 and +0.15x on 3.14.10 at `1dd1430a` on
+2026-12-19, always above, by the request's fixed overhead — for the five
+single-large-leaf shapes
 `test_request_memory_model.py` pins, whose widest code point is printable or
 1-byte. Outside that set it over-predicts, because the render moment's `kind` is
 the parsed string's while the strings it prices sit at the `repr` output's: a
@@ -1463,10 +1469,15 @@ as a figure to expect.
 Three path families follow, and they are the honest unit of this record.
 **(i) Charge-refused shapes** meet `_unbounded` before `iter_errors` is ever
 called, so only the parse moment exists. Measured at this cap by `tracemalloc`,
-one authenticated POST per row in a fresh process: 3.00x (75.1 MiB) all-ASCII,
-3.01x (75.2 MiB) dense U+007F, 5.00x (125.1 MiB) with one 2-byte character,
-7.00x (175.1 MiB) with one astral character — **3.00x being the ASCII row and
-7.00x the worst of those four, neither a bound over all shapes.**
+one authenticated POST per row in a fresh process, on CPython 3.13: 3.00x
+(75.1 MiB) all-ASCII, 3.01x (75.2 MiB) dense U+007F, 5.00x (125.1 MiB) with one
+2-byte character, 7.00x (175.1 MiB) with one astral character — **3.00x being
+the ASCII row and 7.00x the worst of those four, neither a bound over all
+shapes.** Measured again on 2026-12-19 at `1dd1430a` (ADR-0031's addendum of
+that date), the last two read 4.01x (100.2 MiB) and 6.01x (150.2 MiB) on
+3.14.10, and on both interpreters ASCII or U+007F filler carrying one U+0600 and
+then one astral character is refused here at 8.00x (200.1 MiB), the worst
+family-(i) shape measured.
 **(ii) `jsonschema`-answered shapes** carry both moments, and whichever is larger
 wins: *printable* multi-byte text is charged one character per code point, so it
 passes the gate family (i) meets and reaches `iter_errors`. Its worst measured
@@ -1474,7 +1485,7 @@ instances, round 3, `tracemalloc`, one authenticated POST each:
 
 | Worst by | Peak | The instance that reaches it |
 | :-- | :-- | :-- |
-| ratio | **114.1 MiB = 38.04x** the wire bytes | `"\x7f" * 3,145,717` plus one U+1F600 — only **3,145,848 wire bytes**, charged 12,582,869 and so admitted. Its render moment is 38.00x against a 7.00x parse moment |
+| ratio | **114.1 MiB = 38.04x** the wire bytes | `"\x7f" * 3,145,717` plus one U+1F600 — only **3,145,848 wire bytes**, charged 12,582,869 and so admitted. Its render moment is 38.00x against a 7.00x parse moment on CPython 3.13 (6.00x on 3.14) |
 | absolute | **~194–200 MiB, up to 8.00x** | CJK filler plus ASCII plus one astral character, at the cap, saturating the wire bound and the render budget at once |
 
 **(iii) Valid shapes** render nothing, so family (i)'s composition applies with no
@@ -1483,11 +1494,14 @@ second moment.
 Two sentences earlier versions of this paragraph carried are **withdrawn**, and
 family (ii) is the counterexample to each: *"a function of the body's widest code
 point, not of its length"*, and *"those rows are the two terms and nothing
-else"*. The ratio-worst row exceeds every family-(i) ratio five-fold at an eighth
-of the size, so the cost is neither monotone in the body's length nor decided by
-its width alone. The `ru_maxrss` figures quoted beside these on the constant
-itself answer a different question — a process high-water mark rather than the
-Python heap — and the two are not interchangeable. Separately,
+else"*. The ratio-worst row exceeds every family-(i) ratio at an eighth of the
+size, so the cost is neither monotone in the body's length nor decided by its
+width alone. By how much is a dated measurement in ADR-0031's 2026-12-19
+addendum, not a bound: an earlier version of this sentence said five-fold, which
+held over the four rows above on CPython 3.13 and not over the 8.00x shape. The
+`ru_maxrss` figures ADR-0031 Amendment 1 quotes beside these answer a different
+question — a process high-water mark rather than the Python heap — and the two
+are not interchangeable. Separately,
 `mcp/validation.py`'s `_rendered_width` fallback once reprred a whole leaf,
 peaking (`tracemalloc`) at 100 MiB on a dense-U+007F leaf and 400 MiB on the same
 leaf carrying one emoji; chunked accumulation with early exit now holds that
@@ -1630,7 +1644,7 @@ was measured on 0.6.0 only.
 The cost was the handler's, so it reached every caller text that a logger hands
 to root. mcp 2.3.0 logs an invalid `Host` or `Origin` header whole at WARNING
 (`mcp/server/transport_security.py:69`, `:91`), a check the daemon enables
-(`daemon/server.py:307-310`), and a failed `resources/read` URI at INFO, with
+(`daemon/server.py:190-193`), and a failed `resources/read` URI at INFO, with
 `%r` (`mcp/server/mcpserver/server.py:473`). In 0.6.0's order on 2026-12-07, a
 25,000- and a 50,000-byte `Host` header took 2,708.2 ms and 11,084.5 ms to answer
 421, and an `Origin` header 2,651.6 ms and 10,583.9 ms to answer 403, each sent

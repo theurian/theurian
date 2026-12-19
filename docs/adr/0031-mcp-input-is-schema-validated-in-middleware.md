@@ -912,13 +912,15 @@ path the request takes rather than on how big it is:
   the `bytes` copy itself; Starlette's `request.body()` joins that single chunk
   and hands back the very same object rather than copying again.
 - **The parse's own peak — 1x, 3x or 5x, set by the widest code point, over
-  single-large-leaf bodies.** The SDK parses with
+  single-large-leaf bodies, on CPython 3.13 and for a body that widens once.**
+  On 3.14 it is 1x, 2x or 4x, and a body that widens twice parses at 6.00x on
+  both; the 2026-12-19 addendum below has the measurement. The SDK parses with
   `pydantic_core.from_json(body)` (`streamable_http.py`), straight from the
   bytes, and PEP 393 sizes the resulting `str` by its widest member — 1, 2 or 4
   bytes per code point — so the finished string alone is 1x, 2x or 4x, and above
   the 1-byte kind the parse holds one further wire-byte-sized buffer while it
-  widens. **There is one string, not two**: nothing downstream copies it, and
-  `jsonrpc_message_adapter.validate_python` peaks at 0.0 MiB and hands back the
+  widens, on 3.13. **There is one string, not two**: nothing downstream copies
+  it, and `jsonrpc_message_adapter.validate_python` peaks at 0.0 MiB and hands back the
   very same object, checked by identity. **Those multiples are measured over
   single-large-leaf bodies**, the shape this cap is sized for; a body of many
   small values instead pays CPython's per-object overhead, which the ratio does
@@ -955,8 +957,10 @@ peak = max(2*wire + parse_peak,                          # the parse moment
 ```
 
 where `kind` is the *parsed* string's bytes per code point. **Read it as an upper
-bound, not as a prediction.** It is tight — within **+0.12x**, and always above,
-by the request's fixed overhead — for the five single-large-leaf shapes
+bound, not as a prediction.** It is tight — within **+0.12x** on CPython 3.13 on
+2026-09-15 (+0.13x on 3.13.18 and +0.15x on 3.14.10 in the 2026-12-19 addendum
+below), and always above, by the request's fixed overhead — for the five
+single-large-leaf shapes
 `test_request_memory_model.py` pins, whose widest code point is printable or
 1-byte. Outside that set it over-predicts, because the render moment's `kind` is
 the parsed string's while the strings it prices sit at the `repr` output's: a
@@ -970,7 +974,8 @@ as a figure to expect.
 Three path families follow, and they are the honest unit of this record.
 **(i) Charge-refused shapes** meet `_unbounded` before `iter_errors` is ever
 called, so only the parse moment exists. One authenticated at-cap POST per row,
-one fresh process each:
+one fresh process each, on CPython 3.13; the rows on 3.14, and the worse shape
+these four miss, are in the 2026-12-19 addendum below:
 
 | Body at 26,214,400 wire bytes | `tracemalloc` peak | vs wire bytes | `ru_maxrss` |
 | :-- | --: | --: | --: |
@@ -981,8 +986,9 @@ one fresh process each:
 
 **The parse moment reproduces every one of those rows**: 2x + 1x = 3.00x for
 both 1-byte-kind bodies, 2x + 3x = 5.00x with a 2-byte character, 2x + 5x =
-7.00x with an astral one, the dense-U+007F row's extra 0.01x being the charge's
-own chunked transient. Holding on all four is what makes it a model rather than
+7.00x with an astral one, on CPython 3.13 (on 3.14, 2x + 2x = 4.00x and 2x + 4x
+= 6.00x), the dense-U+007F row's extra 0.01x being the charge's own chunked
+transient. Holding on all four is what makes it a model rather than
 an arithmetic that fits one row.
 
 **(ii) `jsonschema`-answered shapes** carry both moments, and whichever is larger
@@ -992,25 +998,32 @@ Round-3 measurements, `tracemalloc`, one authenticated POST each:
 
 | Worst by | Peak | The instance that reaches it |
 | :-- | :-- | :-- |
-| ratio | **114.1 MiB = 38.04x** the wire bytes | `"\x7f" * 3,145,717` plus one U+1F600 — only **3,145,848 wire bytes**, charged 12,582,869, just under the budget and therefore admitted. Its render moment is 38.00x against a 7.00x parse moment, so the render decides it |
+| ratio | **114.1 MiB = 38.04x** the wire bytes | `"\x7f" * 3,145,717` plus one U+1F600 — only **3,145,848 wire bytes**, charged 12,582,869, just under the budget and therefore admitted. Its render moment is 38.00x against a 7.00x parse moment on CPython 3.13 (6.00x on 3.14), so the render decides it |
 | absolute | **~194–200 MiB, up to 8.00x** | CJK filler plus ASCII plus one astral character, at the cap, saturating the wire bound and the render budget at once |
 
 **(iii) Valid shapes** render nothing, so family (i)'s composition applies with no
 second moment.
 
 **The moments are not added.** Presenting the three terms additively over-states
-a printable 2-byte body by 1.88x the wire bytes — 7.00x predicted against 5.12x
-measured — by charging it for buffers already freed; and the `max` is
-load-bearing rather than a formality, since printable CJK peaks at its *parse*
-moment, 5.00x against a 4.00x render moment. Different shapes' peaks are decided
-by different terms, and neither term alone is the model.
+a printable 2-byte body by 1.88x the wire bytes on CPython 3.13 — 7.00x predicted
+against 5.12x measured — by charging it for buffers already freed; and the `max`
+is load-bearing rather than a formality there, since printable CJK peaks at its
+*parse* moment, 5.00x against a 4.00x render moment. On 3.14 neither holds of
+these two shapes: the additive sum is 5.00x against 5.15x measured, and printable
+CJK's parse moment is 2.67x, so its 4.00x render moment decides (the 2026-12-19
+addendum below). Different shapes' peaks are decided by different terms, and
+neither term alone is the model.
 
 **The worst of family (i) is 7.00x, and 3.00x is the ASCII row** — an earlier
 draft of this paragraph recorded the ASCII row as though it bounded every body,
 and a later one recorded family (i)'s 7.00x the same way. Both family-(ii) rows
 exceed 175.1 MiB, and the ratio-worst exceeds every ratio in that table
-five-fold at an eighth of the size. The two columns are named because they
-answer different questions and disagree by
+five-fold at an eighth of the size. *Amended 2026-12-19, by the addendum below:
+this paragraph's opening clause is false on CPython 3.13 and 3.14 alike — 7.00x
+is the worst of the four rows above, on 3.13, and family (i)'s worst measured is
+8.00x; the ratio-worst row, at 114.1 MiB, does not exceed 175.1 MiB; and the
+five-fold holds over those four rows, not over the 8.00x shape.* The two
+columns are named because they answer different questions and disagree by
 design: `tracemalloc` is the Python heap and reproduces to the tenth of a MiB
 across runs, while `ru_maxrss` is a process high-water mark that moves with
 whatever the process already touched, which is why it is quoted only to the MiB
@@ -1132,3 +1145,82 @@ as an enumeration of measured rows with their instruments and instances named.
 The three paragraphs above are the third form; the falsified universals are kept
 as attributed retired claims rather than deleted, so a reader meets the
 correction instead of a gap.
+
+**Addendum, 2026-12-19 — #1042 cluster 3: on CPython 3.14 the parse term and
+the render-width populations move, and family (i)'s worst was never 7.00x.**
+Appended, as the two addenda above are, and those stay as written; the
+paragraphs above carry an interpreter qualifier where a figure below differs.
+Measured 2026-12-19 at `1dd1430a` on CPython 3.13.18 (Unicode 15.1.0) and
+3.14.10 (Unicode 16.0.0), both with `mcp==2.3.0` (the anchor block above names
+2.1.1), `pydantic_core==2.50.5` and `jsonschema==4.26.0`: `tracemalloc`, one
+authenticated POST per shape in a fresh process, through `build_server` and an
+in-process `TestClient`.
+
+1. **Two mechanisms.** *Unicode data:* 5,185 code points unassigned in 15.1.0
+   are printable in 16.0.0 — 17 of them 3-byte in UTF-8, 5,168 4-byte — and
+   none moved the other way, so `repr` renders them raw instead of escaped. The
+   render-width populations over all 1,114,112 code points move with them, from
+   `{1: 149,624, 2: 4, 4: 64, 6: 9,956, 10: 954,464}` on 15.1.0 to
+   `{1: 154,809, 2: 4, 4: 64, 6: 9,939, 10: 949,296}` on 16.0.0; the five
+   widths do not. *The UTF-8 decoder:* after ASCII filler, one widening code
+   point leaves 3.13's parse one wire-byte-sized buffer above the finished
+   string, and 3.14's at the finished string. Plain `bytes.decode` shows the
+   same multiples as `pydantic_core.from_json` on each, so the interpreter
+   moved, not the parser.
+2. **The parse term, by interpreter.** One widening code point after ASCII
+   filler parses at 1x, 3x or 5x on 3.13 and at 1x, 2x or 4x on 3.14. A body
+   that widens twice — ASCII, then one U+0600, then one U+1F600 — parses at
+   **6.00x on both**, the highest of 375 shapes swept on each at 400,000 bytes
+   (five fillers, two widening slots each holding nothing, U+00E9, U+0600,
+   U+65E5 or U+1F600, three positions); 3.14 is lower than 3.13 on 357 of them
+   and higher on none, and on 3.14 only ASCII widened to the 2-byte kind and
+   then to the 4-byte kind reaches 6.00x. The bullet above enumerated the parse
+   by widest code point; the worst member is set by the path to it.
+3. **Family (i)'s worst is 8.00x on both interpreters, which replaces "the
+   worst of family (i) is 7.00x".** At the 26,214,400-byte cap, ASCII or U+007F
+   filler carrying one U+0600 and then one U+1F600 is refused by the render
+   charge and peaks at **200.1 MiB = 8.00x**: the transport's 2x and the 6.00x
+   parse. U+00E9 in place of U+0600 peaks at 175.1 MiB = 7.00x on both, so the
+   second widening step is what costs the extra 1x. The four table rows
+   reproduce on 3.13.18 to 0.01x and read 75.2, 75.2, 100.2 and 150.2 MiB on
+   3.14.10 (3.01x, 3.01x, 4.01x and 6.01x). So 7.00x was the worst of the four
+   on 3.13 only, and family (i)'s worst on neither: the four were enumerated by
+   widest code point, which is round three's class, a measurement over a
+   favourable instance written down as a bound. T-6's ~200 MiB per request
+   stands; this shape's peak is 200.1 MiB.
+4. **The ratio-worst gap, measured rather than bounded.** Family (ii)'s
+   ratio-worst row, `"\x7f" * 3,145,717` plus one U+1F600 at 3,145,848 wire
+   bytes, peaks at 114.1 MiB = 38.04x on both, **4.75 times** the 8.00x shape
+   (4.754 from the unrounded peaks, on each interpreter). The paragraph above
+   says five-fold over the four table rows, which holds; T-6 said five-fold over
+   every family-(i) ratio, which this falsifies, and T-6 now says only that the
+   row exceeds them. The factor belongs to this date, commit and set of
+   versions, and nothing pins it. Re-check with #1042 cluster 3's driver,
+   `m4_request.py`, which is not in the tree, one process per shape on each
+   interpreter:
+
+   ```console
+   $ python m4_request.py <archive of 1dd1430a> <shape> cap <workdir>
+   ```
+
+   with `<shape>` each of `ascii_u0600_astral`, `del_u0600_astral` and
+   `ratio_worst_del_plus_astral_3145717`. In the tree,
+   `test_request_memory_model.py::test_the_ratio_worst_member_of_family_two_exceeds_every_charge_refused_row`
+   holds the direction only: from the model, at about a million wire bytes, it
+   asserts the ratio-worst shape's render moment exceeds the largest value in
+   the running interpreter's `PARSE_TERM` row plus `TRANSPORT_TERM`. It
+   measures nothing and pins no factor.
+5. **What the pins hold now.** `test_rendered_width_charge.py`'s
+   `WIDTH_POPULATION` is keyed by `unicodedata.unidata_version`, with the two
+   rows of item 1, and `test_request_memory_model.py`'s `PARSE_TERM` by
+   `sys.version_info[:2]`, with a `two_step_widening` member at 6.0 on both
+   beside the single-widener members of item 2. A Unicode version or an
+   interpreter with no row fails by name rather than skipping.
+6. **What this corrects above, by line at `1dd1430a`:** :914-920, the parse
+   bullet; :957-960, the +0.12x, which is +0.13x on 3.13.18 and +0.15x on
+   3.14.10 over the five shapes at about a million wire bytes; :970-986,
+   family (i)'s table and its composition; :995, the ratio row's 7.00x parse
+   moment, 6.00x on 3.14; :1001-1006, the additive over-statement and printable
+   CJK's parse moment, both 3.13 only; :1008, the worst of family (i), item 3;
+   and :1010-1012, the 175.1 MiB and the five-fold. Each now carries its
+   interpreter or a note pointing here.
