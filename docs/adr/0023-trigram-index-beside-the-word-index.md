@@ -381,6 +381,11 @@ and it is off by default for that reason.
 > > `application/retrieval_service.py` records at the scan branch's own
 > > paragraph, and a purge that failed, which taints the pointer and stands the
 > > build aside.
+> >
+> > **Amended 2026-12-19 in PR [#1248](https://github.com/theurian/theurian/pull/1248):
+> > that list is not closed.** Where a failed purge's taint is not applied, the
+> > stale build can stay served; T-17a's residual 2 in the
+> > [threat model](../security/threat-model.md) lists those cases.
 >
 > **Corrected again in review round six: having no `LIMIT` bounds the pass count
 > and unbounds the work inside a pass.** `_visible_ranking` hands the whole

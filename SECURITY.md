@@ -559,14 +559,19 @@ Stated plainly, because a security model with unstated gaps is worse than none.
   search after the apply is scored against a file that no longer holds the
   withdrawn rows.
 
-  Two residuals remain, both bounded and content-independent. A search already in
+  Two residuals remain. A search already in
   flight at the moment the new build is swapped in finishes against the pre-purge
   one — that single request, not a standing gap. And if the purge itself fails,
-  the stale build keeps serving until you rebuild; `migrate apply` reports this
+  the stale build is marked and no longer served, but where that mark is not
+  applied it can keep serving until you rebuild, with its statistics still
+  counting the withdrawn rows (residual 2 of
+  [T-17a](docs/security/threat-model.md) lists the cases); `migrate apply` reports this
   (`indexPurge` with `published: false`, `failed: true`, and a remedy), so it is
   visible rather than silent. The reasoning, the measurements and the closure are
   T-17a in [the threat model](docs/security/threat-model.md); this covers the
-  **status** axis only.
+  **status** axis only. (Until 2026-12-19 this paragraph called both residuals
+  "bounded and content-independent" and said the stale build "keeps serving
+  until you rebuild"; both were false.)
 
   On the **sensitivity** axis the shape is different, because the exclusion
   happens earlier: a build writes no row for an item above the deployment's

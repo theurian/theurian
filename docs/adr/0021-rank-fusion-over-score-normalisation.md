@@ -298,6 +298,9 @@ nothing else.
 > ([#1237](https://github.com/theurian/theurian/issues/1237),
 > [#1244](https://github.com/theurian/theurian/issues/1244)). RRF's "ranks in,
 > ranks out" contract is unaffected.
+>
+> **Noted 2026-12-19 in PR [#1248](https://github.com/theurian/theurian/pull/1248).**
+> #1244 is closed by #1248, which fails the purge on that fault; #1237 tracked in #1246.
 
 For the amendment to point 5 (dense off by default):
 

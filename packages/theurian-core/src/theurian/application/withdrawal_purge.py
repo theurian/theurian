@@ -48,6 +48,7 @@ from theurian.application.index_builder import EMBED_BATCH
 from theurian.application.index_secret_scan import carry_index_secret_scan_forward
 from theurian.application.migration_engine import WithdrawalCandidate, revisions_to_purge
 from theurian.application.project_service import (
+    ActiveIndexPointer,
     ProjectPaths,
     mark_active_index_purge_failed,
     read_active_index_pointer,
@@ -143,6 +144,11 @@ NOTHING_TO_PURGE: str = "nothing-to-purge"
 #: SEC-7).
 UNTRUSTED_SOURCE_INDEX: str = "untrusted-source-index"
 
+#: The pointer or the provenance record could not be graded, so the purge
+#: fails rather than skip the check (#1242, #1244). Wire strings, reported as is.
+UNREADABLE_POINTER: str = "purge-failed: unreadable-pointer"
+UNREADABLE_PROVENANCE: str = "purge-failed: unreadable-provenance"
+
 #: What an operator does when the purge itself failed. The index is derived
 #: (ADR-0004), so the cure is always a rebuild -- and it is the load-bearing half
 #: of the failure report, because until it runs the current build may still hold the
@@ -211,13 +217,14 @@ class WithdrawalPurge:
             raise ValueError(msg)
 
 
-def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign no-op state
+def publish_purge_for_withdrawal(  # noqa: PLR0911, PLR0913 - one early return per benign no-op state; one keyword per input
     paths: ProjectPaths,
     *,
     withdrawal_candidates: Sequence[WithdrawalCandidate],
     ids: IdGenerator,
     index_factory: Callable[[Path], PurgeableIndex],
     recompute: ForestRecompute | None = None,
+    pointer: ActiveIndexPointer | None = None,
 ) -> WithdrawalPurge:
     """Publish a copy of the current index with the withdrawn revisions removed.
 
@@ -272,13 +279,16 @@ def publish_purge_for_withdrawal(  # noqa: PLR0911 - one early return per benign
     if not withdrawal_candidates:
         return WithdrawalPurge(published=False, reason=NO_WITHDRAWAL)
 
-    pointer = read_active_index_pointer(paths)
+    # A caller that graded the pointer (the provenance gate) hands that read down,
+    # so no pointer write landing after the gate's check is read here (#1242).
+    if pointer is None:
+        pointer = read_active_index_pointer(paths)
     if pointer.unreadable:
         # Not an absent pointer: the read failed, so a build may still be named and
         # served. There is no pointer to taint; the report is all that can say so.
         return WithdrawalPurge(
             published=False,
-            reason="purge-failed: unreadable-pointer",
+            reason=UNREADABLE_POINTER,
             failed=True,
             remedy=PURGE_FAILED_UNTAINTED_REMEDY,
         )
@@ -615,6 +625,8 @@ __all__ = [
     "NO_WITHDRAWAL",
     "PURGE_FAILED_REMEDY",
     "PURGE_FAILED_UNTAINTED_REMEDY",
+    "UNREADABLE_POINTER",
+    "UNREADABLE_PROVENANCE",
     "UNTRUSTED_SOURCE_INDEX",
     "ForestRecomputeStore",
     "PurgeableIndex",

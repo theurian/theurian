@@ -280,9 +280,8 @@ not; **absent** — effectively nothing.
   applied, the stale build can stay served until a rebuild. Residual 2 of
   [T-17a](security/threat-model.md) lists those cases: a refused taint write and
   an unreadable pointer are reported as failed, with a remedy saying the index
-  may still be served, and two open cases are not
-  ([#1237](https://github.com/theurian/theurian/issues/1237),
-  [#1244](https://github.com/theurian/theurian/issues/1244)). Until 2026-12-19
+  may still be served, and one open case is not
+  ([#1237](https://github.com/theurian/theurian/issues/1237)). Until 2026-12-19
   this bullet said the purge was implemented "**for the status axis only**" and
   that "The sensitivity axis is #119's work, and Phase 0 states its shape"; both
   were stale, since #119 is closed and T-17a records the sensitivity axis closed
