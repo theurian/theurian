@@ -1638,8 +1638,8 @@ of PR #1264, an authenticated body the scan refuses got 404 at `/a%0Ab` with no
 call to `scan`, and the scan's 400 at `/nope`, `/mcp%0A` and `/health%0A`.
 An earlier revision on PR #1261's branch scanned only a path
 equal to `/mcp`, and Starlette's `^/mcp$` also matches `/mcp\n`, so
-`POST /mcp%0A` reached the parse unscanned, at 650–678 MiB as measured on that
-pull request's second review round. A non-empty ASGI `root_path`, which only the
+`POST /mcp%0A` reached the parse unscanned, at 650–678 MiB over uvicorn as the
+second-round code reviewer's `uvicorn_path_peak.py` measured it. A non-empty ASGI `root_path`, which only the
 operator sets, was a second face of the same predicate. Deleting the predicate
 closes both; the `root_path` face, being operator-only, is graded LOW.
 
@@ -1689,14 +1689,17 @@ envelope check after `json.loads`, its bodies carrying none of the `_meta` keys
 the path requires, so the SDK answers each with `-32602`, and its peak is taken
 inside `json.loads`. A fully formed 2026-07-28 request that reaches dispatch was
 not measured; it is a deferred claim on PR #1261, bounded by the body cap and
-`_unbounded`. The drivers are not in
-the tree: #1257's `leaf_where.py` for the position rows and the U+0600 row, PR
-#1261's implementer's `body_peak.py` for the 399-string row, and PR #1261's
-first-round adversarial reviewer's `adv_era_leaf.py` (`modern`, with
-`ascii_astral`, `astral_escape_ascii` and `env_strings_astral`) for the
-2026-07-28 rows. Over uvicorn on 127.0.0.1:7420 rather than in process, the five
-bodies peak at 50.4 MiB, against 602–658 MiB before the scan, and U+007F filler
-and one U+1F600 as `params.arguments.query` at 177.3 MiB, as before it.
+`_unbounded`. The drivers are not in the tree: #1257's `leaf_where.py` for the
+position rows and the U+0600 row, PR #1261's implementer's `body_peak.py` for
+the 399-string row, and PR #1261's first-round adversarial reviewer's
+`adv_era_leaf.py` (`modern`, with `ascii_astral`, `astral_escape_ascii` and
+`env_strings_astral`) for the 2026-07-28 rows. Over uvicorn on 127.0.0.1:7420
+rather than in process, on the default path and CPython 3.13, PR #1261's
+implementer's `real_http.py` measured four of the five bodies (`F1_query`,
+`F2_toplevel`, `F4_name`, `F5_id`) at 50.4 MiB, against 602.2–658.3 MiB at
+`b9c4c08d`, and U+007F filler and one U+1F600 as `params.arguments.query`
+(`query_del_astral`) at 177.3 MiB, as before the scan; the mixed body was not
+run over uvicorn.
 
 **What bounds those rows is a mechanism, and no one ceiling is recorded over
 it.** No body reaches either parse past the token, nesting or envelope-string

@@ -184,12 +184,17 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   | the same in `id` | 600.1 MiB on 3.13.18, echoed whole | 0.1 MiB, refused before it, with `id: null` |
 
   Two more were measured on `main` after 0.6.0 and not on it: ~8.7M `{}` as a
-  top-level member, 650.2 / 650.2 MiB and admitted, and one ASCII string past the
-  render budget followed by ~4.5M `{}`, 374.1 MiB. Both are now refused before
-  the parse at 0.1 MiB. Over uvicorn rather than in process, those five bodies
-  peak at 50.4 MiB, against 602–658 MiB before. A body the bound admits still
-  costs what its parse builds, and that differs between the SDK's two transport
-  paths: T-6 records it per path as measured rows, not as one ceiling. No Core
+  top-level member, 650.2 / 650.2 MiB and admitted, at `b9c4c08d` with #1256's
+  `many_leaf.py` (`empty_dict cap … toplevel`); and one ASCII string past the
+  render budget followed by ~4.5M `{}`, 374.1 MiB at `1dd1430a` (#1256's third
+  comment). Both are now refused before the parse at 0.1 MiB. Over uvicorn
+  rather than in process, on the default path and CPython 3.13, four of the five
+  (the two `{}` bodies and the two U+007F strings) peak at 50.4 MiB, against
+  602.2–658.3 MiB at `b9c4c08d`, measured with PR #1261's implementer's
+  `real_http.py`; the mixed body was not run over uvicorn. A body the bound
+  admits still costs what its parse builds, and that differs between the SDK's
+  two transport paths: T-6 records it per path as measured rows, not as one
+  ceiling. No Core
   release through 0.6.0 bounds a body before the SDK parses it, and none before
   0.6.0 was measured. Upgrading Core is the remedy. Both are graded HIGH, with
   no advisory.
