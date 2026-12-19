@@ -8,9 +8,10 @@ it wrongly passes is parsed whole, which #1256 and #1257 measured at up to
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections.abc import Callable
-from typing import Any, Final
+from typing import Any, Final, override
 
 import pytest
 from hypothesis import assume, given, seed, settings
@@ -204,11 +205,22 @@ def _shuffled(draw: DrawFn, mapping: dict[str, Any]) -> dict[str, Any]:
     return {key: mapping[key] for key in draw(st.permutations(list(mapping)))}
 
 
+class _Body(bytes):
+    """A generated body. Its repr writes each run of one character once, with
+    its length, so a falsifying example prints instead of tripping hypothesis's
+    large-repr warning."""
+
+    @override
+    def __repr__(self) -> str:
+        runs = re.compile(r"(.)\1{40,}", re.DOTALL)
+        return runs.sub(lambda run: f"{run[1]}x{len(run[0])}", self.decode())
+
+
 @st.composite
-def _bodies(draw: DrawFn) -> tuple[bytes, dict[str, Any]]:
-    """A ``tools/call`` whose arguments nest up to ``MAX_PARAMS_NESTING`` and may
-    hold strings past the envelope cap, beside envelope strings up to that cap,
-    in a drawn key order and layout."""
+def _bodies(draw: DrawFn) -> _Body:
+    """A ``tools/call`` whose arguments ``_unbounded`` admits, nest up to
+    ``MAX_PARAMS_NESTING`` and may hold strings past the envelope cap, beside
+    envelope strings up to that cap, in a drawn key order and layout."""
     ensure_ascii = draw(st.booleans())
 
     def capped() -> str:
@@ -221,6 +233,7 @@ def _bodies(draw: DrawFn) -> tuple[bytes, dict[str, Any]]:
     for _ in range(draw(st.just(room) | st.integers(0, room))):
         tree = [tree]
     arguments = _shuffled(draw, {**draw(st.dictionaries(_KEYS, _LEAVES, max_size=3)), "q": tree})
+    assume(_unbounded("t", arguments) is None)
     params: dict[str, Any] = {"name": capped(), "arguments": arguments}
     if draw(st.booleans()):
         params["_meta"] = {capped(): capped() for _ in range(draw(st.integers(0, 3)))}
@@ -237,7 +250,7 @@ def _bodies(draw: DrawFn) -> tuple[bytes, dict[str, Any]]:
     body = json.dumps(
         _shuffled(draw, message), ensure_ascii=ensure_ascii, separators=separators, indent=indent
     )
-    return body.encode(), arguments
+    return _Body(body.encode())
 
 
 #: ``@seed`` fixes the corpus; ``derandomize`` alone derives it from the test's
@@ -247,11 +260,6 @@ _GENERATED = settings(deadline=None, derandomize=True, database=None, max_exampl
 
 @seed(1256)
 @_GENERATED
-@given(case=_bodies())
-def test_a_generated_body_inside_every_limit_is_not_refused(
-    case: tuple[bytes, dict[str, Any]],
-) -> None:
-    body, arguments = case
-    assume(_unbounded("t", arguments) is None)
-
+@given(body=_bodies())
+def test_a_generated_body_inside_every_limit_is_not_refused(body: _Body) -> None:
     assert scan(body) is None
