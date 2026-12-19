@@ -404,8 +404,8 @@ raises.
 > neither carrying an invalid `Host` or `Origin`. mcp 2.3.0 logs an invalid
 > `Host` or `Origin` header verbatim at WARNING
 > (`mcp/server/transport_security.py:69`, `:91`), a check the daemon enables
-> (`daemon/server.py:190-193`); T-6's #1128 block records what that line cost and
-> what it still writes. Of the headers that check reads — `content-type`,
+> (`_allowed` in `daemon/server.py`); T-6's #1128 block records what that line cost
+> and what it still writes. Of the headers that check reads — `content-type`,
 > `host` and `origin` (`transport_security.py:105`, `:114`, `:119`) — it logs only
 > `host` and `origin`, so `Authorization` is not among what it logs. The
 > measurement below, and `test_the_token_never_reaches_the_log` — which asserts
@@ -1644,7 +1644,7 @@ was measured on 0.6.0 only.
 The cost was the handler's, so it reached every caller text that a logger hands
 to root. mcp 2.3.0 logs an invalid `Host` or `Origin` header whole at WARNING
 (`mcp/server/transport_security.py:69`, `:91`), a check the daemon enables
-(`daemon/server.py:190-193`), and a failed `resources/read` URI at INFO, with
+(`_allowed` in `daemon/server.py`), and a failed `resources/read` URI at INFO, with
 `%r` (`mcp/server/mcpserver/server.py:473`). In 0.6.0's order on 2026-12-07, a
 25,000- and a 50,000-byte `Host` header took 2,708.2 ms and 11,084.5 ms to answer
 421, and an `Origin` header 2,651.6 ms and 10,583.9 ms to answer 403, each sent

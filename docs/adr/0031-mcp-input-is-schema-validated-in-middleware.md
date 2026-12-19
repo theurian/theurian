@@ -1196,8 +1196,10 @@ in-process `TestClient`.
    every family-(i) ratio, which this falsifies, and T-6 now says only that the
    row exceeds them. The factor belongs to this date, commit and set of
    versions, and nothing pins it. Re-check with #1042 cluster 3's driver,
-   `m4_request.py`, which is not in the tree, one process per shape on each
-   interpreter:
+   `m4_request.py`, which is not in the tree; it is posted at
+   https://github.com/theurian/theurian/pull/1255#issuecomment-7865450873,
+   sha256 `6011be9618fb63a3fe15218b1185be70e718469c6a5636ae8dbd31836ae3e5ef`.
+   Run one process per shape on each interpreter:
 
    ```console
    $ python m4_request.py <archive of 1dd1430a> <shape> cap <workdir>
@@ -1210,13 +1212,7 @@ in-process `TestClient`.
    asserts the ratio-worst shape's render moment exceeds the largest value in
    the running interpreter's `PARSE_TERM` row plus `TRANSPORT_TERM`. It
    measures nothing and pins no factor.
-5. **What the pins hold now.** `test_rendered_width_charge.py`'s
-   `WIDTH_POPULATION` is keyed by `unicodedata.unidata_version`, with the two
-   rows of item 1, and `test_request_memory_model.py`'s `PARSE_TERM` by
-   `sys.version_info[:2]`, with a `two_step_widening` member at 6.0 on both
-   beside the single-widener members of item 2. A Unicode version or an
-   interpreter with no row fails by name rather than skipping.
-6. **What this corrects above, by line at `1dd1430a`:** :914-920, the parse
+5. **What this corrects above, by line at `1dd1430a`:** :914-920, the parse
    bullet; :957-960, the +0.12x, which is +0.13x on 3.13.18 and +0.15x on
    3.14.10 over the five shapes at about a million wire bytes; :970-986,
    family (i)'s table and its composition; :995, the ratio row's 7.00x parse
