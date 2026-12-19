@@ -50,7 +50,7 @@ only a code point that survives it raw can widen the result. A body of
 non-printable astral characters measures about 8.1x where the expression says
 23.00x (3.13.18 and 3.14.10, 2026-12-19). The expression is an upper bound
 short of the request's fixed overhead, by which a measured peak sits above it
-where it is tight; that is why it is the bound the daemon can be held to. The
+where it is tight (other leaf counts and request positions: #1256, #1257). The
 sweep over the whole code point space that first recorded this is not in the
 tree. The arms below drive the shapes inside the scope; the over-prediction
 outside it is recorded in ADR-0031's Amendment 1, not asserted here.
@@ -417,10 +417,8 @@ RATIO_WORST: Final = "ratio_worst_del_plus_astral"
 def test_the_parse_term_is_the_multiple_of_the_wire_bytes_the_model_records(kind: str) -> None:
     """The model's second term, measured where the SDK actually parses.
 
-    PEP 393 sizes a ``str`` by its widest member, so the same million wire bytes
-    cost a different heap depending on the kinds the body widens through, and on
-    CPython's decoder. :data:`PARSE_TERM` holds each member's figure per version,
-    and each is the pin for that exact named body only.
+    :data:`PARSE_TERM` holds each member's figure per version, and each is the
+    pin for that exact named body only.
 
     **Scoped to a single large leaf**, which is the shape this cap is sized for
     and the shape these bodies are. A body of many small values instead pays
