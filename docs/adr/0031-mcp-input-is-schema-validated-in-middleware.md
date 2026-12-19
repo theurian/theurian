@@ -1356,8 +1356,9 @@ leaf, the `query` argument of a `knowledge.search` call
 > `daemon/body_scan.py`'s `scan` runs in `daemon/server.py`'s `PreParseScan`,
 > mounted inside `BearerAuthMiddleware` around the SDK's app, on every POST that
 > middleware passes, whatever its path, whose body fits within
-> `MAX_REQUEST_BODY_BYTES`; that includes an unauthenticated POST to `/health`,
-> the one path the middleware exempts. It refuses a body holding a
+> `MAX_REQUEST_BODY_BYTES`. The middleware exempts only `GET` and `HEAD` on the
+> raw path `/health`, so the scan reads no unauthenticated body; T-6 records the
+> HIGH that held on PR #1261's branch until it did. It refuses a body holding a
 > NUL byte, more than `2 × MAX_PARAMS_NODES + 1024` = 201,024 opening brackets,
 > commas and strings together, nesting deeper than `MAX_PARAMS_NESTING + 2` =
 > 34, or a string, key or value, longer than `MAX_ENVELOPE_STRING_BYTES` =

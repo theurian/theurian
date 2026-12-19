@@ -124,9 +124,9 @@ developer workstation, one user, a repository with many contributors.
 
 Any process running as the user can `curl` the endpoint.
 
-**Controls:** bearer token, ≥256 bits, required on every request except
-`/health`; constant-time comparison; token stored 0600 in a 0700 directory and
-refused if world-readable.
+**Controls:** bearer token, ≥256 bits, required on every request except `GET`
+and `HEAD` `/health`; constant-time comparison; token stored 0600 in a 0700
+directory and refused if world-readable.
 
 **Residual risk:** a process that can already read the user's files can read the
 token. This raises the bar from "any script" to "already has filesystem access";
@@ -1606,11 +1606,16 @@ only `params.arguments`, so none of the limits above bounded the parse.
 `daemon/body_scan.py`'s `scan`, run by `daemon/server.py`'s `PreParseScan`
 inside `BearerAuthMiddleware`, now reads the raw bytes of every POST that
 middleware passes, whatever its path, when the body fits within
-`MAX_REQUEST_BODY_BYTES`. That is every authenticated POST, and also an
-unauthenticated POST to `/health`, the one path the middleware exempts: at
-`20a8152b`, a branch commit of PR #1261, such a POST carrying a NUL byte got the
-scan's 400. What reading and scanning a body to the cap costs a caller with no
-token is not measured here. Before the parse, it refuses a
+`MAX_REQUEST_BODY_BYTES`. The middleware exempts only `GET` and `HEAD` on the
+raw path `/health`, so that is every authenticated POST, and the scan reads no
+unauthenticated body. **Recorded 2026-12-19:** Starlette's `BaseHTTPMiddleware`,
+and so `BearerAuthMiddleware`, passes a scope that is not `http` through
+unauthenticated. No websocket implementation is in `uv.lock`, neither
+`websockets` nor `wsproto`, so uvicorn cannot deliver a websocket scope in the
+configuration the lock installs; PR #1261's round-three security review drove a
+websocket scope into the app directly, and it closed with 0 messages read and 0
+scans. Installing either implementation re-opens this family. Before the parse,
+it refuses a
 body holding a NUL byte, more than 201,024 opening brackets, commas and strings
 together (`2 × MAX_PARAMS_NODES + 1024`), nesting deeper than 34
 (`MAX_PARAMS_NESTING + 2`), or a string longer than 65,536 wire bytes
@@ -1630,6 +1635,23 @@ equal to `/mcp`, and Starlette's `^/mcp$` also matches `/mcp\n`, so
 pull request's second review round. A non-empty ASGI `root_path`, which only the
 operator sets, was a second face of the same predicate. Deleting the predicate
 closes both; the `root_path` face, being operator-only, is graded LOW.
+
+**Recorded 2026-12-19: a HIGH that PR #1261 introduced and fixed before it
+merged.** `BearerAuthMiddleware` exempted `/health` by path, for every method,
+and the router hands a POST there to the catch-all mount, so `PreParseScan` read
+its body up to the cap with no token. At `20a8152b`, a branch commit of PR #1261,
+an unauthenticated POST to `/health` holding a NUL byte got the scan's 400, and
+one carrying a `ping` was scanned and then answered 404, while `PreParseScan`'s
+docstring said no unauthenticated body is read. The defect came in with the
+pull request's first commit, was found by the theurian-docs pass while measuring
+for this record, and was graded HIGH. Round one's security review had measured
+an unauthenticated body on `/mcp` only. The exemption is now `GET` or `HEAD` and
+a raw path equal to `/health`: where its path test and the router's disagree,
+the request needs the token, so a mismatch refuses more and never admits more.
+`test_request_memory_model.py::test_a_refused_body_is_refused_on_every_path_the_router_might_route`
+posts an at-cap body the scan refuses to `/health` without the token and asserts
+401 and no call to `scan`; its other two arms post it with the token to
+`/mcp%0A` and to an unserved path and assert the scan's 400.
 
 The SDK parses on two paths. By default it calls `pydantic_core.from_json` on
 the bytes. For a request carrying `MCP-Protocol-Version: 2026-07-28` it calls
@@ -1719,10 +1741,13 @@ Only a bearer-token holder reaches it: `BearerAuthMiddleware` checks every HTTP
 request to the Starlette app (`daemon/server.py::build_app`) and exempts only
 `/health` ([#690](https://github.com/theurian/theurian/issues/690)), where POST,
 PUT and DELETE answer 404 with no `extract` call (measured 2026-12-03, not
-pinned). **Amended 2026-12-19 (#1256, #1257):** the pre-parse scan reads an
-unauthenticated POST to `/health` before anything answers it.
-At `20a8152b`, a branch commit of PR #1261, one whose body held a NUL byte got
-the scan's 400, and one carrying a `ping` was scanned and then answered 404. The `/mcp` side is pinned by
+pinned). **Amended 2026-12-19 (#1256, #1257):** the middleware now exempts
+only `GET` and `HEAD` on the raw path `/health`, so POST, PUT and DELETE there
+need the token like any other request and get 401 without it, before the SDK
+and so before any `extract` call.
+`test_request_memory_model.py::test_a_refused_body_is_refused_on_every_path_the_router_might_route`
+holds an unauthenticated POST to `/health` at 401 with no call to the pre-parse
+scan; PUT and DELETE are not driven. The `/mcp` side is pinned by
 `packages/theurian-core/tests/integration/test_daemon.py::test_an_unauthenticated_request_never_reaches_the_sdk_trace_context_parse`:
 an `initialize` carrying `_meta` gets 401 and zero `extract` calls with no token
 and with a wrong one, and 200 and one call, carrying the sent `traceparent`, with

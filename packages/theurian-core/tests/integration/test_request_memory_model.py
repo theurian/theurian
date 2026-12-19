@@ -55,7 +55,8 @@ measure 47.9x on 3.13.18 where it gives about 3x. It has no term for
 ``json.loads``'s decode of the whole body on the SDK's 2026-07-28 path. The
 expression is an upper bound short of the request's fixed overhead, by which a
 measured peak sits above it where it is tight (other leaf counts, request
-positions and the 2026-07-28 path: ADR-0031's Amendment 2). The sweep over the
+positions and the 2026-07-28 path: the per-path rows in T-6 and ADR-0031's
+Amendment 2). The sweep over the
 whole code point space that first recorded this is not in the tree. The arms
 below drive the shapes inside the scope; the over-prediction outside it is
 recorded in ADR-0031's Amendment 1, not asserted here.

@@ -538,8 +538,9 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   The message names only the limit and its value, carries no byte of the body,
   and is the same wherever the limit was passed; a refused body opens no
   session. A refused body sent to a path the daemon does not serve gets this
-  400 rather than a 404. The bearer check exempts `/health`, so an
-  unauthenticated POST there is read and scanned too, up to the same cap. A
+  400 rather than a 404. The bearer check now exempts only `GET` and `HEAD`
+  `/health`, so no unauthenticated body is read, and a POST, PUT or DELETE to
+  `/health` without the token gets 401 where 0.6.0 answered 404. A
   top-level member of more than 100,000 values, which 0.6.0 admitted and handed
   to the tool, is now refused. Not BREAKING. Inside
   `params.arguments`, values and nesting past these limits were refused already,
