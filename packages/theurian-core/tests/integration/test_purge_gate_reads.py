@@ -57,7 +57,7 @@ from theurian.cli import commands
 from theurian.cli.commands import _purge_withdrawal
 from theurian.cli.main import app
 from theurian.infrastructure.determinism import UlidGenerator
-from theurian.mcp.search import Fallback, _published_index
+from theurian.mcp.search import INDEX_POINTER_INVALID, Fallback, _published_index
 from theurian.security.regular_file import read_text_from_a_regular_file
 
 pytestmark = pytest.mark.integration
@@ -186,6 +186,17 @@ def test_a_fault_on_the_gates_pointer_read_alone_does_not_launder_a_doctored_ind
     _git(tmp_path, "clone", "-q", str(author), str(victim))
     data = tmp_path / "victim-data"
     registry = _register(victim, data)
+    provenance = BuildProvenance.default(data)
+
+    def recorded_index_builds() -> dict[str, bool | None]:
+        state = victim / ".theurian/state"
+        builds = [
+            p.stem.removeprefix("theurian-index-") for p in state.glob("theurian-index-*.sqlite")
+        ]
+        return {build: provenance.index_build_recorded(victim, build) for build in builds}
+
+    before = recorded_index_builds()
+    assert before and not any(before.values()), "the clone carries only unprovenanced indexes"
     real_purge, real_read = commands._purge_withdrawal, read_text_from_a_regular_file
     reads_in_the_gate: list[Path] = []
 
@@ -215,7 +226,51 @@ def test_a_fault_on_the_gates_pointer_read_alone_does_not_launder_a_doctored_ind
     assert purge["reason"] == "purge-failed: unreadable-pointer", purge
     assert purge["remedy"] == PURGE_FAILED_UNTAINTED_REMEDY, purge
     assert purge["indexBuildId"] is None, purge
+    assert recorded_index_builds() == before
     search = _call(
         registry, "knowledge.search", projectId=PROJECT_ID, query="signed bearer token gateway"
     )
     assert LAUNDER_LEAK not in _serialise(search), search
+
+
+def test_while_the_pointer_read_still_faults_the_serve_path_answers_a_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """WatchDog C-1 (#1242): the untainted pointer is not served while the fault lasts.
+
+    An unreadable pointer at the purge gate fails the purge and leaves the pointer
+    untainted, so the build still holding the withdrawn row is not marked. The claim
+    is only that the serve path's own pointer read faults the same way while the same
+    EIO is active and answers `index-pointer-invalid`, serving from the canonical
+    store. Scope: once the fault clears the stale build is served again (the control
+    below); that is T-17a residual 2's transient-fault-at-the-pointer-read case, which
+    the failed purge reports with the untainted remedy.
+    """
+    paths, withdrawn, provenance = _setup(tmp_path)
+    real_read = read_text_from_a_regular_file
+
+    def read(path: Path, *a: Any, **k: Any) -> str:
+        if path.name == "active-index.json":
+            raise OSError(errno.EIO, "Input/output error", str(path))
+        return real_read(path, *a, **k)
+
+    def serve() -> object:
+        return _published_index(
+            paths,
+            project_id=PROJECT,
+            include_unapproved=False,
+            visible_sensitivities=EVERY_SENSITIVITY,
+            provenance=provenance,
+        )
+
+    with monkeypatch.context() as faulted:
+        faulted.setattr(project_service, "read_text_from_a_regular_file", read)
+        outcome = _purge(provenance, paths, withdrawn)
+        served_during = serve()
+
+    assert outcome.failed is True, outcome
+    assert outcome.reason == "purge-failed: unreadable-pointer"
+    assert outcome.remedy == PURGE_FAILED_UNTAINTED_REMEDY
+    assert isinstance(served_during, Fallback), served_during
+    assert served_during.reason == INDEX_POINTER_INVALID
+    assert not isinstance(serve(), Fallback), "the control: the fault cleared, the build serves"
