@@ -1369,14 +1369,21 @@ leaf, the `query` argument of a `knowledge.search` call
 > brackets, commas and strings together, nesting deeper than
 > `MAX_PARAMS_NESTING + 2` = 34, or a string, key or value, longer than
 > `MAX_ENVELOPE_STRING_BYTES` = 65,536 wire bytes outside `params.arguments`.
-> The scan reads the body as written, while both parsers keep only the last of
-> duplicate keys, at any depth. So every limit counts a member the parse later
-> drops: a key repeated until the body passes 201,024 is refused although the
-> parse would collapse it, and so is an `arguments` or a `params` nested past
-> 34 that a later, ordinary one replaces. And a string the parse drops, because
-> a later duplicate key replaces it or a member that holds it, is built and
-> never charged, at the cost of one `arguments` leaf, within T-6's per-path
-> rows, which also record the unknown-tool case. The answer is HTTP 400 with
+> The scan reads the body differently from both parsers in two ways: it
+> compares key bytes raw where they decode a key's escapes, and it counts
+> members as written where they keep only the last of duplicate keys, at any
+> depth. Any scan limit that lands somewhere `_unbounded` never counts, outside
+> the `params.arguments` the parse keeps or where the two readings differ,
+> refuses a body 0.6.0 served, including a key repeated until the body passes
+> 201,024, an `arguments` or a `params` nested past 34 that a later, ordinary
+> one replaces, an escaped spelling of `params` or `arguments`, and the
+> envelope limits. A string the parse builds is charged only if its request
+> reaches `_unbounded`; one whose request never reaches it is built and never
+> charged, at the cost of one `arguments` leaf, within T-6's per-path rows,
+> including a string a later duplicate key drops and every string under a
+> method other than `tools/call`, a non-string `name`, a non-object
+> `arguments`, an unknown tool, or a 2026-07-28 request the SDK's envelope
+> check refuses after the parse. The answer is HTTP 400 with
 > JSON-RPC `id: null` and code −32600, and its message names the limit and
 > nothing of the body. The middleware keeps its bounds, behind the scan.
 >

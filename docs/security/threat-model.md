@@ -1622,23 +1622,30 @@ it refuses a body holding a NUL byte, more than 201,024 opening braces and
 brackets, commas and strings together (`2 × MAX_PARAMS_NODES + 1024`), nesting
 deeper than 34 (`MAX_PARAMS_NESTING + 2`), or a string longer than 65,536 wire
 bytes (`MAX_ENVELOPE_STRING_BYTES`) outside `params.arguments`. The scan reads
-the body as written, while both parsers, `pydantic_core.from_json` and
-`json.loads`, keep only the last of duplicate keys, at any depth. Two things
-follow. Every limit counts a member the parse later drops, so a key repeated
-until the body passes 201,024 is refused although the parse would collapse it,
-and so is an
-`arguments` or a `params` nested past 34 that a later, ordinary one replaces,
-which 0.6.0 served. And a string the parse drops, because a later duplicate key
-replaces it or a member that holds it, is built and never charged, at the cost
-of one `arguments` leaf, within the per-path rows below. Measured at
-`8e8962f6`, a branch commit of PR #1264, with the round-four code reviewer's
-`nest_dup.py`, `inner_dup.py` and `deep_dup.py` and this record's own driver:
-the nested duplicate `arguments` and the nested duplicate `params` each got
-`NESTING_REFUSAL` while both parsers kept the ordinary one and `_unbounded`
-admitted it; a 1 MiB `query` followed by `"query":"q"`, a 1 MiB `x.y` followed
-by `"y":1`, and a 1 MiB string in a `params` a later ordinary one replaces each
-passed the scan, and the parse kept only the later value. The refusal is HTTP
-400 with JSON-RPC `id: null` and names only the limit:
+the body differently from both parsers, `pydantic_core.from_json` and
+`json.loads`, in two ways: it compares key bytes raw where they decode a key's
+escapes, and it counts members as written where they keep only the last of
+duplicate keys, at any depth. Any scan limit that lands somewhere `_unbounded`
+never counts, outside the `params.arguments` the parse keeps or where the two
+readings differ, refuses a body 0.6.0 served, including a key repeated until the
+body passes 201,024, an `arguments` or a `params` nested past 34 that a later,
+ordinary one replaces, an escaped spelling of `params` or `arguments`, whose
+strings meet the 65,536-byte limit although the parse decodes it to the same
+key, and the envelope limits themselves. Separately, a string the parse drops,
+because a later duplicate key replaces it or a member that holds it, is built
+and never charged, the first of the cases the mechanism paragraph below names.
+Measured at `8e8962f6`, a branch commit of PR #1264, with the round-four code
+reviewer's `nest_dup.py`, `inner_dup.py` and `deep_dup.py` and this record's
+own driver: the nested duplicate `arguments` and the nested duplicate `params`
+each got `NESTING_REFUSAL` while both parsers kept the ordinary one and
+`_unbounded` admitted it; a 1 MiB `query` followed by `"query":"q"`, a 1 MiB
+`x.y` followed by `"y":1`, and a 1 MiB string in a `params` a later ordinary
+one replaces each passed the scan, and the parse kept only the later value. At
+`9ffd0564`, a branch commit of PR #1264, the round-five code reviewer's
+`probe.py` sent a 70,000-byte `body` under `arguments` with its final `s`
+written as a `\u` escape: it got `STRING_REFUSAL`, where the plain spelling
+passed and both parsers produced the same request from either. The refusal is
+HTTP 400 with JSON-RPC `id: null` and names only the limit:
 `test_pre_parse_scan_wire.py::test_a_refusal_is_byte_identical_across_positions_and_echoes_nothing`
 posts each limit's body at four or five positions and holds one response body
 across them, without the sentinel each body carries.
@@ -1727,19 +1734,24 @@ it.** No body reaches either parse past the token, nesting or envelope-string
 limits, or holding a NUL byte. What reaches it holds at most 201,024 opening
 braces and brackets, commas and strings (99,990 `{}` in
 `params.arguments.query` peak at 13.7 / 14.4 MiB), strings outside
-`params.arguments` of at most 65,536 bytes each, and strings inside it, which
-the render budget charges only after the parse, with two exceptions, each built
-and never charged at the cost of one `arguments` leaf. One is a string the parse
-drops, because a later duplicate key replaces it or a member that holds it. The
-other is any string in the arguments of a call to a tool this daemon does not
-publish: `InputSchemaSet.validate` refuses an unknown tool name before
-`_unbounded` runs, and at `8e8962f6`, a branch commit of PR #1264, a 1 MiB
-`query` sent to tool `nope` passed the scan and got that refusal with no call to
-`_unbounded`, where the same body sent to `knowledge.search` made one. On the
-default
-path the largest row is one string inside `params.arguments`: the transport's
-two copies and a 6.00x parse (ADR-0031 Amendment 1, item 3 of the 2026-12-19
-addendum). On the 2026-07-28 path, `json.loads`'s decode of the whole body is
+`params.arguments` of at most 65,536 bytes each, and strings inside it. A
+string the parse builds is charged only if its request reaches `_unbounded`;
+one whose request never reaches it is built and never charged, at the cost of
+one `arguments` leaf, within the recorded rows. That includes a string the parse
+drops because a later duplicate key replaces it or a member that holds it, and
+every string under a method other than `tools/call`, a non-string `name` or a
+non-object `arguments` (`mcp/middleware.py`'s `_refusal` returns before
+`validate`), a tool this daemon does not publish (`InputSchemaSet.validate`
+refuses it before `_unbounded`), or a 2026-07-28 request the SDK's envelope
+check refuses after the parse. At `9ffd0564`, a branch commit of PR #1264, the
+round-five code reviewer's `probe.py` put a 1 MiB `arguments.query` under
+`prompts/get`, under a `name` of `1`, and as an `arguments` array: each passed
+the scan and was built with no call to `_unbounded`, where the same string in a
+`knowledge.search` call made one. At `8e8962f6`, a branch commit of PR #1264,
+the same string sent to tool `nope` got the unknown-tool refusal with none. On
+the default path the largest row is one string inside `params.arguments`: the
+transport's two copies and a 6.00x parse (ADR-0031 Amendment 1, item 3 of the
+2026-12-19 addendum). On the 2026-07-28 path, `json.loads`'s decode of the whole body is
 about 4x the wire bytes once one astral character sits anywhere in it, and the
 strings built from it are as wide again, with `_PyUnicodeWriter`'s 25%
 over-allocation for a string holding an escape: the three 2026-07-28 rows read

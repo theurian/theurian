@@ -539,13 +539,14 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     (`MAX_ENVELOPE_STRING_BYTES`) outside `params.arguments`, such as `id`,
     `method`, `params.name`, `params._meta` or an unknown top-level member.
 
-  The scan reads the body as written, while both parsers keep only the last of
-  duplicate keys, at any depth. So a string the parse drops, because a later
-  duplicate key replaces it or a member that holds it, is built and never
-  charged, and so is a string in the arguments of a call to a tool this daemon
-  does not publish, which is refused before `_unbounded` runs. Each costs what
-  its parse builds, as one `arguments` leaf does, within the per-path rows T-6
-  records.
+  A string the parse builds is charged only if its request reaches
+  `_unbounded`; one whose request never reaches it is built and never charged,
+  at the cost of one `arguments` leaf, within the per-path rows T-6 records.
+  That includes a string the parse drops because a later duplicate key replaces
+  it or a member that holds it, and every string under a method other than
+  `tools/call`, a non-string `name`, a non-object `arguments`, a tool this
+  daemon does not publish, or a 2026-07-28 request the SDK's envelope check
+  refuses after the parse.
 
   The answer is HTTP 400 with
   `{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Request refused before parsing: …"}}`.
@@ -558,10 +559,19 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   unauthenticated body is read, and a POST, PUT or DELETE to `/health` without
   the token gets 401 where 0.6.0 answered 404.
 
-  Bodies 0.6.0 served are now refused wherever a limit falls outside the
-  `params.arguments` the parse keeps, each limit counting members as written:
+  The scan reads the body differently from both parsers in two ways: it
+  compares key bytes raw where they decode a key's escapes, and it counts
+  members as written where they keep only the last of duplicate keys, at any
+  depth. Any scan limit that lands somewhere `_unbounded` never counts, outside
+  the `params.arguments` the parse keeps or where the two readings differ,
+  refuses a body 0.6.0 served, including:
   - a string outside `params.arguments` past 65,536 bytes, such as an `id`
     0.6.0 echoed whole;
+  - an escaped spelling of `params` or `arguments`, such as `arguments` with
+    its final `s` written as a `\u` escape, which the scan reads as outside,
+    so its strings meet the 65,536-byte limit although the parse decodes it to
+    the same key: a `tools/call` carrying a 70,000-byte `body` under that
+    spelling is refused, where the plain spelling passes;
   - a top-level member that takes the body past 201,024 opening braces and
     brackets, commas and strings, where 0.6.0 admitted about 8.7M `{}` and
     handed them to the tool; one within that limit is still admitted, for
