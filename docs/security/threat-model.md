@@ -1639,9 +1639,9 @@ without a leading `/` matches nothing, and since Python's `.` does not match a
 line feed, neither does a decoded path holding one before its end. At
 `26ec375c`, a branch commit of PR #1264, an authenticated body the scan refuses
 got 404 at `/a%0Ab` with no call to `scan`, and the scan's 400 at `/nope`,
-`/mcp%0A` and `/health%0A`. Called at the ASGI level at `89406ba2`, a branch
-commit of PR #1264, with the token, the paths `foo`, `*` and `/a\nb` each got
-404 with no call to `PreParseScan`. An earlier revision on PR #1261's branch
+`/mcp%0A` and `/health%0A`. Called at the ASGI level with the token, at
+`89406ba2`, a branch commit of PR #1264, the paths `foo`, `*` and `/a\nb` each
+got 404 with no call to `PreParseScan`. An earlier revision on PR #1261's branch
 scanned only a path
 equal to `/mcp`, and Starlette's `^/mcp$` also matches `/mcp\n`, so
 `POST /mcp%0A` reached the parse unscanned, at 650–678 MiB over uvicorn as the
