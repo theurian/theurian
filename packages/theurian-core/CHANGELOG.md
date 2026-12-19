@@ -269,6 +269,12 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   [#1162](https://github.com/theurian/theurian/issues/1162) records as the
   interpreter's recursion limit rather than a ceiling of Core's.
 
+- **BREAKING — `env-reference` refuses a symbolic link at `<data_dir>/env`**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). 0.6.0 read through
+  one to a file holding the current block and converged (`satisfied`, exit 0).
+  Now `conflicting`: exit 5 at consent, or `degraded` with `--approve-conflicts`.
+  Cure: "Remove it and run `theurian setup` again". More under *Fixed*, below.
+
 - **On the paths below, a symbolic-link loop is now an error, not "not there",
   on every Python version**
   ([#1042](https://github.com/theurian/theurian/issues/1042)). The paths are the
