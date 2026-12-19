@@ -92,6 +92,7 @@ import tracemalloc
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Final
+from unittest.mock import Mock
 
 import pydantic_core
 import pytest
@@ -619,13 +620,13 @@ def test_family_two_del_plus_astral_is_predicted_above_the_largest_pinned_compos
     wire = len(_raw_call(query))
 
     predicted = _render_moment(query, wire) / wire
-    largest_pinned_composition = max(_parse_term().values()) + TRANSPORT_TERM
+    worst_charge_refused = max(_parse_term().values()) + TRANSPORT_TERM
 
     assert RATIO_WORST in JSONSCHEMA_ANSWERED, RATIO_WORST
-    assert predicted > largest_pinned_composition, (
+    assert predicted > worst_charge_refused, (
         f"the ratio-worst family-(ii) shape is predicted at {predicted:.2f}x the wire bytes "
-        f"and the largest composition the pins hold at {largest_pinned_composition:.2f}x. The "
-        f"record says the first exceeds the second, and a model that no longer produces that is "
+        f"and the largest composition the pins hold at {worst_charge_refused:.2f}x. The record "
+        f"says the first exceeds the second, and a model that no longer produces that is "
         f"back to describing the memory cost as a function of the body's widest code point "
         f"alone, which is the claim family (ii) is the counterexample to"
     )
@@ -768,9 +769,10 @@ def test_a_child_that_imports_another_theurian_is_refused(tmp_path: Path) -> Non
 
 # -- #1256 and #1257: bodies refused before the parse ----------------------------
 
-#: The whole-request ceiling #1256's ruling (2026-12-19) sets for the bodies it
-#: names: the 200.1 MiB ADR-0031 records for a render-charge-refused leaf at the
-#: body cap.
+#: A whole-request bound on the five faces below only, each posted on this
+#: module's 2025-06-18 session and refused before the parse: the 200.1 MiB
+#: ADR-0031 records for a render-charge-refused leaf at the body cap, which
+#: #1256's ruling (2026-12-19) set for them. It bounds no body the scan admits.
 PRE_PARSE_CEILING: Final = int(200.1 * 2**20)
 
 
@@ -831,8 +833,48 @@ def test_a_face_of_1256_or_1257_is_refused_before_the_parse_under_the_ceiling(
         assert spelling not in answer.content.lower(), spelling
     assert whole <= PRE_PARSE_CEILING, (
         f"{face} at the body cap peaks at {whole / 2**20:.1f} MiB, past the "
-        f"{PRE_PARSE_CEILING / 2**20:.1f} MiB ceiling"
+        f"{PRE_PARSE_CEILING / 2**20:.1f} MiB the refused faces are held to"
     )
+
+
+#: Per path: whether the post carries the token, its status, and how many times
+#: it is scanned. The router hands ``/mcp%0A`` (``scope["path"]`` ``"/mcp\n"``)
+#: to the SDK and ``/nope`` to its 404.
+REFUSED_PATHS: Final = {
+    "/mcp%0A": (True, 400, 1),
+    "/nope": (True, 400, 1),
+    "/health": (False, 401, 0),
+}
+
+
+@pytest.mark.parametrize("path", sorted(REFUSED_PATHS))
+def test_a_refused_body_is_refused_on_every_path_the_router_might_route(
+    path: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#1261 round 2's HIGHs: an exact ``/mcp`` compare let this body to
+    ``/mcp%0A`` reach the SDK's parse, and exempting ``/health`` for every
+    method let an unauthenticated ``POST`` there reach the scan."""
+    authenticated, status, scans = REFUSED_PATHS[path]
+    build, fill, refusal = PRE_PARSE_FACES["empty objects in arguments.query"]
+    skeleton = build()
+    raw = skeleton.replace(b'"@"', fill(MAX_REQUEST_BODY_BYTES - len(skeleton) + 3), 1)
+    spy = Mock(wraps=scan)
+    monkeypatch.setattr("theurian.daemon.server.scan", spy)
+
+    with open_client(build_server(ProjectRegistry(path=tmp_path / "p.json")), tmp_path) as (
+        client,
+        session,
+    ):
+        sent = headers(session) if authenticated else {}
+        spy.reset_mock()
+        answer = client.post(path, content=raw, headers=sent)
+        scanned = spy.call_count
+        whole = _peak_of(lambda: client.post(path, content=raw, headers=sent))
+
+    assert (answer.status_code, scanned) == (status, scans), answer.text[:300]
+    if authenticated:
+        assert answer.json() == refusal_envelope(refusal)
+    assert whole <= 2**20, f"a refused body to {path} peaks at {whole / 2**20:.1f} MiB"
 
 
 def _hidden_from_a_byte_scan(encoding: str) -> bytes:
@@ -940,7 +982,7 @@ def test_the_scan_allocates_under_a_mebibyte_over_an_escape_dense_leaf() -> None
     r"""Every second wire byte of this 8 MiB leaf is an escape. The textbook
     string regex ``"[^"\\]*(?:\\.[^"\\]*)*"`` peaked at 285.6 MiB tokenizing the
     DoR's 8 MiB string of ``,{["``, and at 556.50 MiB tokenizing this body on
-    CPython 3.13.18 and 3.14.10 (2026-12-20); the shipped one at 0.00 MiB."""
+    CPython 3.13.18 and 3.14.10 (2026-12-19); the shipped one at 0.00 MiB."""
     raw = _raw_call('"' * (4 * 2**20))
     assert raw.count(b'\\"') == 4 * 2**20
 

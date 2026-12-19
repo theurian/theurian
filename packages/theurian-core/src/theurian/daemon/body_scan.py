@@ -20,10 +20,13 @@ from theurian.mcp.validation import (
 
 #: The tokens the scan acts on: a string, or one of ``{ } [ ] ,``. Possessive,
 #: because the textbook ``"[^"\\]*(?:\\.[^"\\]*)*"`` keeps an ``sre`` backtrack
-#: frame per escape: 284.93 MiB against 0.00 MiB on an 8 MiB escape-dense string.
-#: An unterminated string matches to the end of the body instead of failing,
-#: because a failed attempt from each ``"`` of ``"\"\"\"…`` makes the scan
-#: quadratic: 14.2 s at 80 KB with the bare possessive form, 0.8 ms with this.
+#: frame per escape. An unterminated string matches to the end of the body
+#: instead of failing, because a failed attempt from each ``"`` of ``"\"\"\"…``
+#: makes the scan quadratic. Each cost is measured, and bounded, in one test:
+#: ``test_the_scan_allocates_under_a_mebibyte_over_an_escape_dense_leaf`` in
+#: ``test_request_memory_model.py``, and
+#: ``test_an_unterminated_string_is_scanned_in_well_under_a_second`` in
+#: ``test_body_scan.py``.
 _TOKEN: Final = re.compile(rb'"[^"\\]*+(?:\\.[^"\\]*+)*+(?:"|\\?\Z)|[{}\[\],]', re.DOTALL)
 _QUOTE: Final = ord('"')
 _COMMA: Final = ord(",")

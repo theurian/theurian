@@ -1,8 +1,9 @@
 """``daemon/body_scan.py``'s ``scan``, driven on raw request bytes (#1256, #1257).
 
 A body the scan wrongly refuses is a call the daemon can no longer serve; a body
-it wrongly passes is parsed whole, which #1256 and #1257 measured at up to
-657 MiB at the body cap.
+it wrongly passes is parsed whole, which #1256 measured at 657 MiB for ``{}``
+repeated to the body cap in ``arguments.query``, on the
+``pydantic_core.from_json`` path.
 """
 
 from __future__ import annotations
@@ -154,7 +155,7 @@ def test_a_key_beside_arguments_at_the_body_cap_is_refused_as_an_envelope_string
 
 @pytest.mark.parametrize("ending", [b"", b"\\"], ids=["an escape", "a lone backslash"])
 def test_an_unterminated_string_is_scanned_in_well_under_a_second(ending: bytes) -> None:
-    r"""Measured 2026-12-20 on this 80 KB body, the tokenizer alone: about 0.5 ms
+    r"""Measured 2026-12-19 on this 80 KB body, the tokenizer alone: about 0.5 ms
     on CPython 3.13.18 and 3.14.10 as shipped, against 9.8-10.3 s with the
     ``(?:"|\\?\Z)`` arm cut back to ``"`` (the escape ending) or to ``(?:"|\Z)``
     (the backslash ending). Those find no token, and on 3.13.18 the first one's

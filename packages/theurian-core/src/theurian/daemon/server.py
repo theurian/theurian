@@ -24,6 +24,7 @@ from mcp.server import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import INVALID_REQUEST, ErrorData, JSONRPCError
 from starlette.applications import Starlette
+from starlette.datastructures import Headers
 from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -40,9 +41,17 @@ from theurian.security.tokens import (
     verify_token,
 )
 
-#: Paths reachable without a credential. Deliberately a fixed set rather than a
-#: prefix match: a prefix would let `/healthcheck-admin` through by accident.
+#: Paths reachable without a credential, by the methods below only. Deliberately a
+#: fixed set rather than a prefix match: a prefix would let `/healthcheck-admin`
+#: through by accident.
 UNAUTHENTICATED_PATHS: Final = frozenset({"/health"})
+
+#: ``HEAD`` because Starlette adds it to a ``GET`` route. Exempting by path alone
+#: let an unauthenticated ``POST /health`` fall through to the catch-all mount,
+#: where :class:`PreParseScan` read its body up to the cap.
+UNAUTHENTICATED_METHODS: Final = frozenset({"GET", "HEAD"})
+
+_MCP_PATH: Final = "/mcp"
 
 #: How many bytes of one HTTP request body this daemon reads before answering
 #: ``413``. This is the transport tier's own denial-of-service bound, and until
@@ -233,7 +242,8 @@ class DaemonConfig:
 
 
 class BearerAuthMiddleware(BaseHTTPMiddleware):
-    """Requires a bearer token on everything except ``/health``.
+    """Requires a bearer token on everything except ``GET`` and ``HEAD``
+    ``/health``.
 
     ``/health`` is exempt so that the ``SessionStart`` hook and the
     single-instance probe can run without a credential. It returns liveness and
@@ -248,7 +258,10 @@ class BearerAuthMiddleware(BaseHTTPMiddleware):
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        if request.url.path in UNAUTHENTICATED_PATHS:
+        if (
+            request.method in UNAUTHENTICATED_METHODS
+            and request.scope["path"] in UNAUTHENTICATED_PATHS
+        ):
             return await call_next(request)
 
         presented = extract_bearer(request.headers.get(AUTHORIZATION_HEADER))
@@ -290,15 +303,41 @@ async def _read_within_cap(receive: Receive) -> tuple[deque[Message], bool]:
     return messages, False
 
 
-class PreParseScan:
-    """Answers a POST body :func:`~theurian.daemon.body_scan.scan` refuses before
-    the mounted MCP app parses it (#1256, #1257).
+def _declared_over_cap(scope: Scope) -> bool:
+    """Whether ``content-length`` declares past :data:`MAX_REQUEST_BODY_BYTES`,
+    parsed as the SDK's ``RequestBodyLimitMiddleware`` parses it before
+    answering ``413`` from the header alone."""
+    try:
+        return int(Headers(scope=scope).get("content-length", "")) > MAX_REQUEST_BODY_BYTES
+    except ValueError:
+        return False
 
-    Mounted inside :class:`BearerAuthMiddleware`, so no unauthenticated body is
-    read. A body past :data:`MAX_REQUEST_BODY_BYTES` is replayed as it came, so
-    the SDK's ``RequestBodyLimitMiddleware`` still gives it the ``413``. A
-    refusal is answered before the session manager sees the request, so it
-    creates no session and leaves the caller's usable.
+
+class PreParseScan:
+    """Answers an authenticated POST body that
+    :func:`~theurian.daemon.body_scan.scan` refuses before the mounted MCP app
+    parses it (#1256, #1257).
+
+    Mounted inside :class:`BearerAuthMiddleware`, which exempts no ``POST``, so
+    no unauthenticated body is read. It scans every ``POST`` whatever its path,
+    so a refused body to an unknown path gets the scan's ``400``, not the
+    router's ``404``, by decision: the refusal discloses nothing, the read is
+    bounded by the same cap, and a guard with no path predicate cannot disagree
+    with the router. An exact ``/mcp`` compare did: Starlette's ``^/mcp$`` also
+    matches ``/mcp%0A`` and routes on the path after ``root_path``, and both
+    reached the SDK's parse unscanned.
+
+    A body whose ``content-length`` declares past
+    :data:`MAX_REQUEST_BODY_BYTES` is passed on unread, and one that only
+    arrives past it is replayed as it came, so the SDK's
+    ``RequestBodyLimitMiddleware`` still gives either the ``413``. A refusal is
+    answered before the session manager sees the request, so it creates no
+    session and leaves the caller's usable.
+
+    It runs ahead of the SDK's Content-Type, Accept, Host and Origin checks, so
+    a body the scan refuses gets its ``400`` where a clean one would get the
+    SDK's ``400``, ``406``, ``421`` or ``403`` (measured 2026-12-19 against
+    ``mcp==2.3.0``); the refusal names only public limits.
 
     Every body is replayed as the chunks it arrived in, the joined copy dropped
     after the scan: replaying the join as one chunk kept it alive beside the
@@ -309,7 +348,7 @@ class PreParseScan:
         self._app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or scope["method"] != "POST":
+        if scope["type"] != "http" or scope["method"] != "POST" or _declared_over_cap(scope):
             await self._app(scope, receive, send)
             return
         pending, whole = await _read_within_cap(receive)
@@ -376,7 +415,7 @@ def build_app(config: DaemonConfig, mcp: MCPServer) -> Starlette:
     # recorded (#669). :data:`MAX_REQUEST_BODY_BYTES` carries what it is derived
     # from and what it leaves open.
     mcp_app = mcp.streamable_http_app(
-        streamable_http_path="/mcp",
+        streamable_http_path=_MCP_PATH,
         host=config.host,
         max_request_body_size=MAX_REQUEST_BODY_BYTES,
         transport_security=_allowed(config.host, config.port),
