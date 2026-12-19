@@ -931,15 +931,16 @@ path the request takes rather than on how big it is:
   false for a many-leaf body. `_unbounded` counts values against
   `MAX_PARAMS_NODES` only after the parse has built them, so the parse pays the
   per-object overhead in full first: at the cap, ~8.7M empty objects in
-  `params.arguments` peak at 656.2 MiB (26.25x) on CPython 3.13.18 and
+  `params.arguments.query` peak at 656.2 MiB (26.25x) on CPython 3.13.18 and
   657.0 MiB (26.28x) on 3.14.10, Python heap (`tracemalloc`), at `1dd1430a` and
   at `core-v0.6.0` alike. No pre-parse node bound exists yet for a test to hold
   this against; the issue owns it.*
   *Amended 2026-12-19 (#1042 c3): the heading's multiples and the one further
   buffer above the 1-byte kind are what the bodies first measured showed, not a
-  rule. One large string leaf in `params.arguments` of ASCII filler then one
-  U+00E9 stays at the 1-byte kind and parses at 2.0x on CPython 3.13.18. Item 2
-  of the addendum below states what `PARSE_TERM` pins on each interpreter.*
+  rule. One large string leaf in `params.arguments.query` of ASCII filler then
+  one U+00E9 stays at the 1-byte kind and parses at 2.0x on CPython 3.13.18.
+  Item 2 of the addendum below states what `PARSE_TERM` pins on each
+  interpreter.*
 - **`jsonschema`'s message construction — on refusal paths only.** *Most*
   keywords build their message with `{instance!r}` — including every constraint
   the published schemas apply to a string field that a large value can fail
@@ -987,7 +988,7 @@ the fixed overhead is new, and the sentence was false without it. At
 `1dd1430a`, for the five shapes above, the overhead measured +0.07x to +0.13x
 on CPython 3.13.18 and +0.14x to +0.15x on 3.14.10, and at the cap and on the
 ratio-worst row it measured +0.00x to +0.05x. The sweep is not in the tree; 15
-distinct single-large-leaf shapes in `params.arguments`, measured on both
+distinct single-large-leaf shapes in `params.arguments.query`, measured on both
 interpreters on 2026-12-16 at `39425e32` with the driver the 2026-12-19
 addendum below names, stand in for it, worst over-prediction −14.86x on 3.13.18
 and −14.85x on 3.14.10. A body of many small values, and a large leaf at
@@ -1034,9 +1035,14 @@ against 5.12x measured — by charging it for buffers already freed; and the `ma
 is load-bearing rather than a formality there, since printable CJK peaks at its
 *parse* moment, 5.00x against a 4.00x render moment. On 3.14 neither holds of
 these two shapes: the additive sum is 5.00x against 5.15x measured, and printable
-CJK's parse moment is 2.67x, so its 4.00x render moment decides (the 2026-12-19
-addendum below). Different shapes' peaks are decided by different terms, and
-neither term alone is the model.
+CJK's parse moment is 2.67x, so its 4.00x render moment decides. The 3.14
+figures are the driver's `printable_two_byte` and `printable_cjk` shapes, each
+the `query` argument of a `knowledge.search` call, at its `scaled` size of up to
+1,000,000 wire bytes, measured 2026-12-19 at `1dd1430a` on CPython 3.14.10 with
+`m4_request.py`
+(https://github.com/theurian/theurian/pull/1255#issuecomment-7865450873).
+Different shapes' peaks are decided by different terms, and neither term alone
+is the model.
 
 **The worst of family (i) is 7.00x, and 3.00x is the ASCII row** — an earlier
 draft of this paragraph recorded the ASCII row as though it bounded every body,
@@ -1053,10 +1059,10 @@ than the ASCII row there while `tracemalloc` reads half again higher. Read the
 process peaked at, which is not the same question.
 *Amended 2026-12-19, by the addendum below: the opening clause is false on
 CPython 3.13 and 3.14 alike. 7.00x is the largest of the four rows above, on
-3.13 only, and one large string leaf in `params.arguments` of ASCII or U+007F
-filler, then one U+0600, then one U+1F600, is refused at 8.00x on both. The
-ratio-worst row, at 114.1 MiB, does not exceed 175.1 MiB, and the five-fold is
-over the four rows, not over that 8.00x body.*
+3.13 only, and one large string leaf in `params.arguments.query` of ASCII or
+U+007F filler, then one U+0600, then one U+1F600, is refused at 8.00x on both.
+The ratio-worst row, at 114.1 MiB, does not exceed 175.1 MiB, and the
+five-fold is over the four rows, not over that 8.00x body.*
 
 Two sentences earlier drafts of this paragraph carried are **withdrawn**, and
 family (ii) is the counterexample to each: *"the multiple is set by the body's
@@ -1084,9 +1090,10 @@ asserts from the live constants. Family (i)'s rows scale with the cap. Family
 `MAX_PARAMS_RENDERED_CHARS`, and does not move with Δ; its absolute row sits at
 the cap and that budget at once, and no figure for it at another cap is
 recorded. For one shape at one position — ASCII or U+007F filler, then one
-U+0600, then one U+1F600, as one large string leaf in `params.arguments` — the
-rise is 24Δ, not the clause's 12Δ: 3Δ × 8.00x, that body's peak at the cap in
-the addendum's item 3, which is the transport's 2x plus its 6.00x parse.
+U+0600, then one U+1F600, as one large string leaf in
+`params.arguments.query` — the rise is 24Δ, not the clause's 12Δ: 3Δ × 8.00x,
+that body's peak at the cap in the addendum's item 3, which is the transport's
+2x plus its 6.00x parse.
 `test_request_memory_model.py` records those as `TRANSPORT_TERM` (2.0) and
 `PARSE_TERM`'s `two_step_widening` (6.0 in its 3.13 and 3.14 rows alike), and
 `test_request_memory_model.py::test_a_charge_refused_request_holds_twice_the_wire_bytes_beyond_its_parse`
@@ -1206,8 +1213,8 @@ below differs. Measured 2026-12-19 at `1dd1430a` on CPython 3.13.18 (Unicode
 above names 2.1.1), `pydantic_core==2.50.5` and `jsonschema==4.26.0`:
 `tracemalloc`, one authenticated POST per shape in a fresh process, through
 `build_server` and an in-process `TestClient`, each shape one large string
-leaf, the `query` of a `knowledge.search` call in `params.arguments`, posted by
-item 4's driver.
+leaf, the `query` argument of a `knowledge.search` call
+(`params.arguments.query`), posted by item 4's driver.
 
 1. **Two mechanisms.** *Unicode data:* 5,185 code points unassigned in 15.1.0
    are printable in 16.0.0 — 17 of them 3-byte in UTF-8, 5,168 4-byte — and
@@ -1221,10 +1228,11 @@ item 4's driver.
    `bytes.decode` shows the same multiples as `pydantic_core.from_json` on
    each, so the interpreter moved, not the parser.
 2. **The parse term, as `PARSE_TERM` pins it.** For one 1,000,000-byte string
-   leaf of ASCII filler in `params.arguments`, `test_request_memory_model.py`'s
-   `PARSE_TERM` holds 1.0x with nothing after the filler, on both interpreters;
-   3.0x on 3.13 and 2.0x on 3.14 with one U+0600 after it; 5.0x and 4.0x with
-   one U+1F600; and 6.0x on both with one U+0600 and then one U+1F600.
+   leaf of ASCII filler in `params.arguments.query`,
+   `test_request_memory_model.py`'s `PARSE_TERM` holds 1.0x with nothing after
+   the filler, on both interpreters; 3.0x on 3.13 and 2.0x on 3.14 with one
+   U+0600 after it; 5.0x and 4.0x with one U+1F600; and 6.0x on both with one
+   U+0600 and then one U+1F600.
    `test_the_parse_term_is_the_multiple_of_the_wire_bytes_the_model_records`
    measures each against the running interpreter's row, to within the module's
    `TOLERANCE` of 0.5. Measured the way that test measures, on 2026-12-19, the
@@ -1233,8 +1241,8 @@ item 4's driver.
    These are measurements of those bodies, not a rule for any other.
 3. **A charge-refused body peaks above every row of family (i)'s table, on
    both interpreters.** At the 26,214,400-byte cap, one large string leaf in
-   `params.arguments` of ASCII or U+007F filler, then one U+0600, then one
-   U+1F600, is refused by the render charge and peaks at **200.1 MiB = 8.00x**:
+   `params.arguments.query` of ASCII or U+007F filler, then one U+0600, then
+   one U+1F600, is refused by the render charge and peaks at **200.1 MiB = 8.00x**:
    the transport's 2x and the 6.00x parse. U+00E9 in place of U+0600 peaks at
    175.1 MiB = 7.00x on both. The four table rows reproduce on 3.13.18 to 0.01x
    and read 75.2, 75.2, 100.2 and 150.2 MiB on 3.14.10 (3.01x, 3.01x, 4.01x and

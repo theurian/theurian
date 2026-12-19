@@ -1426,14 +1426,14 @@ how big it is:
   false for a many-leaf body.** `_unbounded` counts values against
   `MAX_PARAMS_NODES` only after the parse has built them, so the parse pays the
   per-object overhead in full first: at the cap, ~8.7M empty objects in
-  `params.arguments` peak at 656.2 MiB (26.25x) on CPython 3.13.18 and
+  `params.arguments.query` peak at 656.2 MiB (26.25x) on CPython 3.13.18 and
   657.0 MiB (26.28x) on 3.14.10, Python heap (`tracemalloc`), at `1dd1430a` and
   at `core-v0.6.0` alike. No pre-parse node bound exists yet for a test to hold
   this against; the issue owns it.
   **Corrected 2026-12-19 (#1042 c3): this bullet's 1x, 3x or 5x is what the
   bodies first measured showed, not a rule.** One large string leaf in
-  `params.arguments` of ASCII filler then one U+00E9 parses at 2.0x on CPython
-  3.13.18 and 1.0x on 3.14.10. What `test_request_memory_model.py`'s
+  `params.arguments.query` of ASCII filler then one U+00E9 parses at 2.0x on
+  CPython 3.13.18 and 1.0x on 3.14.10. What `test_request_memory_model.py`'s
   `PARSE_TERM` pins on each interpreter is item 2 of ADR-0031 Amendment 1's
   addendum of that date.
 - **`jsonschema`'s message construction — on refusal paths only.** *Most*
@@ -1481,8 +1481,8 @@ version of this sentence omitted the fixed overhead.** At `1dd1430a` the
 overhead measured +0.07x to +0.13x on CPython 3.13.18 and +0.14x to +0.15x on
 3.14.10 for the five shapes above, and +0.00x to +0.05x at the cap and on the
 ratio-worst row. The sweep is not in the tree; 15 distinct single-large-leaf
-shapes in `params.arguments`, measured on both interpreters on 2026-12-16 at
-`39425e32`, stand in for it, worst over-prediction −14.86x on 3.13.18 and
+shapes in `params.arguments.query`, measured on both interpreters on 2026-12-16
+at `39425e32`, stand in for it, worst over-prediction −14.86x on 3.13.18 and
 −14.85x on 3.14.10. A body of many small values, and a large leaf at another
 request position, are outside it
 ([#1256](https://github.com/theurian/theurian/issues/1256),
@@ -1496,8 +1496,8 @@ one authenticated POST per row in a fresh process, on CPython 3.13: 3.00x
 2-byte character, 7.00x (175.1 MiB) with one astral character — **3.00x being
 the ASCII row and 7.00x the worst of those four, neither a bound over all
 shapes.** Measured again on 2026-12-19 at `1dd1430a`, each as one large string
-leaf in `params.arguments` (ADR-0031's addendum of that date), the last two
-read 4.01x (100.2 MiB) and 6.01x (150.2 MiB) on 3.14.10, and on both
+leaf in `params.arguments.query` (ADR-0031's addendum of that date), the last
+two read 4.01x (100.2 MiB) and 6.01x (150.2 MiB) on 3.14.10, and on both
 interpreters ASCII or U+007F filler, then one U+0600, then one U+1F600 is
 refused here at 8.00x (200.1 MiB).
 **(ii) `jsonschema`-answered shapes** carry both moments, and whichever is larger
@@ -1553,9 +1553,10 @@ acceptance ADR-0032 sizes for, and the one slice B4 depends on. The reduction
 that does fit is bounding the render at the point it is spent, inside
 `jsonschema`'s message construction rather than ahead of it, and it is filed
 separately as [#696](https://github.com/theurian/theurian/issues/696).
-**Corrected 2026-12-19:** a body of many leaves in `params.arguments`, and one
-large leaf in `params.name` or the JSON-RPC `id`, each peak above that ~200 MiB,
-and no per-request ceiling is recorded for other leaf counts or request positions
+**Corrected 2026-12-19:** a body of many leaves in `params.arguments.query`, and
+one large leaf in `params.name` or the JSON-RPC `id`, each peak above that
+~200 MiB, and no per-request ceiling is recorded for other leaf counts or
+request positions
 ([#1256](https://github.com/theurian/theurian/issues/1256),
 [#1257](https://github.com/theurian/theurian/issues/1257)).
 

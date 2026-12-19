@@ -146,8 +146,8 @@ UNAUTHENTICATED_PATHS: Final = frozenset({"/health"})
 #:
 #: where ``kind`` is the *parsed* string's bytes per code point. **Read it as an
 #: upper bound, not as a prediction**, for one large string leaf in
-#: ``params.arguments`` and short of the request's fixed overhead, by which a
-#: measured peak sits above it where it is tight. No per-request ceiling is
+#: ``params.arguments.query`` and short of the request's fixed overhead, by which
+#: a measured peak sits above it where it is tight. No per-request ceiling is
 #: recorded for other leaf counts or request positions:
 #: https://github.com/theurian/theurian/issues/1256 and
 #: https://github.com/theurian/theurian/issues/1257. The measured terms, the

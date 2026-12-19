@@ -1130,11 +1130,11 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   peak of a body the render charge refuses**
   ([#1042](https://github.com/theurian/theurian/issues/1042); ADR-0031
   Amendment 1, addendum of 2026-12-19). One large string leaf in
-  `params.arguments` of ASCII filler, then one U+0600, then one U+1F600, at the
-  26,214,400-byte body cap, peaked at 200.1 MiB (8.00x) on Python 3.13.18 and
-  3.14.10 on 2026-12-19, above the 7.00x the records gave: the transport's 2x
-  plus a 6.00x parse. No per-request ceiling is recorded for other leaf counts
-  or request positions
+  `params.arguments.query` of ASCII filler, then one U+0600, then one U+1F600,
+  at the 26,214,400-byte body cap, peaked at 200.1 MiB (8.00x) on Python
+  3.13.18 and 3.14.10 on 2026-12-19, above the 7.00x the records gave: the
+  transport's 2x plus a 6.00x parse. No per-request ceiling is recorded for
+  other leaf counts or request positions
   ([#1256](https://github.com/theurian/theurian/issues/1256),
   [#1257](https://github.com/theurian/theurian/issues/1257)). The tests pinning
   the parse term and the render-width populations are now keyed by Python and
