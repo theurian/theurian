@@ -28,8 +28,15 @@ from fakes.setup import FakeMcpConfig, FakeService
 from setup_migrations import state_hash_from_the_loader, unchecked_migrations
 
 from theurian.application.setup_context import SetupContext
-from theurian.application.setup_steps import probe_data_directory, probe_token_storage
-from theurian.domain.setup import StepStatus
+from theurian.application.setup_service import SetupRequest, SetupService
+from theurian.application.setup_steps import (
+    Step,
+    apply_token,
+    probe_data_directory,
+    probe_token,
+    probe_token_storage,
+)
+from theurian.domain.setup import StepId, StepOutcome, StepStatus
 from theurian.infrastructure.claude.mcp_config import ConnectionSpec
 from theurian.infrastructure.secrets.file_store import FileSecretStore
 
@@ -364,3 +371,35 @@ def test_no_token_file_yet_is_missing(tmp_path: Path) -> None:
 
     assert step.status is StepStatus.MISSING
     assert step.summary == "The token file does not exist yet."
+
+
+# -- token: a blank body (#1169) ----------------------------------------------
+
+_BLANK_BODIES = ["", "\n", "   ", " \n"]
+
+
+@pytest.mark.parametrize("body", _BLANK_BODIES, ids=repr)
+def test_a_blank_stored_token_is_a_conflict_that_setup_does_not_replace(
+    tmp_path: Path, body: str
+) -> None:
+    """#1169: setup's route and the daemon's must agree that a blank token is
+    corrupt, not absent. ``CONFLICTING`` is what keeps ``apply_token`` from
+    minting over it (ADR-0011: never regenerates). Green at base: this pins the
+    probe, which already refused, so the daemon's route can be held to it.
+    """
+    data_dir = tmp_path / "data"
+    token = _stored_token(data_dir, token_mode=0o600)
+    token.write_text(body, encoding="utf-8")
+    before = token.stat()
+
+    context = _context(tmp_path, data_dir)
+    step = probe_token(context)
+    report = SetupService(context, steps=(Step(StepId.TOKEN, probe_token, apply_token),)).run(
+        SetupRequest(approve_conflicts=True)
+    )
+
+    assert step.status is StepStatus.CONFLICTING
+    assert "too short" in step.summary
+    assert report.steps[0].outcome is StepOutcome.UNCHANGED
+    assert token.read_text(encoding="utf-8") == body
+    assert token.stat().st_mtime_ns == before.st_mtime_ns

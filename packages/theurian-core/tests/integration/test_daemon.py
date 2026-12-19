@@ -314,6 +314,73 @@ async def test_ensure_token_never_regenerates(tmp_path: Path) -> None:
     assert first == second
 
 
+_BLANK_TOKEN_BODIES = ["", "\n", "   ", " \n"]
+
+
+def _blank_token(data_dir: Path, body: str) -> tuple[Path, int]:
+    """A stored token of ``body`` with an old mtime, so a rewrite shows."""
+    auth = data_dir / "auth"
+    auth.mkdir(parents=True, mode=0o700)
+    path = auth / TOKEN_KEY
+    path.write_text(body, encoding="utf-8")
+    path.chmod(0o600)
+    os.utime(path, ns=(1_000_000_000_000_000_000, 1_000_000_000_000_000_000))
+    return path, path.stat().st_mtime_ns
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("body", _BLANK_TOKEN_BODIES, ids=repr)
+async def test_a_blank_stored_token_is_refused_not_replaced(tmp_path: Path, body: str) -> None:
+    """#1169, ADR-0011: a blank file is a stored token that is corrupt, not an
+    absent one. Minting over it silently invalidates every configured client,
+    which is exactly what "never regenerates" rules out.
+    """
+    from theurian.domain.errors import TheurianError
+
+    path, mtime = _blank_token(tmp_path, body)
+
+    with pytest.raises(TheurianError) as excinfo:
+        await ensure_token(tmp_path)
+
+    assert path.read_bytes() == body.encode()
+    assert path.stat().st_mtime_ns == mtime
+    assert str(path) in (excinfo.value.remedy or "")
+    assert "setup" in (excinfo.value.remedy or "")
+
+
+@pytest.mark.asyncio
+async def test_an_absent_token_is_still_minted(tmp_path: Path) -> None:
+    """The other half of #1169's rule: refusing a blank token must not turn
+    first start, where no file exists, into a refusal.
+    """
+    token = await ensure_token(tmp_path)
+
+    assert len(token) >= 32
+    assert (tmp_path / "auth" / TOKEN_KEY).read_text(encoding="utf-8").strip() == token
+
+
+@pytest.mark.parametrize("body", _BLANK_TOKEN_BODIES, ids=repr)
+def test_a_foreground_start_over_a_blank_token_prints_the_remedy_not_a_traceback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str
+) -> None:
+    """#1169: the refusal reaches the operator as one JSON document on stderr
+    (``_fail``'s channel) with the remedy, and no traceback. ``uvicorn.run`` is
+    stubbed so nothing binds, so a start that wrongly proceeds is seen as exit 0
+    rather than as a listening daemon.
+    """
+    monkeypatch.setenv("THEURIAN_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr("uvicorn.run", lambda *_args, **_kwargs: None)
+    _blank_token(tmp_path, body)
+
+    result = CliRunner().invoke(
+        app, ["daemon", "start", "--foreground", "--port", str(_free_port()), "--json"]
+    )
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert "setup" in json.loads(result.stderr)["remedy"]
+
+
 @pytest.mark.asyncio
 async def test_a_key_cannot_escape_the_auth_directory(tmp_path: Path) -> None:
     from theurian.domain.errors import SecurityError
