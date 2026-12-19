@@ -545,7 +545,7 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   and is the same wherever the limit was passed; a refused body opens no
   session. A refused body sent to a path the mount matches but no route serves,
   such as `/nope`, gets this 400 rather than a 404; a path the mount does not
-  match, such as `/a%0Ab`, still gets the router's 404 unscanned. The bearer
+  match, such as `/a%0Ab`, still gets a 404 unscanned. The bearer
   check now exempts only `GET` and `HEAD` to exactly `/health`, so no
   unauthenticated body is read, and a POST, PUT or DELETE to `/health` without
   the token gets 401 where 0.6.0 answered 404. A top-level member that takes the

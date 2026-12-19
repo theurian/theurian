@@ -840,8 +840,9 @@ def test_a_face_of_1256_or_1257_is_refused_before_the_parse_under_the_ceiling(
 
 
 #: Per path: whether the post carries the token, its status, and how many times
-#: it is scanned. The router hands ``/mcp%0A`` (``scope["path"]`` ``"/mcp\n"``)
-#: to the SDK and ``/nope`` to its 404.
+#: it is scanned. ``build_app``'s router hands both to the MCP mount; unscanned,
+#: the SDK app's router would serve ``/mcp%0A`` (``scope["path"]`` ``"/mcp\n"``)
+#: as ``/mcp`` and answer ``/nope`` with its 404.
 REFUSED_PATHS: Final = {
     "/mcp%0A": (True, 400, 1),
     "/nope": (True, 400, 1),

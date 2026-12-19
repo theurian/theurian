@@ -1630,15 +1630,19 @@ across them, without the sentinel each body carries.
 
 **The scan has no path predicate, by decision.** A refused body sent to a path
 the mount matches but no route serves, such as `/nope`, gets the scan's 400
-rather than a 404. That discloses nothing, its buffering is bounded by the same
-cap, and a guard with no path predicate cannot disagree with the router about
-which path a request is for. A path the mount does not match gets the router's
-404 unscanned and reaches neither SDK parse: the mount's pattern is
-`^/(?P<path>.*)$`, and Python's `.` does not match a line feed, so a decoded
-path holding one before its end matches nothing. At `26ec375c`, a branch commit
-of PR #1264, an authenticated body the scan refuses got 404 at `/a%0Ab` with no
-call to `scan`, and the scan's 400 at `/nope`, `/mcp%0A` and `/health%0A`.
-An earlier revision on PR #1261's branch scanned only a path
+rather than the SDK app's router's 404. That discloses nothing, its buffering
+is bounded by the same cap, and a guard with no path predicate cannot disagree
+with the router about which path a request is for. A path the mount does not
+match gets `build_app`'s own router's 404 unscanned, and neither `PreParseScan`
+nor the SDK app sees it: the mount's pattern is `^/(?P<path>.*)$`, so a path
+without a leading `/` matches nothing, and since Python's `.` does not match a
+line feed, neither does a decoded path holding one before its end. At
+`26ec375c`, a branch commit of PR #1264, an authenticated body the scan refuses
+got 404 at `/a%0Ab` with no call to `scan`, and the scan's 400 at `/nope`,
+`/mcp%0A` and `/health%0A`. Called at the ASGI level at `89406ba2`, a branch
+commit of PR #1264, with the token, the paths `foo`, `*` and `/a\nb` each got
+404 with no call to `PreParseScan`. An earlier revision on PR #1261's branch
+scanned only a path
 equal to `/mcp`, and Starlette's `^/mcp$` also matches `/mcp\n`, so
 `POST /mcp%0A` reached the parse unscanned, at 650–678 MiB over uvicorn as the
 second-round code reviewer's `uvicorn_path_peak.py` measured it. A non-empty ASGI `root_path`, which only the

@@ -1359,9 +1359,11 @@ leaf, the `query` argument of a `knowledge.search` call
 > mounted inside `BearerAuthMiddleware` around the SDK's app, on every POST the
 > router hands to that mount, which is every request that can reach either SDK
 > parse, whose body fits within `MAX_REQUEST_BODY_BYTES`. A path the mount does
-> not match gets the router's 404 unscanned. The middleware exempts only `GET`
-> and `HEAD` whose decoded `scope["path"]` is exactly `/health` (not
-> `URL.path`), so the scan reads no unauthenticated body; T-6 records the HIGH
+> not match, such as one without a leading `/` or one whose decoded form holds
+> a line feed before its end, gets `build_app`'s own router's 404 unscanned.
+> The middleware exempts only `GET` and `HEAD` whose decoded `scope["path"]` is
+> exactly `/health` (not `URL.path`), so the scan reads no unauthenticated
+> body; T-6 records the HIGH
 > that held on PR #1261's branch until it did. It refuses a body holding a NUL
 > byte, more than `2 × MAX_PARAMS_NODES + 1024` = 201,024 opening braces and
 > brackets, commas and strings together, nesting deeper than

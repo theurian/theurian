@@ -324,11 +324,12 @@ class PreParseScan:
     Mounted inside :class:`BearerAuthMiddleware`, which exempts no ``POST``, so
     no unauthenticated body is read. It scans every ``POST`` the router hands to
     the MCP mount, which is every request that can reach either SDK parse. A
-    path the mount does not match gets the router's ``404`` unread: one whose
-    decoded form holds a line feed before its end, such as ``/a%0Ab``, because
-    the mount's ``^/(?P<path>.*)$`` uses ``.``. A refused body to a path the
-    mount matches but no route serves (``/nope``) gets the scan's ``400``, not
-    the router's ``404``, by decision: the refusal discloses nothing, the read is
+    path the mount's ``^/(?P<path>.*)$`` does not match, such as one without a
+    leading ``/`` or one whose decoded form holds a line feed before its end
+    (``/a%0Ab``), gets :func:`build_app`'s router's ``404`` unread, and neither
+    this nor the SDK app sees it. A refused body to a path the mount matches but
+    no route serves (``/nope``) gets the scan's ``400``, not the SDK app's
+    router's ``404``, by decision: the refusal discloses nothing, the read is
     bounded by the same cap, and a guard with no path predicate cannot disagree
     with the router. An exact ``/mcp`` compare did: Starlette's ``^/mcp$`` also
     matches ``/mcp%0A`` and routes on the path after ``root_path``, and both
