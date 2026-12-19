@@ -273,10 +273,11 @@ class BearerAuthMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 
-async def _read_within_cap(receive: Receive) -> bytes | list[Message]:
-    """The whole body, or -- once it passes :data:`MAX_REQUEST_BODY_BYTES`, or
-    the client leaves first -- the messages read so far, to replay as they came."""
-    messages: list[Message] = []
+async def _read_within_cap(receive: Receive) -> tuple[deque[Message], bool]:
+    """The messages read, and whether they hold the whole body within
+    :data:`MAX_REQUEST_BODY_BYTES`. Reading stops one chunk past it, or when the
+    client leaves."""
+    messages: deque[Message] = deque()
     size = 0
     while size <= MAX_REQUEST_BODY_BYTES:
         message = await receive()
@@ -285,10 +286,8 @@ async def _read_within_cap(receive: Receive) -> bytes | list[Message]:
             break
         size += len(message.get("body", b""))
         if not message.get("more_body", False):
-            if size <= MAX_REQUEST_BODY_BYTES:
-                return b"".join(m.get("body", b"") for m in messages)
-            break
-    return messages
+            return messages, size <= MAX_REQUEST_BODY_BYTES
+    return messages, False
 
 
 class PreParseScan:
@@ -300,6 +299,10 @@ class PreParseScan:
     the SDK's ``RequestBodyLimitMiddleware`` still gives it the ``413``. A
     refusal is answered before the session manager sees the request, so it
     creates no session and leaves the caller's usable.
+
+    Every body is replayed as the chunks it arrived in, the joined copy dropped
+    after the scan: replaying the join as one chunk kept it alive beside the
+    SDK's own two copies, +23 MiB measured at the cap over uvicorn.
     """
 
     def __init__(self, app: ASGIApp) -> None:
@@ -309,15 +312,11 @@ class PreParseScan:
         if scope["type"] != "http" or scope["method"] != "POST":
             await self._app(scope, receive, send)
             return
-        read = await _read_within_cap(receive)
-        if isinstance(read, list):
-            pending = deque(read)
-        else:
-            refusal = scan(read)
-            if refusal is not None:
-                await _refused(refusal)(scope, receive, send)
-                return
-            pending = deque([{"type": "http.request", "body": read, "more_body": False}])
+        pending, whole = await _read_within_cap(receive)
+        refusal = scan(b"".join(m.get("body", b"") for m in pending)) if whole else None
+        if refusal is not None:
+            await _refused(refusal)(scope, receive, send)
+            return
 
         async def replay() -> Message:
             return pending.popleft() if pending else await receive()
