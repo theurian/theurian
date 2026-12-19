@@ -130,18 +130,15 @@ BODY_BYTES: Final = 1_000_000
 
 #: What the model says the parse peaks at, as a multiple of the wire bytes, for a
 #: body whose code point count is about its wire byte count, keyed by
-#: ``sys.version_info[:2]`` because the parse term depends on the *path* the body
-#: widens through, not on its widest code point: on 3.14 ASCII keeps no extra
-#: buffer when it first widens, where 3.13 keeps one wire-byte-sized buffer, and
-#: a second widening step costs a further buffer on both (ADR-0031's addendum,
-#: items 1-2; measured 2026-12-19 on 3.13.18 and 3.14.10 with pydantic_core
-#: 2.50.5).
-#:
-#: The first three members are a single widener after ASCII filler.
-#: ``two_step_widening`` is ASCII, then one 2-byte code point, then one astral
-#: one: it peaks at 6.0 on both, the worst of 375 filler-and-widening shapes
-#: swept on both on 2026-12-16, which no single-widener member reaches. A version
-#: with no row fails by name rather than skipping.
+#: ``sys.version_info[:2]``. Each row is the pin for that exact named body, as
+#: measured with ``pydantic_core.from_json`` (2.50.5) on 3.13.18 and 3.14.10 on
+#: 2026-12-19: ``one_byte_kind`` is plain ASCII with no widener, 1.0 on both;
+#: ASCII filler then one U+0600 (``two_byte_kind``) is 3.0 on 3.13 and 2.0 on
+#: 3.14; ASCII then one U+1F600 (``four_byte_kind``) is 5.0 and 4.0;
+#: ``two_step_widening``, ASCII then U+0600 then U+1F600, is 6.0 on both (first
+#: measured 2026-12-16 at 39425e32). Other shapes are not pinned here; ADR-0031's
+#: 2026-12-19 addendum records the swept ones. A version with no row fails by
+#: name rather than skipping.
 PARSE_KINDS: Final = ("one_byte_kind", "two_byte_kind", "four_byte_kind", "two_step_widening")
 PARSE_TERM: Final = {
     (3, 13): {
@@ -248,10 +245,11 @@ def _peak_of(work: Callable[[], object]) -> int:
     suite and the worker count. The smallest margin of the arms measured,
     family (ii)'s ``plain_ascii``, read 382,640 to 383,053 B over three runs that
     day (3.13), 365,383 to 365,686 B on 3.13.18 and 354,447 to 354,697 B on
-    3.14.10 on 2026-12-19 -- about eight times that refill. Its tolerance less
-    the deviation is the figure pytest's assertion introspection prints in full
-    on the ``assert … <= 0`` line with ``TOLERANCE = 0``, not the two-decimal
-    ratio in the arm's own message. Outside that scope the arms hold by margin, not by construction.
+    3.14.10 on 2026-12-19 -- about eight times that refill. Its margin is its
+    tolerance less the deviation, times the wire bytes; pytest's assertion
+    introspection prints that deviation in full on the ``assert … <= 0`` line
+    with ``TOLERANCE = 0``, not the two-decimal ratio in the arm's own message.
+    Outside that scope the arms hold by margin, not by construction.
     The chunked-transient arm's margin was 3,892 B, under one message, so that
     arm measures in a child interpreter (:func:`_chunked_peak_in_child`), which
     no worker thread reaches in or out of that scope. On macOS on 2026-10-14
@@ -421,12 +419,8 @@ def test_the_parse_term_is_the_multiple_of_the_wire_bytes_the_model_records(kind
 
     PEP 393 sizes a ``str`` by its widest member, so the same million wire bytes
     cost a different heap depending on the kinds the body widens through, and on
-    CPython's decoder (:data:`PARSE_TERM` holds the multiples per version) -- a
-    function of that widening path, not of the body's length. The path, not the
-    widest code point alone, decides it: ``two_step_widening`` shares
-    ``four_byte_kind``'s widest code point and peaks higher. That phrasing was
-    withdrawn as a claim about the whole request, where family (ii)'s third term
-    is uncorrelated with either.
+    CPython's decoder. :data:`PARSE_TERM` holds each member's figure per version,
+    and each is the pin for that exact named body only.
 
     **Scoped to a single large leaf**, which is the shape this cap is sized for
     and the shape these bodies are. A body of many small values instead pays
