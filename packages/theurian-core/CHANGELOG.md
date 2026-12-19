@@ -206,6 +206,22 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   - **The published tool set is eleven**
     (`tests/e2e/test_daemon_single_instance.py::test_the_tool_set_is_exactly_the_published_eleven`).
 
+- **Python 3.14 is supported**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). The classifiers
+  now list `Programming Language :: Python :: 3.14`, and `requires-python`
+  stays `>=3.13`, with no upper bound. Supported means that `core.yml`'s `test`
+  and `e2e` jobs run on 3.14 as well as 3.13, each on `ubuntu-latest` and
+  `macos-latest`; `test` runs the unit and integration tests and then the
+  contract tests against the installed CLI. The rest of `core.yml` that sets up
+  Python, the `quality`, `retrieval-baseline`, `offline` and `build` jobs, runs
+  on 3.13 only, and `release-core.yml` tests and builds each `core-v*` tag on
+  3.13 only.
+
+  Other entries in this release record what changed for 3.14, for example
+  those under *Security* and *Fixed* whose subjects open "On Python 3.14", the
+  JSON nesting ceiling under *Changed*, and the per-request memory records
+  under *Fixed*.
+
 ### Changed
 
 - **BREAKING — `system.capabilities`' `traceability` changes meaning, and is
