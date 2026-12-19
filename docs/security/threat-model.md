@@ -1441,6 +1441,15 @@ how big it is:
   CPython 3.13.18 and 1.0x on 3.14.10. What `test_request_memory_model.py`'s
   `PARSE_TERM` pins on each interpreter is item 2 of ADR-0031 Amendment 1's
   addendum of that date.
+  **Amended 2026-12-19 (#1256): "set by the body's widest code point" is false
+  too.** ASCII filler then one U+1F600 parses at 5.0x on CPython 3.13 and 4.0x
+  on 3.14, and ASCII filler then one U+0600 then one U+1F600 at 6.0x on both:
+  the same widest code point, two multiples. `PARSE_TERM` records both, and
+  `test_request_memory_model.py::test_the_parse_term_is_the_multiple_of_the_wire_bytes_the_model_records`
+  holds each to within 0.5 at about a million wire bytes on the running
+  interpreter. A body of many small values pays per-object overhead instead
+  (the note above), and the 2026-07-28 path's `json.loads` first decodes the
+  whole body (the per-path rows below).
 - **`jsonschema`'s message construction — on refusal paths only.** *Most*
   keywords build their message with `{instance!r}` — including every constraint
   the published schemas apply to a string field that a large value can fail
@@ -1498,6 +1507,16 @@ shapes in `params.arguments.query`, measured on both interpreters on 2026-12-16
 at `39425e32`, stand in for the sweep, worst over-prediction −14.86x on 3.13.18
 and −14.85x on 3.14.10. Neither a body of many small values nor a large leaf at
 another request position is among those 15 shapes.
+**Amended 2026-12-19 (#1256, #1257):** both bodies are refused before the parse
+now, at 0.1 MiB. The paragraph's opening, "Read it as an upper bound, not as a
+prediction", and its "Outside that set it over-predicts" hold no wider than the
+clause the note above confines: one large string leaf in
+`params.arguments.query`, on the SDK's default parse path. A body of many small
+values is outside that set too, and there the expression under-predicts: 99,990
+`{}` in `params.arguments.query`, 300,096 wire bytes, peak at 13.7 MiB (47.9x)
+on CPython 3.13.18 and 14.4 MiB (50.3x) on 3.14.10, where it gives about 3x
+with the recorded 1x parse term. It has no term for the 2026-07-28 path's
+decode of the whole body, and that path's rows, recorded below, reach 11.00x.
 
 Three path families follow, and they are the honest unit of this record.
 **(i) Charge-refused shapes** meet `_unbounded` before `iter_errors` is ever
@@ -1570,6 +1589,12 @@ one large leaf in `params.name` or the JSON-RPC `id`, each peak above that
 request positions
 ([#1256](https://github.com/theurian/theurian/issues/1256),
 [#1257](https://github.com/theurian/theurian/issues/1257)).
+**Amended 2026-12-19 (#1256, #1257):** those bodies are refused before the
+parse now, at 0.1 MiB. The ~200 MiB above prices a request whose render term is
+at its bound; it is not a per-request ceiling on either transport path. The rows
+recorded next reach 200.07 MiB on the default path with no render term at all,
+and 275.07 MiB on the 2026-07-28 path. What this decision accepts is the render
+term, at the bound above.
 
 **Since 2026-12-19 a request body is bounded before the SDK parses it, and what
 a request costs is recorded per transport path

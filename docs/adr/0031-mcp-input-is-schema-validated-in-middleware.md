@@ -946,6 +946,15 @@ path the request takes rather than on how big it is:
   one U+00E9 stays at the 1-byte kind and parses at 2.0x on CPython 3.13.18.
   Item 2 of the addendum below states what `PARSE_TERM` pins on each
   interpreter.*
+  *Amended 2026-12-19 (#1256): "set by the widest code point" is false too.
+  ASCII filler then one U+1F600 parses at 5.0x on CPython 3.13 and 4.0x on
+  3.14, and ASCII filler then one U+0600 then one U+1F600 at 6.0x on both: the
+  same widest code point, two multiples. `PARSE_TERM` records both, and
+  `test_request_memory_model.py::test_the_parse_term_is_the_multiple_of_the_wire_bytes_the_model_records`
+  holds each to within 0.5 at about a million wire bytes on the running
+  interpreter. A body of many small values pays per-object overhead instead
+  (the first note above), and the 2026-07-28 path's `json.loads` first decodes
+  the whole body (Amendment 2).*
 - **`jsonschema`'s message construction — on refusal paths only.** *Most*
   keywords build their message with `{instance!r}` — including every constraint
   the published schemas apply to a string field that a large value can fail
@@ -1007,6 +1016,16 @@ interpreters on 2026-12-16 at `39425e32` with the driver the 2026-12-19
 addendum below names, stand in for the sweep, worst over-prediction −14.86x on
 3.13.18 and −14.85x on 3.14.10. Neither a body of many small values nor a large
 leaf at another request position is among those 15 shapes.*
+*Amended 2026-12-19 (#1256, #1257): both bodies are refused before the parse
+now, at 0.1 MiB. The paragraph's opening, "Read it as an upper bound, not as a
+prediction", and its "Outside that set it over-predicts" hold no wider than the
+clause the note above confines: one large string leaf in
+`params.arguments.query`, on the SDK's default parse path. A body of many small
+values is outside that set too, and there the expression under-predicts: 99,990
+`{}` in `params.arguments.query`, 300,096 wire bytes, peak at 13.7 MiB (47.9x)
+on CPython 3.13.18 and 14.4 MiB (50.3x) on 3.14.10, where it gives about 3x
+with the recorded 1x parse term. It has no term for the 2026-07-28 path's
+decode of the whole body, and that path's rows, in Amendment 2, reach 11.00x.*
 
 Three path families follow, and they are the honest unit of this record.
 **(i) Charge-refused shapes** meet `_unbounded` before `iter_errors` is ever
