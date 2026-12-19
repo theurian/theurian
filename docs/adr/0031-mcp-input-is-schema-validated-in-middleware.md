@@ -1315,7 +1315,10 @@ leaf, the `query` argument of a `knowledge.search` call
    with `<shape>` each of item 3's `ascii`, `dense_del`, `del_plus_two_byte`,
    `del_plus_astral`, `ascii_u0600_astral`, `del_u0600_astral` and
    `ascii_u00e9_astral`, and `ratio_worst_del_plus_astral_3145717`. In the tree,
-   `test_request_memory_model.py::test_the_ratio_worst_member_of_family_two_exceeds_every_charge_refused_row`
+   `test_request_memory_model.py::test_family_two_del_plus_astral_is_predicted_above_the_largest_pinned_composition`
+   (renamed on 2026-12-19 for #1256 from
+   `…the_ratio_worst_member_of_family_two_exceeds_every_charge_refused_row`,
+   whose "worst" and "every" it does not prove)
    holds the direction only: from the model, at about a million wire bytes, it
    asserts the ratio-worst shape's render moment exceeds the largest value in
    the running interpreter's `PARSE_TERM` row plus `TRANSPORT_TERM`. It

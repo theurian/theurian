@@ -600,7 +600,7 @@ def test_a_jsonschema_answered_request_peaks_where_the_three_term_model_says(
     )
 
 
-def test_the_ratio_worst_member_of_family_two_exceeds_every_charge_refused_row() -> None:
+def test_family_two_del_plus_astral_is_predicted_above_the_largest_pinned_composition() -> None:
     """The claim the withdrawn two-term model made false, stated as arithmetic.
 
     The earlier version of this module pinned family (i)'s composition while
