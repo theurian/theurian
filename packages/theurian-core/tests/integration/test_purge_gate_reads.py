@@ -42,7 +42,7 @@ from test_withdrawal_purge import (
     _publish_source,
 )
 
-from theurian.application import project_service
+from theurian.application import project_service, withdrawal_purge
 from theurian.application.project_service import (
     BuildProvenance,
     ProjectPaths,
@@ -238,13 +238,14 @@ def test_while_the_pointer_read_still_faults_the_serve_path_answers_a_fallback(
 ) -> None:
     """WatchDog C-1 (#1242): the untainted pointer is not served while the fault lasts.
 
-    An unreadable pointer at the purge gate fails the purge and leaves the pointer
-    untainted, so the build still holding the withdrawn row is not marked. The claim
-    is only that the serve path's own pointer read faults the same way while the same
-    EIO is active and answers `index-pointer-invalid`, serving from the canonical
-    store. Scope: once the fault clears the stale build is served again (the control
-    below); that is T-17a residual 2's transient-fault-at-the-pointer-read case, which
-    the failed purge reports with the untainted remedy.
+    The outcome asserts hold through either pointer read, so they do not attribute the
+    failed purge to the gate alone. The pointer stays untainted, so the build still
+    holding the withdrawn row is not marked. The claim is only that the serve path's
+    own pointer read faults the same way while the same EIO is active and answers
+    `index-pointer-invalid`, serving from the canonical store. Scope: once the fault
+    clears the stale build is served again (the control below); that is T-17a
+    residual 2's transient-fault-at-the-pointer-read case, which the failed purge
+    reports with the untainted remedy.
     """
     paths, withdrawn, provenance = _setup(tmp_path)
     real_read = read_text_from_a_regular_file
@@ -274,3 +275,152 @@ def test_while_the_pointer_read_still_faults_the_serve_path_answers_a_fallback(
     assert isinstance(served_during, Fallback), served_during
     assert served_during.reason == INDEX_POINTER_INVALID
     assert not isinstance(serve(), Fallback), "the control: the fault cleared, the build serves"
+
+
+PROVENANCE_BODIES = {
+    "not-json": b"{not json",
+    "not-an-object": b"[]",
+    "not-utf8": b"\xff\xfe{",
+    "empty": b"",
+}
+
+
+@pytest.mark.parametrize("body", PROVENANCE_BODIES.values(), ids=PROVENANCE_BODIES)
+def test_a_provenance_file_that_does_not_parse_fails_the_purge_and_taints_the_pointer(
+    tmp_path: Path, body: bytes
+) -> None:
+    """AC-1 over the non-OSError bodies: an unparseable record proves nothing about the build."""
+    paths = _paths(tmp_path)
+    withdrawn = _publish_source(paths, include_withdrawn=True)
+    provenance = BuildProvenance(path=tmp_path / "data" / "provenance.json")
+    provenance.path.parent.mkdir()
+    provenance.path.write_bytes(body)
+
+    outcome = _purge(provenance, paths, withdrawn)
+
+    assert outcome.failed is True, outcome
+    assert outcome.reason == "purge-failed: unreadable-provenance"
+    payload = read_active_index_pointer(paths).payload
+    assert payload is not None
+    assert payload["purgeFailed"] is True
+    served = _published_index(
+        paths,
+        project_id=PROJECT,
+        include_unapproved=False,
+        visible_sensitivities=EVERY_SENSITIVITY,
+        provenance=provenance,
+    )
+    assert isinstance(served, Fallback)
+    assert served.reason == "index-purge-failed"
+
+
+def test_without_a_withdrawal_neither_an_unreadable_pointer_nor_provenance_fails_the_apply(
+    tmp_path: Path,
+) -> None:
+    """Both gate branches fire only for a withdrawal: with none there is nothing to launder."""
+    paths, _, provenance = _setup(tmp_path)
+    provenance.path.write_bytes(b"{not json")
+
+    unreadable_provenance = _purge(provenance, paths, [])
+    paths.active_index_pointer.write_bytes(b"{not json")
+    unreadable_pointer = _purge(provenance, paths, [])
+
+    for outcome in (unreadable_provenance, unreadable_pointer):
+        assert outcome.failed is False, outcome
+        assert outcome.reason == "no-withdrawal", outcome
+    assert paths.active_index_pointer.read_bytes() == b"{not json"
+
+
+LEGIT_BUILD = "01K1HEREAA01234567890ABCDE"
+
+
+def _doctored_victim(tmp_path: Path) -> tuple[Path, Path, Any, BuildProvenance, Path]:
+    author = tmp_path / "author" / "demo"
+    _seed_launder_repo(author)
+    victim = tmp_path / "victim" / "demo"
+    _git(tmp_path, "clone", "-q", str(author), str(victim))
+    data = tmp_path / "victim-data"
+    registry = _register(victim, data)
+    return (
+        victim,
+        data,
+        registry,
+        BuildProvenance.default(data),
+        (victim / ".theurian/state/active-index.json"),
+    )
+
+
+def _assert_swap_is_not_laundered(
+    victim: Path, data: Path, registry: Any, provenance: BuildProvenance
+) -> None:
+    state = victim / ".theurian/state"
+    builds = [p.stem.removeprefix("theurian-index-") for p in state.glob("theurian-index-*.sqlite")]
+    assert builds
+    before = {b: provenance.index_build_recorded(victim, b) for b in builds}
+    assert not any(before.values())
+    with _at(victim, data):
+        commit_migrations()
+        applied = runner.invoke(app, ["migrate", "apply", "--json"], catch_exceptions=False)
+    assert applied.exit_code == 0, applied.output
+    copy = json.loads(applied.output)["indexPurge"]["indexBuildId"]
+    assert copy is None or not provenance.index_build_recorded(victim, copy), copy
+    assert {b: provenance.index_build_recorded(victim, b) for b in before} == before
+    search = _call(
+        registry, "knowledge.search", projectId=PROJECT_ID, query="signed bearer token gateway"
+    )
+    assert LAUNDER_LEAK not in _serialise(search), search
+
+
+def test_a_pointer_swapped_after_the_provenance_check_does_not_launder_a_doctored_index(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """HIGH-A face 1 (#1248): RED before the shape-A fix, GREEN after.
+
+    Git's `pull` and `merge` overwrite the ignored, force-added pointer (T-19), so a
+    doctored pointer can land after the gate graded a legitimate one.
+    """
+    victim, data, registry, provenance, pointer = _doctored_victim(tmp_path)
+    doctored = pointer.read_bytes()
+    legit = json.loads(doctored) | {"indexBuildId": LEGIT_BUILD}
+    provenance.record_index(victim, LEGIT_BUILD)
+    pointer.write_text(json.dumps(legit))
+    real = BuildProvenance.index_build_recorded
+    swaps: list[bool | None] = []
+
+    def recorded_then_git_writes(self: BuildProvenance, root: Path, build_id: str) -> bool | None:
+        answer = real(self, root, build_id)
+        if build_id == LEGIT_BUILD:
+            swaps.append(answer)
+            pointer.write_bytes(doctored)
+        return answer
+
+    monkeypatch.setattr(BuildProvenance, "index_build_recorded", recorded_then_git_writes)
+
+    _assert_swap_is_not_laundered(victim, data, registry, provenance)
+
+    assert swaps == [True], "the swap never fired after the gate's provenance check"
+
+
+def test_a_pointer_appearing_after_the_gate_found_none_does_not_launder_a_doctored_index(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """HIGH-A face 2 (#1248): RED before the shape-A fix, GREEN after.
+
+    An absent pointer skips the gate.
+    """
+    victim, data, registry, provenance, pointer = _doctored_victim(tmp_path)
+    doctored = pointer.read_bytes()
+    pointer.unlink()
+    real_publish = withdrawal_purge.publish_purge_for_withdrawal
+    swaps: list[Path] = []
+
+    def publish_after_git_writes(*args: Any, **kwargs: Any) -> Any:
+        swaps.append(pointer)
+        pointer.write_bytes(doctored)
+        return real_publish(*args, **kwargs)
+
+    monkeypatch.setattr(commands, "publish_purge_for_withdrawal", publish_after_git_writes)
+
+    _assert_swap_is_not_laundered(victim, data, registry, provenance)
+
+    assert swaps, "the swap never fired on entry to the use case"
