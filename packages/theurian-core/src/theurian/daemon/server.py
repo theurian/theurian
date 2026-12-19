@@ -158,7 +158,10 @@ UNAUTHENTICATED_PATHS: Final = frozenset({"/health"})
 #: Raising this constant raises every one of those rows proportionally, and the
 #: derivation makes them track a *filesystem* constant: raising
 #: :data:`~theurian.security.paths.MAX_SOURCE_FILE_BYTES` for a reason about
-#: files raises this daemon's per-request memory ceiling by three times as much.
+#: files raises :data:`MAX_REQUEST_BODY_BYTES` by three times as much, and this
+#: daemon's per-request memory ceiling by the larger multiple ADR-0031's
+#: *Amendment 1* records for the single-large-leaf worst (a body of many small
+#: values rises further: https://github.com/theurian/theurian/issues/1256).
 #: Nothing at the ``security/paths.py`` end says so, which is why it is recorded
 #: here. The *number* of concurrent arrivals multiplies every path family and is
 #: not bounded in-process at all -- that is T-6's recorded deferral, unchanged by

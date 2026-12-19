@@ -1072,8 +1072,21 @@ again for a body carrying one astral character — which is recorded on
 `MAX_SOURCE_FILE_BYTES` by Δ raises `MAX_REQUEST_BODY_BYTES` by 3Δ and the
 per-request ceiling by up to 24Δ, at the 8.00x worst the addendum below
 measures over single-large-leaf bodies on both interpreters, not the 12Δ the
-clause gives. A body of many small values rises further
-([#1256](https://github.com/theurian/theurian/issues/1256)).*
+clause gives. The 24Δ is 3Δ × 8.00x. The 3 is the cap's formula,
+`3 * MAX_SOURCE_FILE_BYTES + 1024 * 1024`, which
+`test_input_validation_dispatch.py::test_the_transport_body_cap_is_derived_from_the_cap_on_a_landed_file`
+asserts from the live constants. The 8.00x is the transport's 2x plus the
+6.00x parse of a body that widens twice (the addendum's item 3), which
+`test_request_memory_model.py` records as `TRANSPORT_TERM` (2.0) and
+`PARSE_TERM`'s `two_step_widening` (6.0 in its 3.13 and 3.14 rows alike).
+`test_request_memory_model.py::test_a_charge_refused_request_holds_twice_the_wire_bytes_beyond_its_parse`
+and
+`test_request_memory_model.py::test_the_parse_term_is_the_multiple_of_the_wire_bytes_the_model_records`
+measure each against its constant, on the interpreter running them, to within
+the module's `TOLERANCE` of 0.5. A body of many small values rises further
+([#1256](https://github.com/theurian/theurian/issues/1256)). The ceiling's
+multiple is now recorded here, not on `MAX_REQUEST_BODY_BYTES`: that constant's
+comment states only the coupling and points here.*
 The *number* of concurrent arrivals is bounded
 nowhere in-process; that is T-6's recorded deferral, and the figures are on
 [#26](https://github.com/theurian/theurian/issues/26#issuecomment-5661638879).
