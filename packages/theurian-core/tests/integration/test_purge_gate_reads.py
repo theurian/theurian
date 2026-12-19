@@ -10,8 +10,11 @@ record that lacks the build is benign.
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import json
+import shutil
+import sqlite3
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -350,6 +353,14 @@ def _doctored_victim(tmp_path: Path) -> tuple[Path, Path, Any, BuildProvenance, 
     )
 
 
+def _chunks_holding_the_leak(index: Path) -> int:
+    with contextlib.closing(sqlite3.connect(index)) as db:
+        row = db.execute(
+            "SELECT COUNT(*) FROM chunks WHERE text LIKE ?", (f"%{LAUNDER_LEAK}%",)
+        ).fetchone()
+    return int(row[0])
+
+
 def _assert_swap_is_not_laundered(
     victim: Path, data: Path, registry: Any, provenance: BuildProvenance
 ) -> None:
@@ -377,9 +388,21 @@ def test_a_pointer_swapped_after_the_provenance_check_does_not_launder_a_doctore
     """HIGH-A face 1 (#1248): RED before the shape-A fix, GREEN after.
 
     Git's `pull` and `merge` overwrite the ignored, force-added pointer (T-19), so a
-    doctored pointer can land after the gate graded a legitimate one.
+    doctored pointer can land after the gate graded a legitimate one. The legitimate
+    source build is present, leak-stripped and recorded as built here, so correct code
+    purges it and records the clean copy; a re-read would purge the doctored index.
     """
     victim, data, registry, provenance, pointer = _doctored_victim(tmp_path)
+    state = victim / ".theurian/state"
+    (doctored_file,) = state.glob("theurian-index-*.sqlite")
+    legit_file = state / f"theurian-index-{LEGIT_BUILD}.sqlite"
+    shutil.copyfile(doctored_file, legit_file)
+    with contextlib.closing(sqlite3.connect(legit_file)) as db:
+        db.execute("UPDATE chunks SET text = replace(text, ?, '')", (" " + LAUNDER_LEAK,))
+        db.execute("UPDATE index_metadata SET index_build_id = ?", (LEGIT_BUILD,))
+        db.commit()
+    assert _chunks_holding_the_leak(legit_file) == 0, "the legitimate source must be clean"
+    assert _chunks_holding_the_leak(doctored_file) > 0, "the doctored source must carry the leak"
     doctored = pointer.read_bytes()
     legit = json.loads(doctored) | {"indexBuildId": LEGIT_BUILD}
     provenance.record_index(victim, LEGIT_BUILD)
@@ -396,9 +419,22 @@ def test_a_pointer_swapped_after_the_provenance_check_does_not_launder_a_doctore
 
     monkeypatch.setattr(BuildProvenance, "index_build_recorded", recorded_then_git_writes)
 
-    _assert_swap_is_not_laundered(victim, data, registry, provenance)
+    with _at(victim, data):
+        commit_migrations()
+        applied = runner.invoke(app, ["migrate", "apply", "--json"], catch_exceptions=False)
 
+    assert applied.exit_code == 0, applied.output
     assert swaps == [True], "the swap never fired after the gate's provenance check"
+    purge = json.loads(applied.output)["indexPurge"]
+    copy = purge["indexBuildId"]
+    assert purge["published"] is True, purge
+    assert copy is not None and copy != LEGIT_BUILD, purge
+    assert _chunks_holding_the_leak(state / f"theurian-index-{copy}.sqlite") == 0
+    assert provenance.index_build_recorded(victim, copy) is True
+    search = _call(
+        registry, "knowledge.search", projectId=PROJECT_ID, query="signed bearer token gateway"
+    )
+    assert LAUNDER_LEAK not in _serialise(search), search
 
 
 def test_a_pointer_appearing_after_the_gate_found_none_does_not_launder_a_doctored_index(
