@@ -52,8 +52,8 @@ non-printable astral characters measures about 8.1x where the expression says
 23.00x (3.13.18 and 3.14.10, 2026-12-19). No shape measured under-predicts,
 which is why it is the bound the daemon can be held to; the sweep over the
 whole code point space that first recorded this is not in the tree. The arms below drive the shapes
-inside the scope; the over-prediction outside it is recorded on the constant,
-not asserted here.
+inside the scope; the over-prediction outside it is recorded in ADR-0031's
+Amendment 1, not asserted here.
 
 **The recorded rows themselves stay unpinned, on purpose.** Nothing in the build
 computes a recorded row, so a test asserting one would transcribe the
