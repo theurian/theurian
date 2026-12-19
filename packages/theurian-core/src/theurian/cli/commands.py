@@ -2897,8 +2897,7 @@ def migrate_apply(  # noqa: PLR0911, PLR0912, PLR0915 -- one early return (and n
     # provenances a copy laundered out of a committed, doctored index. A fault on
     # the gate's own pointer read fails the purge instead of skipping the gate
     # (#1242). The gate's read is the only one that decides which build is purged
-    # and what is recorded; the taint re-reads the pointer only to compare before
-    # it writes, and records nothing.
+    # and which build provenance records.
     if purge.published and purge.index_build_id is not None:
         provenance.record_index(context.paths.root, purge.index_build_id)
 
@@ -2957,9 +2956,8 @@ def _purge_withdrawal(
     proves nothing about the build. A payload without an ``indexBuildId`` is
     graded unreadable too and fails here the same way. Only an absent pointer
     falls through to the use case, which answers ``no-published-index`` (#1235).
-    The gate's read is the only one that decides which build is purged and what
-    is recorded; the taint re-reads the pointer only to compare before it
-    writes, and records nothing.
+    The gate's read is the only one that decides which build is purged and which
+    build provenance records.
 
     **The read is graded here because nothing above it can be** (#525).
     ``read_active_index_pointer`` absorbs the ways the pointer's contents can be

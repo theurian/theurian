@@ -8308,9 +8308,9 @@ harm). Such a fault now fails the purge as `purge-failed: unreadable-pointer`,
 untainted, without running it; while it lasts serve's read answers
 `index-pointer-invalid`, and once it clears a stale build this installation
 built can be served again (T-17a residual 2's transient-fault case) while a
-doctored one stays stood aside. The gate's read is the only one that decides which build is
-purged and what is recorded; the taint re-reads the pointer only to compare
-before it writes, and records nothing. A pointer written between the gate's read
+doctored one stays stood aside. The gate's read is the only one that decides
+which build is purged and which build provenance records. A pointer written
+between the gate's read
 and the use case's own laundered the same way with both reads succeeding, which
 handing the gate's read to the use case closes. (Until PR #1248's round one, 2026-12-19, this recorded a premise-closed
 residual, replaced because git is a pointer writer.) The purge gate does not compare project ids: serve's

@@ -3796,21 +3796,14 @@ def verify_state_provenance(
     produced influences no served result whatever put it on disk, but this
     function is not what holds the build side.
 
-    The sibling gates, **as of this commit and pinned by nothing**, re-derived
-    from ``git grep -nE '\\.has_(state|index|findings|review)\\(' --
-    packages/theurian-core/src``, whose lines are the sites below and this
-    function's own check. The call form matters to that search: one site reaches
-    the record through ``BuildProvenance.default()`` rather than through a
-    ``provenance`` name, so a key written as ``provenance.has_`` would miss it.
-    ``has_state`` in ``cli/index_commands.py`` (``index build``),
-    ``cli/commands.py`` (``migrate apply``, which discards rather than refuses;
-    two calls) and ``cli/okf_commands.py``; ``has_index`` in
-    ``mcp/search.py`` (the ranked path standing aside) and
-    ``application/index_secret_scan.py`` (the scan verdict reading
-    ``UNRECORDED``); ``has_findings`` in ``mcp/tools.py`` (``review.findings``);
-    and ``has_review`` in ``mcp/tools.py`` (``review.search``; two calls). The
-    withdrawal purge's copy-forward in ``cli/commands.py`` no longer calls
-    ``has_index``: it calls its graded twin ``index_build_recorded`` (PR #1248).
+    The sibling gates are the lines ``git grep -nE
+    '\\.has_(state|index|findings|review)\\(' -- packages/theurian-core/src``
+    returns, **pinned by nothing**; the search is the authority, not any list
+    written here. The call form matters to it: a site may reach the record
+    through ``BuildProvenance.default()`` rather than through a ``provenance``
+    name, so a key written as ``provenance.has_`` would miss it. The withdrawal
+    purge's copy-forward calls the graded twin ``index_build_recorded`` instead
+    (PR #1248).
 
     **The two review families have one gate each and no build-side twin, which is
     a difference rather than a gap.** ``index build`` and ``migrate apply`` gate
