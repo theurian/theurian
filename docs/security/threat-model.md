@@ -8306,9 +8306,9 @@ untainted, without running it; while it lasts serve's read answers
 `index-pointer-invalid`, and once it clears a stale build this installation
 built can be served again (T-17a residual 2's transient-fault case) while a
 doctored one stays stood aside. Residual, premise-closed: a pointer swapped
-between the gate's read and the use case's read needs a concurrent same-UID
-writer publishing an unprovenanced pointer; the daemon publishes only
-provenanced builds. The purge gate does not compare project ids: serve's
+between the gate's read and the use case's read needs a concurrent writer
+publishing an unprovenanced pointer, and every pointer writer publishes a build
+it records as built here or re-publishes the pointer it read. The purge gate does not compare project ids: serve's
 `index-project-mismatch` gate covers serving.
 
 #### T-20 — A body file shared across two revisions is served past the status gate (Information disclosure, **Critical** — closed in 0.1.0.dev5)

@@ -135,9 +135,10 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   remedy saying the index may still be served, without running the purge. This is
   wire-visible: both report `failed: true`, where the apply reported a benign
   `untrusted-source-index` or published a purge of a source it never verified. A
-  pointer swapped between the gate's read and the purge's own needs a concurrent
-  same-UID writer publishing an unprovenanced pointer, and the daemon publishes
-  only provenanced builds, so that residual is closed by premise. Core 0.6.0
+  pointer swapped between the gate's read and the use case's read needs a
+  concurrent writer publishing an unprovenanced pointer, and every pointer writer
+  publishes a build it records as built here or re-publishes the pointer it read,
+  so that residual is closed by premise. Core 0.6.0
   carries both. A skipped purge can leave the stale build served after upgrading,
   and as for #1235 `theurian index status` cannot show it, so every installation
   that ran a withdrawal-replaying `theurian migrate apply` under 0.6.0 and has
