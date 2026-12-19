@@ -24,6 +24,7 @@ from the probe.
 from __future__ import annotations
 
 import asyncio
+import errno
 import importlib.util
 import os
 import platform
@@ -75,8 +76,10 @@ from theurian.security.env_file import (
     contains_shadowing_assignment,
     merge_env_file,
 )
+from theurian.security.existence import exists, is_dir, is_file, is_symlink
 from theurian.security.no_follow import (
     is_a_symbolic_link_refusal,
+    open_for_reading_without_following_a_link,
     write_text_without_following_a_link,
 )
 from theurian.security.paths import is_world_accessible
@@ -382,16 +385,19 @@ def probe_data_directory(context: SetupContext) -> SetupStep:
     create (SEC-18): what is there is somebody's file, and ``missing`` is the
     status that would have setup act on it.
 
-    **The symlink arm goes ahead of ``exists()``, scoped to the two shapes that
+    **The symlink arm goes ahead of ``exists()``, scoped to the shapes that
     crash ``apply`` (#362, round-one adjudication (A) -> (B)).** A dangling link
-    and a self-referential one both make ``exists()`` and ``is_dir()`` catch
-    ``OSError`` (``ENOENT``/``ELOOP``) and answer ``False`` -- measured -- so
-    without this arm the step would report ``missing`` over a name that is very
-    much occupied, and ``apply_data_directory``'s ``mkdir(parents=True,
-    exist_ok=True)`` would then raise ``FileExistsError``: ``exist_ok``
-    suppresses the error only for a real directory already at the path, not for
-    a link sitting in its place. ``directory.is_symlink() and not
-    directory.exists()`` is exactly those two shapes and nothing wider.
+    and a self-referential one make the bare ``directory.exists()`` answer
+    ``False`` (``ENOENT``/``ELOOP``) -- measured -- and ``apply_data_directory``'s
+    ``mkdir(parents=True, exist_ok=True)`` then raises ``FileExistsError``:
+    ``exist_ok`` suppresses the error only for a real directory at the path, not
+    for a link sitting in its place. The bare call is kept on purpose: the
+    converted :func:`~theurian.security.existence.exists` below would raise on
+    the self-referential link and replace this cure with "Could not check". On
+    CPython 3.14 the bare call also answers ``False`` for a link whose target
+    is unreachable (``EACCES``, ``EIO``, ``ENAMETOOLONG``). That lands in this
+    same arm, which setup never applies, so nothing is created or changed
+    through the link.
 
     **A symlink to a real directory falls through on purpose.** The
     ``is_symlink()`` arms :func:`probe_token` and :func:`probe_token_storage`
@@ -446,7 +452,7 @@ def probe_data_directory(context: SetupContext) -> SetupStep:
     change restores.
     """
     directory = context.data_dir
-    if directory.is_symlink() and not directory.exists():
+    if is_symlink(directory) and not directory.exists():
         return SetupStep(
             step_id=StepId.DATA_DIRECTORY,
             status=StepStatus.CONFLICTING,
@@ -457,7 +463,7 @@ def probe_data_directory(context: SetupContext) -> SetupStep:
                 f"aside; setup then creates the directory with mode 0700."
             ),
         )
-    if not directory.exists():
+    if not exists(directory):
         return SetupStep(
             step_id=StepId.DATA_DIRECTORY,
             status=StepStatus.MISSING,
@@ -576,7 +582,7 @@ def probe_token(context: SetupContext) -> SetupStep:
     ``satisfied``.
     """
     path = context.auth_dir / TOKEN_KEY
-    if path.is_symlink():
+    if is_symlink(path):
         return SetupStep(
             step_id=StepId.TOKEN,
             status=StepStatus.CONFLICTING,
@@ -597,7 +603,7 @@ def probe_token(context: SetupContext) -> SetupStep:
         # would report an absent token over a planted one (#586) -- and before the
         # `read_text` below, which would wait on it.
         return planted
-    if not path.is_file():
+    if not is_file(path):
         return SetupStep(
             step_id=StepId.TOKEN,
             status=StepStatus.MISSING,
@@ -761,7 +767,7 @@ def probe_token_storage(context: SetupContext) -> SetupStep:
     # preference: `MISSING` is the status that makes setup *act*, and acting here
     # means writing the token, which is the operation the store declines. The
     # remedy is a person removing a link they did not create.
-    if path.is_symlink():
+    if is_symlink(path):
         return SetupStep(
             step_id=StepId.TOKEN_STORAGE,
             status=StepStatus.CONFLICTING,
@@ -780,7 +786,7 @@ def probe_token_storage(context: SetupContext) -> SetupStep:
         # The same ordering :func:`probe_token` records, and for the same reason:
         # `is_file()` reports a named pipe as an absent token (#586).
         return planted
-    if not path.is_file():
+    if not is_file(path):
         return SetupStep(
             step_id=StepId.TOKEN_STORAGE,
             status=StepStatus.MISSING,
@@ -925,7 +931,7 @@ def probe_env_reference(context: SetupContext) -> SetupStep:
     the failure this step inherits and does not close.
     """
     path = context.env_file
-    if not path.is_file():
+    if not exists(path, follow_symlinks=False):
         return SetupStep(
             step_id=StepId.ENV_REFERENCE,
             status=StepStatus.MISSING,
@@ -937,6 +943,16 @@ def probe_env_reference(context: SetupContext) -> SetupStep:
     try:
         content = _read_env_file(path)
         current = contains_current_block(content, context.data_dir)
+    except (IrregularArtefactError, OSError) as exc:
+        shape = _refused_env_shape(exc)
+        if shape is None:
+            raise
+        return SetupStep(
+            step_id=StepId.ENV_REFERENCE,
+            status=StepStatus.CONFLICTING,
+            summary=f"{path} is {shape}, not the env file Theurian writes.",
+            detail=_env_refusal(path, context.data_dir, shape),
+        )
     except MalformedEnvBlockError as exc:
         # Not a difference setup can resolve: the markers are what tells it
         # which lines are its own. Reported as a conflict, which is never
@@ -1005,11 +1021,37 @@ def _read_env_file(path: Path) -> str:
     back as a newline that splits the assignment in two. Measured on a CRLF file
     through the real ``SetupService``: two ``\\r`` bytes in, zero out.
 
-    **Through the bounded reader since #586**, which is what keeps a named pipe
-    at ``<data_dir>/env`` from holding this read for a writer that never comes.
-    ``newline=""`` is forwarded, so the byte-for-byte promise above is unchanged.
+    **Refuses a link and every non-regular shape**, as the writer and
+    ``auth rotate``'s reader do (#1042): a link is not read through, and a named
+    pipe at ``<data_dir>/env`` does not hold this read for a writer that never
+    comes.
     """
-    return read_text_from_a_regular_file(path, newline="")
+    fd = open_for_reading_without_following_a_link(path)
+    try:
+        handle = os.fdopen(fd, encoding="utf-8", newline="")
+    except BaseException:
+        os.close(fd)  # fdopen refuses a directory without taking the descriptor
+        raise
+    with handle:
+        return handle.read()
+
+
+def _refused_env_shape(exc: OSError) -> str | None:
+    if isinstance(exc, IrregularArtefactError):
+        return exc.shape
+    if exc.errno == errno.EISDIR:
+        return "a directory"
+    return "a symbolic link" if is_a_symbolic_link_refusal(exc) else None
+
+
+def _env_refusal(path: Path, data_dir: Path, shape: str) -> str:
+    return (
+        f"{path} is {shape}, not the env file Theurian writes, so the block was not "
+        f"written and nothing outside {data_dir} was touched. `ls -ld {path}` "
+        f"shows what is at the path now. Remove it and run `theurian setup` again; "
+        f"something with write access to {data_dir} put it there, so check "
+        f"that directory's permissions (it should be 0700)."
+    )
 
 
 def apply_env_reference(context: SetupContext) -> None:
@@ -1044,8 +1086,6 @@ def apply_env_reference(context: SetupContext) -> None:
     """
     path = context.env_file
     path.parent.mkdir(parents=True, exist_ok=True, mode=_DATA_DIR_MODE)
-    existing = _read_env_file(path) if path.is_file() else None
-    merged = merge_env_file(existing, context.data_dir)
     # 0600 from the moment it is created: the file names the token's location,
     # and its whole purpose is to be sourced by its owner alone. `newline=""` is
     # what the writer already passes, for the reason `_read_env_file` passes it:
@@ -1059,6 +1099,8 @@ def apply_env_reference(context: SetupContext) -> None:
     # the open with no bound. The shared writer carries both flags and asks the
     # descriptor its shape, and it takes the same creation mode.
     try:
+        existing = _read_env_file(path) if exists(path, follow_symlinks=False) else None
+        merged = merge_env_file(existing, context.data_dir)
         write_text_without_following_a_link(path, merged, mode=_SECRET_FILE_MODE)
     except (IrregularArtefactError, OSError) as exc:
         # The refusal is graded here rather than left to the runner's
@@ -1066,23 +1108,10 @@ def apply_env_reference(context: SetupContext) -> None:
         # measured as `OSError: [Errno 62] Too many levels of symbolic links`,
         # a sentence naming nothing an operator can do. A `SecurityError` reaches
         # the same recorder with a cure in it.
-        shape = (
-            exc.shape
-            if isinstance(exc, IrregularArtefactError)
-            else "a symbolic link"
-            if is_a_symbolic_link_refusal(exc)
-            else None
-        )
+        shape = _refused_env_shape(exc)
         if shape is None:
             raise
-        msg = (
-            f"{path} is {shape}, not the env file Theurian writes, so the block was not "
-            f"written and nothing outside {context.data_dir} was touched. `ls -ld {path}` "
-            f"shows what is at the path now. Remove it and run `theurian setup` again; "
-            f"something with write access to {context.data_dir} put it there, so check "
-            f"that directory's permissions (it should be 0700)."
-        )
-        raise SecurityError(msg) from exc
+        raise SecurityError(_env_refusal(path, context.data_dir, shape)) from exc
     # Re-asserted, because the mode above is ANDed with the umask and because a
     # file an earlier version created keeps whatever mode it was given. Safe to
     # follow: the write above has just refused every non-regular shape and every
@@ -1353,7 +1382,7 @@ def probe_project_layout(context: SetupContext) -> SetupStep:
             status=StepStatus.NOT_APPLICABLE,
             summary="Not inside a Git repository.",
         )
-    missing = [name for name in _REQUIRED_PROJECT_DIRS if not (directory / name).is_dir()]
+    missing = [name for name in _REQUIRED_PROJECT_DIRS if not is_dir(directory / name)]
     if missing:
         # No `paths`: `init` creates these, not setup. The summary already names
         # every directory that is absent, so nothing a reader needs is lost by
@@ -1444,7 +1473,7 @@ def probe_gitignore(context: SetupContext) -> SetupStep:
     # links", `git check-ignore .theurian/state/` exits 1, and one `git add -A`
     # then tracks `.theurian/`), so the file this step was reading is not the
     # file Git reads. Its own verdict was the most confident thing in the report.
-    if gitignore.is_symlink():
+    if is_symlink(gitignore):
         return SetupStep(
             step_id=StepId.GITIGNORE,
             status=StepStatus.MISSING,
@@ -1460,7 +1489,7 @@ def probe_gitignore(context: SetupContext) -> SetupStep:
             action=GITIGNORE_LINK_REMEDY.format(path=gitignore),
             critical=False,
         )
-    if not gitignore.is_file():
+    if not is_file(gitignore):
         return _gitignore_missing(
             f"{gitignore} does not exist, so nothing ignores the derived artifacts."
         )
@@ -1904,7 +1933,7 @@ def probe_initial_index(context: SetupContext) -> SetupStep:
                 "prints why."
             ),
         )
-    built = ProjectPaths.of(root).database_for(state_hash).exists()
+    built = exists(ProjectPaths.of(root).database_for(state_hash))
     return SetupStep(
         step_id=StepId.INITIAL_INDEX,
         status=StepStatus.NOT_APPLICABLE,

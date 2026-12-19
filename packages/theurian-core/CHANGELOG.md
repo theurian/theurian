@@ -287,6 +287,12 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   [#1162](https://github.com/theurian/theurian/issues/1162) records as the
   interpreter's recursion limit rather than a ceiling of Core's.
 
+- **BREAKING — `env-reference` refuses a symbolic link at `<data_dir>/env`**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). 0.6.0 read through
+  one to a file holding the current block and converged (`satisfied`, exit 0).
+  Now `conflicting`: exit 5 at consent, or `degraded` with `--approve-conflicts`.
+  Cure: "Remove it and run `theurian setup` again". More under *Fixed*, below.
+
 - **On the paths below, a symbolic-link loop is now an error, not "not there",
   on every Python version**
   ([#1042](https://github.com/theurian/theurian/issues/1042)). The paths are the
@@ -1083,6 +1089,41 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     could not be proved to stay inside the working tree. They had claimed only
     the last, as any path under `.theurian/`: false for a review record, which
     exits 1, and silent on the migration refusals, which exit 4.
+
+- **On Python 3.14, `theurian setup`, `setup --dry-run` and `doctor` read a path
+  the OS would not answer for as absent; seven steps now answer "Could not check
+  `<step>`.", as on 3.13**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). `data-directory`,
+  `token`, `token-storage`, `env-reference`, `project-layout` and `gitignore`
+  answered `missing`, `initial-index` "No knowledge state built yet", for
+  example with the data directory, `auth/`, `.theurian` or `.theurian/state` at
+  mode `000`, an over-long data-directory name, or an I/O error; `token`,
+  `token-storage` and `gitignore` were `satisfied` through a link whose `lstat`
+  failed. Setup then replaced an unreadable token (the token entry above). With
+  `<data_dir>/env`'s `stat` failing, the apply rewrote it as the Theurian block
+  alone; it now keeps its other lines (3.13 raised), or raises if `lstat` fails
+  too. Only installations running Core on Python 3.14 were affected; 0.6.0 does
+  not list 3.14 in its classifiers, and this is part of #1042's 3.14 support.
+
+- **`theurian setup`, `setup --dry-run` and `doctor` now refuse a symbolic link,
+  a named pipe or a directory at `<data_dir>/env`, on Python 3.13 and 3.14**
+  ([#1042](https://github.com/theurian/theurian/issues/1042)). For any link
+  (for example to a file, dangling, self-referential, to a named pipe or a
+  directory, or into a directory Core cannot search), a pipe or a directory,
+  `env-reference` answers `conflicting`, "`<path>` is a symbolic link, not the
+  env file Theurian writes." (or a named pipe, or a directory), with the cure in
+  its detail and the apply's error: `ls -ld <path>`, remove it, run `theurian
+  setup`. 0.6.0 answered "does not exist", or read through a link to a file:
+  `satisfied` if it held the current block, else `missing`; on 3.13 a link into
+  an unsearchable directory gave "Could not check env-reference."
+  (`PermissionError`, no cure). Its apply failed on a named pipe ("Device not
+  configured") and a directory (`IsADirectoryError`). **Such a shape now stops
+  `setup` at consent (exit 5) before anything applies**, where 0.6.0 ran steps
+  1–6, minting the token, and halted at step 7 (exit 1); the current-block link
+  converged (exit 0), and the 3.13 case already stopped at consent. With
+  `--approve-conflicts` it leaves the step and ends `degraded`. On 3.13 too, the
+  seven steps above answer "Could not check `<step>`." for a self-referential
+  link above the path or at `.theurian/state`, not an absent answer.
 
 ## [0.6.0] - 2026-12-02
 

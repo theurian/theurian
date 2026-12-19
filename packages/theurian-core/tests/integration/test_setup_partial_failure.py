@@ -723,14 +723,18 @@ def test_a_symlinked_env_declaration_is_refused_rather_than_written_through(
     per-user data directory, and #371 already refuses a link at the token's own
     name one directory over.
 
-    What is asserted now is the refusal and its blast radius: the step fails, the
-    target keeps only the line it already had, and the link itself does not move.
+    What is asserted now is the refusal and its blast radius: the run stops at
+    consent before anything applies, the target keeps only the line it already
+    had, and the link itself does not move. The probe refuses the link since
+    #1042 1d-4 and no longer reads through it, so the refusal that used to be
+    the apply's failing step (HALTED, after the token was minted) now reaches the
+    operator at ``setup --dry-run`` and ``doctor`` with the same cure.
     The last of those is measured on ``lstat`` for the reason the old test gave
     -- a write through the link would leave the link's own inode untouched, so
     only ``lstat`` can tell "refused" from "followed".
 
     The chmod refusal is kept from the previous fixture, and it is now the
-    control rather than the mechanism: the write refuses *before* it, so a run
+    control rather than the mechanism: the refusal comes *before* it, so a run
     that reached the ``chmod`` at all would mean the link had been followed.
 
     #47's own property -- a write that lands on a link's target is disclosed as a
@@ -750,8 +754,13 @@ def test_a_symlinked_env_declaration_is_refused_rather_than_written_through(
     report = SetupService(context).run(SetupRequest())
 
     failed = report.step(StepId.ENV_REFERENCE)
-    assert report.state is SetupState.HALTED, "the env-reference step is critical"
-    assert failed is not None and failed.outcome is StepOutcome.FAILED
+    assert report.state is SetupState.AWAITING_CONSENT, (
+        "a refused shape stops the run before any apply"
+    )
+    assert failed is not None
+    assert failed.status is StepStatus.CONFLICTING
+    assert failed.outcome is StepOutcome.NOT_ATTEMPTED
+    assert not (context.auth_dir / TOKEN_KEY).exists(), "no step applied, so no token was minted"
     written = target.read_text(encoding="utf-8")
     assert env_block(context.data_dir) not in written, (
         "the apply wrote the managed block through the link and out of the data "

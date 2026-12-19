@@ -6,8 +6,7 @@ unreadable or over-long path then reads as absent: ``project list`` at
 ``count: 0``, a skipped FR-K5 check. A site either asks
 :mod:`theurian.security.existence` -- whose calls are ``Name`` calls and so
 outside this population -- or holds a row in :data:`ALLOWED` saying why
-``False`` on ``EACCES``/``ENAMETOOLONG``/``ELOOP``/``EIO`` is right there, or
-which later cluster owes the conversion. Each cluster deletes its deferral rows.
+``False`` on ``EACCES``/``ENAMETOOLONG``/``ELOOP``/``EIO`` is right there.
 
 **Key.** A member is an ``ast.Call`` whose ``func`` is an ``Attribute`` named in
 :data:`PATH_PREDICATES`, a call spelled ``os.path.<p>``, ``posixpath.<p>`` or
@@ -119,10 +118,7 @@ def violations(produced: set[Key], allowed: dict[Key, str]) -> list[str]:
     ]
 
 
-_1D: Final = "deferred: #1042 cluster 1d"
-
-#: Site reasons for the sites a cluster kept, then one deferral per site whose
-#: file a later cluster owns.
+#: One reason per site that keeps a bare predicate.
 ALLOWED: Final[dict[Key, str]] = {
     ("application/project_service.py", "initialize_project", "exists", 1): (
         "It is only an occupant check before the `mkdir`. A `False` on EACCES, "
@@ -285,23 +281,45 @@ ALLOWED: Final[dict[Key, str]] = {
         "`_publish` untyped, which `okf_commands.py`'s `except OSError` arm words as a "
         "failed write."
     ),
-    ("application/setup_steps.py", "_is_runnable_absolute_path", "is_file", 1): _1D,
-    ("application/setup_steps.py", "apply_env_reference", "is_file", 1): _1D,
-    ("application/setup_steps.py", "probe_data_directory", "exists", 1): _1D,
-    ("application/setup_steps.py", "probe_data_directory", "exists", 2): _1D,
-    ("application/setup_steps.py", "probe_data_directory", "is_dir", 1): _1D,
-    ("application/setup_steps.py", "probe_data_directory", "is_symlink", 1): _1D,
-    ("application/setup_steps.py", "probe_env_reference", "is_file", 1): _1D,
-    ("application/setup_steps.py", "probe_gitignore", "is_file", 1): _1D,
-    ("application/setup_steps.py", "probe_gitignore", "is_symlink", 1): _1D,
-    ("application/setup_steps.py", "probe_initial_index", "exists", 1): _1D,
-    ("application/setup_steps.py", "probe_migrations", "is_dir", 1): _1D,
-    ("application/setup_steps.py", "probe_project_layout", "is_dir", 1): _1D,
-    ("application/setup_steps.py", "probe_serving_profile", "is_file", 1): _1D,
-    ("application/setup_steps.py", "probe_token", "is_file", 1): _1D,
-    ("application/setup_steps.py", "probe_token", "is_symlink", 1): _1D,
-    ("application/setup_steps.py", "probe_token_storage", "is_file", 1): _1D,
-    ("application/setup_steps.py", "probe_token_storage", "is_symlink", 1): _1D,
+    ("application/setup_steps.py", "_is_runnable_absolute_path", "is_file", 1): (
+        "A `False` is a refusal: `probe_core` publishes `core-present` CONFLICTING, which "
+        "`_blocking_conflicts` aborts on, so setup writes nothing. ELOOP -> `False` is this "
+        "function's recorded contract. The shipped `_executable()` passes a path that "
+        "`shutil.which` has just stat'ed (or the running process's own `argv[0]`), "
+        "so EACCES, ENAMETOOLONG or EIO here is a race. "
+        'Re-measured at b33aa611: 3.14 says "Could not determine an absolute path" where '
+        '3.13 said "Could not check core-present.", and both abort.'
+    ),
+    ("application/setup_steps.py", "probe_data_directory", "exists", 1): (
+        "It is reached only when `lstat` found a link at the data-dir path, and the arm is "
+        "for a link that does not resolve: ENOENT (dangling) and ELOOP (self-referential) "
+        "are the shapes that crash `apply_data_directory`'s `mkdir` (#362), and a raising "
+        'probe would replace that cure with "Could not check". A `False` on EACCES, '
+        "ENAMETOOLONG or EIO through the link's target lands in the same CONFLICTING arm, "
+        "which setup never applies. Re-measured at b33aa611 (`link-to-eacces-target`)."
+    ),
+    ("application/setup_steps.py", "probe_data_directory", "is_dir", 1): (
+        "It is reached only after the converted `exists` stat'ed the same path without "
+        "error, so a non-ENOENT errno here is a race. A `False` publishes CONFLICTING "
+        '"exists but is not a directory", which setup never applies.'
+    ),
+    ("application/setup_steps.py", "probe_migrations", "is_dir", 1): (
+        "It is reached only once `check_migrations` returned without a failure. The "
+        "checker's `load_migrations` stats this directory errno-graded, refusing EACCES, "
+        "ELOOP and EIO as `MigrationsDirectoryUnreadableError` (measured on both "
+        "interpreters), so the step publishes MISSING first and a non-ENOENT errno here "
+        'is a race. A `False` only chooses "No migrations directory yet." over "0 '
+        'migration(s) parse and validate."; the step has no apply. Re-measured at '
+        "b33aa611 (`eio-after-the-checker`)."
+    ),
+    ("application/setup_steps.py", "probe_serving_profile", "is_file", 1): (
+        "It is reached only after `load_serving_profile` returned. That loader's `lstat` "
+        'answers FileNotFoundError as "no profile" and raises every other OSError as '
+        "`UnreadableServingProfileError`, which this probe publishes CONFLICTING (measured: "
+        "EACCES, ELOOP and EIO on both interpreters), so a non-ENOENT errno here is a "
+        "race. A `False` publishes NOT_APPLICABLE with the ceiling the loader just read; "
+        "the step has no apply. Re-measured at b33aa611 (`eio-after-the-load`)."
+    ),
     (
         "infrastructure/sqlite/connection.py",
         "WriteLockUnusableError.__init__",
@@ -458,7 +476,7 @@ def test_the_key_spells_qualnames_and_counts_ordinals_in_source_order() -> None:
 def test_a_row_the_source_no_longer_produces_is_flagged() -> None:
     stale: Key = ("planted.py", "gone", "exists", 1)
 
-    assert violations(set(), {stale: _1D}) == [f"stale row: {stale}"]
+    assert violations(set(), {stale: "a reason"}) == [f"stale row: {stale}"]
 
 
 @pytest.mark.parametrize("reason", ["", "   "], ids=["empty", "whitespace"])

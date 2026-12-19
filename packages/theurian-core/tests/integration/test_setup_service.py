@@ -10,6 +10,7 @@ amount of ``HOME`` redirection prevents.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -61,6 +62,8 @@ from theurian.security.env_file import TOKEN_KEY
 from theurian.security.tokens import MIN_TOKEN_LENGTH
 
 pytestmark = pytest.mark.integration
+
+_CANNOT_BE_REFUSED_BY_A_MODE = sys.platform == "win32" or os.geteuid() == 0
 
 
 @pytest.fixture
@@ -1788,21 +1791,28 @@ def _halt_on_env_reference(tmp_path: Path) -> tuple[SetupContext, SetupReport]:
 
     ``DATA_DIRECTORY`` is pre-converged at 0700, so `token` and `token-storage`
     both apply and mint ``auth/mcp-token`` before the run reaches step 7. The env
-    file is created as a *directory*: a directory is not ``is_file()``, so the
-    merge #128 added reads nothing and produces a fresh block, and the
-    ``open(path, "w")`` that writes it raises ``IsADirectoryError`` -- a real
-    critical failure from a shipped step, not an injected fake one. Verified
-    against the merged code, because a fixture that stopped raising would leave
-    every halt assertion below running on a converged run. ``env-reference`` is
-    step 7, ahead of
-    ``daemon-service`` step 8, so the run halts before any service registration:
-    the fixture's fake service is never installed and nothing touches a real
-    service manager.
+    file is a regular file at mode 0o400 holding one line of the user's own: the
+    probe reads it and answers ``missing`` (no block yet), and the write that
+    merges the block in is refused with ``PermissionError`` -- a real critical
+    failure from a shipped step, not an injected fake one. Verified against the
+    merged code, because a fixture that stopped raising would leave every halt
+    assertion below running on a converged run.
+
+    The vehicle is a mode and not a directory at the env file: since #1042 1d-4
+    the probe grades a directory, a link or a pipe there ``conflicting``, so the
+    run stops at consent before anything applies and never reaches a halt.
+    ``env-reference`` is step 7, ahead of ``daemon-service`` step 8, so the run
+    halts before any service registration: the fixture's fake service is never
+    installed and nothing touches a real service manager. Skipped as root, which
+    no mode refuses.
     """
+    if _CANNOT_BE_REFUSED_BY_A_MODE:
+        pytest.skip("chmod denies nothing to root")
     context = _with(tmp_path)
     context.data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     context.data_dir.chmod(0o700)
-    context.env_file.mkdir()
+    context.env_file.write_text("MY_OWN_SETTING=1\n", encoding="utf-8")
+    context.env_file.chmod(0o400)
 
     report = _service(context).run(SetupRequest())
     return context, report
@@ -1885,7 +1895,7 @@ def test_a_halted_report_carries_the_reason_the_run_stopped(tmp_path: Path) -> N
 
     failed = report.step(StepId.ENV_REFERENCE)
     assert failed is not None
-    assert "IsADirectoryError" in failed.detail, "the failed step has to carry the reason"
+    assert "PermissionError" in failed.detail, "the failed step has to carry the reason"
 
     assert f"{StepId.ENV_REFERENCE.value}: {failed.detail}" in report.warnings, (
         "the warning names the step that stopped the run and why it stopped"
@@ -2034,7 +2044,7 @@ def test_a_halted_report_never_carries_the_token_value(
     _emit(payload, as_json=False)
     rendered = capsys.readouterr().out
     assert str(context.auth_dir / TOKEN_KEY) in rendered, "changedPaths has to be rendered"
-    assert "IsADirectoryError" in rendered, "and the steps, which is where a leak would land"
+    assert "PermissionError" in rendered, "and the steps, which is where a leak would land"
     assert token_value not in rendered, (
         "and the same holds of the text rendering, which is what `theurian setup` "
         "prints when --json is not passed"

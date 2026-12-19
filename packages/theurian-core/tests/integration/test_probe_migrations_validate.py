@@ -343,9 +343,9 @@ def test_a_theurian_directory_that_denies_traversal_is_a_refusal_the_step_report
 ) -> None:
     """The third split, and the one the gate did not merely get wrong but *escaped*.
 
-    ``is_dir()`` raises ``PermissionError`` on ``EACCES`` -- pathlib ignores
-    ``ENOENT``, ``ENOTDIR``, ``EBADF`` and ``ELOOP``, and not this -- so the
-    exception was raised *before* the checker ran, outside the
+    On CPython 3.13 ``is_dir()`` raised ``PermissionError`` on ``EACCES`` --
+    pathlib ignored ``ENOENT``, ``ENOTDIR``, ``EBADF`` and ``ELOOP``, and not
+    this -- so the exception was raised *before* the checker ran, outside the
     ``_MIGRATION_REFUSALS`` net the composition root wraps the load in. It
     reached the reader through ``SetupService._probe`` as CONFLICTING "Could not
     check migrations-valid", which stops setup to ask for consent, on a tree
