@@ -1026,9 +1026,13 @@ def _read_env_file(path: Path) -> str:
     pipe at ``<data_dir>/env`` does not hold this read for a writer that never
     comes.
     """
-    with os.fdopen(
-        open_for_reading_without_following_a_link(path), encoding="utf-8", newline=""
-    ) as handle:
+    fd = open_for_reading_without_following_a_link(path)
+    try:
+        handle = os.fdopen(fd, encoding="utf-8", newline="")
+    except BaseException:
+        os.close(fd)  # fdopen refuses a directory without taking the descriptor
+        raise
+    with handle:
         return handle.read()
 
 

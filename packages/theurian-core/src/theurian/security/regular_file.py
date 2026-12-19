@@ -130,9 +130,8 @@ def read_text_from_a_regular_file(path: Path) -> str:
     hands back, and a regular file is exactly what passes the check -- measured,
     an 8 GiB sparse file at a pointer path read for 15 seconds and took 16 GB of
     resident memory before it returned. Every caller today reads a file Theurian
-    itself writes and keeps small (the two state pointers and the ingestion
-    manifest), so no cap is imposed and none is claimed; a caller that
-    reads something an author controls wants
+    itself writes and keeps small, so no cap is imposed and none is claimed; a
+    caller that reads something an author controls wants
     ``security/paths.py::read_source_file`` instead, which carries SEC-8's
     ``MAX_SOURCE_FILE_BYTES``.
 
