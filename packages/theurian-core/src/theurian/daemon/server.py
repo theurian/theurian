@@ -24,7 +24,7 @@ from mcp.server import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import INVALID_REQUEST, ErrorData, JSONRPCError
 from starlette.applications import Starlette
-from starlette.datastructures import Headers
+from starlette.datastructures import URL, Headers
 from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -235,6 +235,13 @@ class DaemonConfig:
             raise ValueError(msg)
 
 
+def _unauthenticated(scope: Scope) -> bool:
+    """The bearer gate's exemption, shared with :class:`PreParseScan` so the two
+    cannot disagree: ``URL.path`` drops tab, CR and LF, so ``/health%0A`` is
+    exempt where a ``scope["path"]`` compare would not be."""
+    return URL(scope=scope).path in UNAUTHENTICATED_PATHS
+
+
 class BearerAuthMiddleware(BaseHTTPMiddleware):
     """Requires a bearer token on everything except ``/health``.
 
@@ -251,7 +258,7 @@ class BearerAuthMiddleware(BaseHTTPMiddleware):
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        if request.url.path in UNAUTHENTICATED_PATHS:
+        if _unauthenticated(request.scope):
             return await call_next(request)
 
         presented = extract_bearer(request.headers.get(AUTHORIZATION_HEADER))
@@ -304,12 +311,21 @@ def _declared_over_cap(scope: Scope) -> bool:
 
 
 class PreParseScan:
-    """Answers a POST body to ``/mcp`` that
+    """Answers an authenticated POST body that
     :func:`~theurian.daemon.body_scan.scan` refuses before the mounted MCP app
     parses it (#1256, #1257).
 
-    Mounted inside :class:`BearerAuthMiddleware`, so no unauthenticated body is
-    read. A body whose ``content-length`` declares past
+    Mounted inside :class:`BearerAuthMiddleware`, it skips what that gate
+    exempts, so it reads no unauthenticated body, and scans every other POST
+    whatever its path; no exempt path matches the SDK's route. A refused body
+    to an unknown path therefore gets the scan's ``400``, not the router's
+    ``404``, by decision: the refusal discloses nothing, the read is bounded by
+    the same cap, and a guard with no route predicate cannot disagree with the
+    router. An exact ``/mcp`` compare did: Starlette's ``^/mcp$`` also matches
+    ``/mcp%0A`` and routes on the path after ``root_path``, and both reached
+    the SDK's parse unscanned.
+
+    A body whose ``content-length`` declares past
     :data:`MAX_REQUEST_BODY_BYTES` is passed on unread, and one that only
     arrives past it is replayed as it came, so the SDK's
     ``RequestBodyLimitMiddleware`` still gives either the ``413``. A refusal is
@@ -333,7 +349,7 @@ class PreParseScan:
         if (
             scope["type"] != "http"
             or scope["method"] != "POST"
-            or scope["path"] != _MCP_PATH
+            or _unauthenticated(scope)
             or _declared_over_cap(scope)
         ):
             await self._app(scope, receive, send)
