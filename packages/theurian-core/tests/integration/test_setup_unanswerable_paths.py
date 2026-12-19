@@ -1,7 +1,8 @@
 """A path the OS will not answer about is not an absent one (#1042 1d-4).
 
-CPython 3.14's ``Path.is_file``/``is_dir``/``exists``/``is_symlink`` stopped swallowing
-every ``OSError``, so a refused ``stat`` read as ``MISSING``, the status setup acts on.
+CPython 3.14's ``Path.is_file``/``is_dir``/``exists``/``is_symlink`` answer ``False`` for
+every ``OSError`` (3.13 re-raised all but ``ENOENT``, ``ENOTDIR``, ``EBADF`` and ``ELOOP``),
+so a refused ``stat`` read as ``MISSING``, the status setup acts on.
 The env file adds the link, pipe and directory cases. A new file because
 ``test_setup_env_file.py`` is over 800 lines. Mode-based cases skip as root.
 """
