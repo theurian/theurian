@@ -1068,6 +1068,12 @@ The derivation also couples this daemon's per-request memory ceiling to a
 raises every row above by three times as much, and then by up to four times that
 again for a body carrying one astral character — which is recorded on
 `MAX_REQUEST_BODY_BYTES` because nothing at the `security/paths.py` end says so.
+*Amended 2026-12-19 (#1042 c3): that clause understates the rise. Raising
+`MAX_SOURCE_FILE_BYTES` by Δ raises `MAX_REQUEST_BODY_BYTES` by 3Δ and the
+per-request ceiling by up to 24Δ, at the 8.00x worst the addendum below
+measures over single-large-leaf bodies on both interpreters, not the 12Δ the
+clause gives. A body of many small values rises further
+([#1256](https://github.com/theurian/theurian/issues/1256)).*
 The *number* of concurrent arrivals is bounded
 nowhere in-process; that is T-6's recorded deferral, and the figures are on
 [#26](https://github.com/theurian/theurian/issues/26#issuecomment-5661638879).

@@ -135,9 +135,12 @@ UNAUTHENTICATED_PATHS: Final = frozenset({"/health"})
 #: wire bytes, nor a function of the body alone.** Up to three terms are live
 #: while one at-cap request is in flight: the transport's buffers, the parse,
 #: and ``jsonschema``'s render of the instance on refusal paths. *Which* of them
-#: exist depends on the path the request takes, not on how big it is, and one
-#: expression bounds all three -- a maximum rather than a sum, because the
-#: parse's transient buffers are freed before ``jsonschema`` renders anything::
+#: exist depends on the path the request takes, not on how big it is. For the
+#: single-large-leaf bodies ADR-0031 records, one expression bounds all three
+#: (a body of many small values is not bounded by it:
+#: https://github.com/theurian/theurian/issues/1256) -- a maximum rather than a
+#: sum, because the parse's transient buffers are freed before ``jsonschema``
+#: renders anything::
 #:
 #:     peak = max(
 #:         2*wire + parse_peak,                          # while it parses
