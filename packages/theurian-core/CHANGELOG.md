@@ -523,8 +523,8 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   limit before the SDK parses it**
   ([#1256](https://github.com/theurian/theurian/issues/1256),
   [#1257](https://github.com/theurian/theurian/issues/1257); ADR-0031
-  Amendment 2). `daemon/body_scan.py` reads the raw bytes of each authenticated
-  POST within the body cap and refuses:
+  Amendment 2). `daemon/body_scan.py` reads the raw bytes of every POST the
+  bearer check passes, whatever its path, within the body cap, and refuses:
   - more than 201,024 opening brackets, commas and strings together
     (`2 × MAX_PARAMS_NODES + 1024`);
   - nesting deeper than 34 levels (`MAX_PARAMS_NESTING + 2`), the body depth at
@@ -537,8 +537,11 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   `{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Request refused before parsing: …"}}`.
   The message names only the limit and its value, carries no byte of the body,
   and is the same wherever the limit was passed; a refused body opens no
-  session. A top-level member of more than 100,000 values, which 0.6.0 admitted
-  and handed to the tool, is now refused. Not BREAKING. Inside
+  session. A refused body sent to a path the daemon does not serve gets this
+  400 rather than a 404. The bearer check exempts `/health`, so an
+  unauthenticated POST there is read and scanned too, up to the same cap. A
+  top-level member of more than 100,000 values, which 0.6.0 admitted and handed
+  to the tool, is now refused. Not BREAKING. Inside
   `params.arguments`, values and nesting past these limits were refused already,
   after the parse, as an `isError` tool result, and now get the error above
   instead; a body past `_unbounded`'s own limits and within these still gets

@@ -1354,8 +1354,10 @@ leaf, the `query` argument of a `knowledge.search` call
 >
 > **The decision: a second seat, on the raw bytes, before either parse.**
 > `daemon/body_scan.py`'s `scan` runs in `daemon/server.py`'s `PreParseScan`,
-> mounted inside `BearerAuthMiddleware` around the SDK's app, on every POST
-> whose body fits within `MAX_REQUEST_BODY_BYTES`. It refuses a body holding a
+> mounted inside `BearerAuthMiddleware` around the SDK's app, on every POST that
+> middleware passes, whatever its path, whose body fits within
+> `MAX_REQUEST_BODY_BYTES`; that includes an unauthenticated POST to `/health`,
+> the one path the middleware exempts. It refuses a body holding a
 > NUL byte, more than `2 × MAX_PARAMS_NODES + 1024` = 201,024 opening brackets,
 > commas and strings together, nesting deeper than `MAX_PARAMS_NESTING + 2` =
 > 34, or a string, key or value, longer than `MAX_ENVELOPE_STRING_BYTES` =
@@ -1405,18 +1407,22 @@ measured at `20a8152b`, a branch commit of PR #1261, and the others at
 | default | U+007F filler and one U+1F600, at those two positions | 175.1 / 150.2 MiB | refused after the parse, by the render budget |
 | default | ASCII or U+007F filler, one U+0600, one U+1F600, as `params.arguments.query` | 200.07 / 200.07 MiB | refused after the parse, by the render budget |
 | default | 399 strings of U+007F filler and one U+1F600, each exactly 65,536 bytes, in one top-level member | 149.8 / 149.8 MiB | admitted |
-| 2026-07-28 | ASCII filler and one U+1F600, as `params.arguments.query` | 250.07 / 250.08 MiB | admitted by the scan |
-| 2026-07-28 | one U+1F600, an escaped newline, then ASCII filler, the same position | 275.07 / 275.07 MiB | admitted by the scan |
-| 2026-07-28 | 399 strings in `params._meta`, each one U+1F600 then ASCII filler, within 65,536 bytes | 249.49 / 249.49 MiB | admitted by the scan |
+| 2026-07-28 | ASCII filler and one U+1F600, as `params.arguments.query` | 250.07 / 250.08 MiB | admitted by the scan; refused by the SDK's envelope check |
+| 2026-07-28 | one U+1F600, an escaped newline, then ASCII filler, the same position | 275.07 / 275.07 MiB | admitted by the scan; refused by the SDK's envelope check |
+| 2026-07-28 | 399 strings in `params._meta`, each one U+1F600 then ASCII filler, within 65,536 bytes | 249.49 / 249.49 MiB | admitted by the scan; refused by the SDK's envelope check |
 
-The drivers, the mechanism the rows rest on, the accepted residual of 399
-envelope strings, and why no single ceiling is recorded are in T-6's paragraph
-of this date, and are not restated here. **Recorded 2026-12-19, mirroring T-6:
-the 2026-07-28 path's per-request cost was not recorded before this amendment.**
-No figure in Amendment 1 or its addenda names that path or `json.loads`. The
-cost predates PR #1261, since `mcp` 2.3.0, which Core 0.6.0 pins, serves the
-path; measured, and bounded by the body cap, it was graded LOW on PR #1261's
-first review round.
+The 2026-07-28 rows measure a request that stops at that path's envelope check
+after `json.loads`, with its peak taken inside `json.loads`; a fully formed
+2026-07-28 request that reaches dispatch was not measured, and is a deferred
+claim on PR #1261, bounded by the body cap and `_unbounded`. The drivers, the
+mechanism the rows rest on, the accepted residual of 399 envelope strings, why
+the scan has no path predicate, and why no single ceiling is recorded are in
+T-6's paragraph of this date, and are not restated here. **Recorded 2026-12-19,
+mirroring T-6: the 2026-07-28 path's per-request cost was not recorded before
+this amendment.** No figure in Amendment 1 or its addenda names that path or
+`json.loads`. The cost predates PR #1261, since `mcp` 2.3.0, which Core 0.6.0
+pins, serves the path; measured for that population, and bounded by the body
+cap, it was graded LOW on PR #1261's first review round.
 
 What holds the seat, each test stated by what it builds and asserts:
 

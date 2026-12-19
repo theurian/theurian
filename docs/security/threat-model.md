@@ -1604,8 +1604,13 @@ Amendment 2).** The SDK parses a whole body before any of this daemon's MCP
 middleware runs, building every object it describes, and `_unbounded` counts
 only `params.arguments`, so none of the limits above bounded the parse.
 `daemon/body_scan.py`'s `scan`, run by `daemon/server.py`'s `PreParseScan`
-inside `BearerAuthMiddleware`, now reads the raw bytes of every authenticated
-POST that fits within `MAX_REQUEST_BODY_BYTES`. Before the parse, it refuses a
+inside `BearerAuthMiddleware`, now reads the raw bytes of every POST that
+middleware passes, whatever its path, when the body fits within
+`MAX_REQUEST_BODY_BYTES`. That is every authenticated POST, and also an
+unauthenticated POST to `/health`, the one path the middleware exempts: at
+`20a8152b`, a branch commit of PR #1261, such a POST carrying a NUL byte got the
+scan's 400. What reading and scanning a body to the cap costs a caller with no
+token is not measured here. Before the parse, it refuses a
 body holding a NUL byte, more than 201,024 opening brackets, commas and strings
 together (`2 × MAX_PARAMS_NODES + 1024`), nesting deeper than 34
 (`MAX_PARAMS_NESTING + 2`), or a string longer than 65,536 wire bytes
@@ -1614,6 +1619,17 @@ together (`2 × MAX_PARAMS_NODES + 1024`), nesting deeper than 34
 `test_pre_parse_scan_wire.py::test_a_refusal_is_byte_identical_across_positions_and_echoes_nothing`
 posts each limit's body at four or five positions and holds one response body
 across them, without the sentinel each body carries.
+
+**The scan has no path predicate, by decision.** A refused body sent to a path
+the daemon does not serve gets the scan's 400 rather than the router's 404.
+That discloses nothing, its buffering is bounded by the same cap, and a guard
+with no path predicate cannot disagree with the router about which path a
+request is for. An earlier revision on PR #1261's branch scanned only a path
+equal to `/mcp`, and Starlette's `^/mcp$` also matches `/mcp\n`, so
+`POST /mcp%0A` reached the parse unscanned, at 650–678 MiB as measured on that
+pull request's second review round. A non-empty ASGI `root_path`, which only the
+operator sets, was a second face of the same predicate. Deleting the predicate
+closes both; the `root_path` face, being operator-only, is graded LOW.
 
 The SDK parses on two paths. By default it calls `pydantic_core.from_json` on
 the bytes. For a request carrying `MCP-Protocol-Version: 2026-07-28` it calls
@@ -1633,12 +1649,16 @@ were measured at `20a8152b`, a branch commit of PR #1261, and the others at
 | default | U+007F filler and one U+1F600, at those two positions | 175.1 / 150.2 MiB | refused after the parse, by the render budget |
 | default | ASCII or U+007F filler, one U+0600, one U+1F600, as `params.arguments.query` | 200.07 / 200.07 MiB | refused after the parse, by the render budget |
 | default | 399 strings of U+007F filler and one U+1F600, each exactly 65,536 bytes, in one top-level member | 149.8 / 149.8 MiB | admitted |
-| 2026-07-28 | ASCII filler and one U+1F600, as `params.arguments.query` | 250.07 / 250.08 MiB | admitted by the scan |
-| 2026-07-28 | one U+1F600, an escaped newline, then ASCII filler, the same position | 275.07 / 275.07 MiB | admitted by the scan |
-| 2026-07-28 | 399 strings in `params._meta`, each one U+1F600 then ASCII filler, within 65,536 bytes | 249.49 / 249.49 MiB | admitted by the scan |
+| 2026-07-28 | ASCII filler and one U+1F600, as `params.arguments.query` | 250.07 / 250.08 MiB | admitted by the scan; refused by the SDK's envelope check |
+| 2026-07-28 | one U+1F600, an escaped newline, then ASCII filler, the same position | 275.07 / 275.07 MiB | admitted by the scan; refused by the SDK's envelope check |
+| 2026-07-28 | 399 strings in `params._meta`, each one U+1F600 then ASCII filler, within 65,536 bytes | 249.49 / 249.49 MiB | admitted by the scan; refused by the SDK's envelope check |
 
-The 2026-07-28 rows' bodies carry none of the `_meta` keys that path requires,
-so the SDK answers each with `-32602` after parsing it. The drivers are not in
+The 2026-07-28 rows measure one population: a request that stops at that path's
+envelope check after `json.loads`, its bodies carrying none of the `_meta` keys
+the path requires, so the SDK answers each with `-32602`, and its peak is taken
+inside `json.loads`. A fully formed 2026-07-28 request that reaches dispatch was
+not measured; it is a deferred claim on PR #1261, bounded by the body cap and
+`_unbounded`. The drivers are not in
 the tree: #1257's `leaf_where.py` for the position rows and the U+0600 row, PR
 #1261's implementer's `body_peak.py` for the 399-string row, and PR #1261's
 first-round adversarial reviewer's `adv_era_leaf.py` (`modern`, with
@@ -1674,8 +1694,8 @@ follows from the scan running before the SDK chooses a path, read from
 **Recorded 2026-12-19: the 2026-07-28 path's per-request cost was not recorded
 before this paragraph.** No figure in this entry or in ADR-0031 names that path
 or `json.loads`. It is a pre-existing cost, since `mcp` 2.3.0, which Core 0.6.0
-pins, serves the path. Measured, and bounded by the body cap, it was graded LOW
-on PR #1261's first review round.
+pins, serves the path. Measured for the population above, and bounded by the
+body cap, it was graded LOW on PR #1261's first review round.
 
 **Accepted residual: strings outside `params.arguments` are bounded one at a
 time, not in total.** 399 of them at the envelope cap fit in one body and pass
@@ -1699,7 +1719,10 @@ Only a bearer-token holder reaches it: `BearerAuthMiddleware` checks every HTTP
 request to the Starlette app (`daemon/server.py::build_app`) and exempts only
 `/health` ([#690](https://github.com/theurian/theurian/issues/690)), where POST,
 PUT and DELETE answer 404 with no `extract` call (measured 2026-12-03, not
-pinned). The `/mcp` side is pinned by
+pinned). **Amended 2026-12-19 (#1256, #1257):** the pre-parse scan reads an
+unauthenticated POST to `/health` before anything answers it.
+At `20a8152b`, a branch commit of PR #1261, one whose body held a NUL byte got
+the scan's 400, and one carrying a `ping` was scanned and then answered 404. The `/mcp` side is pinned by
 `packages/theurian-core/tests/integration/test_daemon.py::test_an_unauthenticated_request_never_reaches_the_sdk_trace_context_parse`:
 an `initialize` carrying `_meta` gets 401 and zero `extract` calls with no token
 and with a wrong one, and 200 and one call, carrying the sent `traceparent`, with
