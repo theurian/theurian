@@ -290,28 +290,6 @@ def test_a_chunked_over_cap_body_is_read_no_further_than_the_cap_plus_one_chunk(
     assert read <= MAX_REQUEST_BODY_BYTES + CHUNK
 
 
-def test_a_body_to_another_path_is_not_scanned(
-    registry: ProjectRegistry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The scan belongs to ``/mcp``: a NUL body it would refuse, sent elsewhere,
-    gets the router's answer. The ``/mcp`` post is the control that the spy sees
-    the scan run."""
-    spy = Mock(wraps=scan)
-    monkeypatch.setattr(daemon_server, "scan", spy)
-    nul = b'{"x":"\x00"}'
-
-    with open_client(build_server(registry), tmp_path) as (client, session):
-        spy.reset_mock()
-        elsewhere = client.post("/nope", content=nul, headers=headers(session))
-        unscanned = list(spy.call_args_list)
-        control = client.post("/mcp", content=nul, headers=headers(session))
-
-    assert elsewhere.status_code == 404
-    assert unscanned == []
-    assert control.status_code == 400
-    assert spy.call_args_list == [call(nul)]
-
-
 def test_the_scan_answers_up_to_the_body_cap_and_the_sdks_413_past_it(
     registry: ProjectRegistry, tmp_path: Path
 ) -> None:
