@@ -2980,9 +2980,10 @@ def mark_active_index_purge_failed(paths: ProjectPaths, *, expected_build_id: st
     - ``False`` when the recorded ``indexedSensitivities`` cannot be decoded: such
       a build is already stood aside by the flavor gate, so it serves nobody the
       withdrawn rows and there is nothing here to close by tainting it.
-    - ``False`` when the write itself is refused (``OSError``). The only caller is
+    - ``False`` when the write itself is refused (``OSError``). The callers are
       the purge's failure path (``withdrawal_purge._failed``), reached from its
-      ``except`` arm or from a build ``is_searchable`` rejected; an exception
+      ``except`` arm or from a build ``is_searchable`` rejected, and the purge
+      gate's unreadable-provenance arm (``cli/commands.py::_purge_withdrawal``); an exception
       escaping here would report a ``migrate apply`` failed for a migration that is
       already committed. A refused write can leave the stale build served until a
       rebuild, whichever purge failure preceded it, and needs no second fault: one
@@ -3675,12 +3676,16 @@ class BuildProvenance:
         here: ``.theurian/state``'s is driven end to end, this one is not.
         """
         try:
-            if not exists(self.path):
-                return {}
-            loaded = load_json(self.path.read_text(encoding="utf-8"))
+            loaded = self._read()
         except (OSError, json.JSONDecodeError, UnicodeDecodeError):
             return {}
         return loaded if isinstance(loaded, dict) else {}
+
+    def _read(self) -> object:
+        """The parsed file, ``{}`` when absent; raises on any fault reading or parsing it."""
+        if not exists(self.path):
+            return {}
+        return load_json(self.path.read_text(encoding="utf-8"))
 
     def _built(self, raw: dict[str, Any], root: Path, kind: str) -> list[str]:
         entry = raw.get(str(root.resolve()))
@@ -3696,6 +3701,22 @@ class BuildProvenance:
     def has_index(self, root: Path, index_build_id: str) -> bool:
         """Whether this installation built the retrieval index named by ``index_build_id``."""
         return index_build_id in self._built(self._load(), root, "index")
+
+    def index_build_recorded(self, root: Path, index_build_id: str) -> bool | None:
+        """Graded twin of :meth:`has_index` for the purge gate: ``None`` when unreadable.
+
+        :meth:`_load` answers ``{}`` for a fault, which is right where "not built
+        here" means refuse, and wrong at the purge gate, where it means skip the
+        purge. A file that cannot be read or is not an object vouches for nothing
+        either way; a readable record lacking the build, or an absent file, answers ``False``.
+        """
+        try:
+            raw = self._read()
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+            return None
+        if not isinstance(raw, dict):
+            return None
+        return index_build_id in self._built(raw, root, "index")
 
     def has_findings(self, root: Path, findings_store_id: str) -> bool:
         """Whether this installation built the review-finding store ``findings_store_id``."""
@@ -3775,20 +3796,14 @@ def verify_state_provenance(
     produced influences no served result whatever put it on disk, but this
     function is not what holds the build side.
 
-    The sibling gates, **as of this commit and pinned by nothing**, re-derived
-    from ``git grep -nE '\\.has_(state|index|findings|review)\\(' --
-    packages/theurian-core/src``, which answers eight lines -- the seven below and
-    this function's own check. The call form matters to that search: one of the
-    seven reaches the record through ``BuildProvenance.default()`` rather than
-    through a ``provenance`` name, so a key written as ``provenance.has_`` would
-    answer six and miss it. ``has_state`` in
-    ``cli/index_commands.py`` (``index build``) and ``cli/commands.py``
-    (``migrate apply``, which discards rather than refuses); ``has_index`` in
-    ``cli/commands.py`` (the withdrawal purge's copy-forward, answering
-    ``UNTRUSTED_SOURCE_INDEX``), ``mcp/search.py`` (the ranked path standing
-    aside) and ``application/index_secret_scan.py`` (the scan verdict reading
-    ``UNRECORDED``); ``has_findings`` in ``mcp/tools.py`` (``review.findings``);
-    and ``has_review`` in ``mcp/tools.py`` (``review.search``).
+    The sibling gates are the lines ``git grep -nE
+    '\\.has_(state|index|findings|review)\\(' -- packages/theurian-core/src``
+    returns, **pinned by nothing**; the search is the authority, not any list
+    written here. The call form matters to it: a site may reach the record
+    through ``BuildProvenance.default()`` rather than through a ``provenance``
+    name, so a key written as ``provenance.has_`` would miss it. The withdrawal
+    purge's copy-forward calls the graded twin ``index_build_recorded`` instead
+    (PR #1248).
 
     **The two review families have one gate each and no build-side twin, which is
     a difference rather than a gap.** ``index build`` and ``migrate apply`` gate

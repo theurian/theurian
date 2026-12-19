@@ -1,0 +1,17 @@
+{
+  "proposalId": "01MA6E50A1QHDG7FBG0DFG1NHA",
+  "migrationId": "01MA6E50A1QHDG7FBG0DFG1NHB",
+  "itemId": "architecture.rank-fusion-over-score-normalisation",
+  "agentId": "claude-code-theurian-tests",
+  "taskId": "reseed-0021",
+  "model": "claude-sonnet-5-5",
+  "reasoning": "the revision this supersedes pins the body as it stood at e71048e4, and 6b41d988 (#1248) moved the source since",
+  "sourceAnchors": [
+    {
+      "provider": "git",
+      "sourceUri": "https://github.com/theurian/theurian.git",
+      "commitSha": "6b41d988a24aec14a919bb0f54c0c96873f183a4",
+      "filePath": "docs/adr/0021-rank-fusion-over-score-normalisation.md"
+    }
+  ]
+}

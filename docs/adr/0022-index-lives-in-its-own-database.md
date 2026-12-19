@@ -149,7 +149,9 @@ answering short — and this section was not updated to match until now.
 `test_index_status_reports_the_schema_it_found_and_the_one_it_wants`, and
 `test_a_schema_mismatch_is_stale_even_when_the_state_hash_matches`. The
 parameter id names the scenario; `index-schema-mismatch` is the reason code it
-asserts.
+asserts. Qualified 2026-12-19: since #1240, a `migrate apply` that first replays
+a withdrawal such a build holds can taint it, where its pointer records
+`indexedSensitivities`, and it then falls back with `index-purge-failed`.
 
 Still owed, with the milestone that will satisfy it:
 

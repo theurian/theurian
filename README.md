@@ -596,9 +596,7 @@ served until you rebuild. That is not content-independent: its statistics can
 still count the withdrawn rows, and on a `--raptor` build a visible result's
 `raptorPath` can quote withdrawn text verbatim. The apply reports a mark it could
 not write, or an index pointer it could not read, as failed, with a remedy
-saying the index may still be served. One open case is not reported that way:
-in [#1244](https://github.com/theurian/theurian/issues/1244) the apply reports
-`untrusted-source-index` with `failed: false`. Residual 2 of
+saying the index may still be served. Residual 2 of
 [T-17a](docs/security/threat-model.md) lists the cases. (Until 2026-12-19 this
 paragraph said "Two residuals remain, both bounded and content-independent",
 and that a purge that fails "leaves the stale build serving until you rebuild

@@ -1,0 +1,17 @@
+{
+  "proposalId": "01MA6E5J1ECYRQH96FDG6CN07G",
+  "migrationId": "01MA6E5J1ECYRQH96FDG6CN07H",
+  "itemId": "architecture.index-lives-in-its-own-database",
+  "agentId": "claude-code-theurian-tests",
+  "taskId": "reseed-0022",
+  "model": "claude-sonnet-5-5",
+  "reasoning": "the revision this supersedes pins the body as it stood at 6ea86078, and 6b41d988 (#1248) moved the source since",
+  "sourceAnchors": [
+    {
+      "provider": "git",
+      "sourceUri": "https://github.com/theurian/theurian.git",
+      "commitSha": "6b41d988a24aec14a919bb0f54c0c96873f183a4",
+      "filePath": "docs/adr/0022-index-lives-in-its-own-database.md"
+    }
+  ]
+}

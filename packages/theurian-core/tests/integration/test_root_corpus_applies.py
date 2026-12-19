@@ -351,7 +351,18 @@ _RESEED_PAYLOAD_MARKERS: Final[tuple[_PayloadMarker, ...]] = (
     # counts 1 in the new body and 0 in both earlier corpus bodies and at every
     # source commit before 59e9d4e7; it is the issue reference of the "Corrected in
     # place" note.
-    _PayloadMarker(ItemId("architecture.rank-fusion-over-score-normalisation"), "#1000", 1),
+    # Re-measured 2026-12-19 for the ADR-0021/ADR-0024 re-seed, after #1240 (e71048e4)
+    # moved ADR-0021: `#1000` counts 1 in both the new body and the revision it
+    # replaced, so it stopped discriminating. `#1244` counts 1 in the new body and 0
+    # in all three earlier corpus bodies and at each of the four source commits
+    # before e71048e4; it is the issue reference of the amendment block the revision
+    # added.
+    # Re-measured 2026-12-19 for the ADR-0021 to ADR-0024 re-seed, after #1248
+    # (6b41d988) moved ADR-0021 again: `#1244` counts 2 in the new body, so it stopped
+    # discriminating the pin above. `#1246` counts 1 in the new body and 0 in all four
+    # earlier corpus bodies and at each of the five source commits before 6b41d988; it
+    # is the issue reference of the dated note the revision added.
+    _PayloadMarker(ItemId("architecture.rank-fusion-over-score-normalisation"), "#1246", 1),
     # Re-measured 2026-10-08 for #832's re-seed: `#145` counts 1 in both the new
     # body and the revision it replaced. The test-name cite below counts 1 in the new
     # body and 0 in all four earlier corpus bodies and at every source commit before
@@ -368,14 +379,30 @@ _RESEED_PAYLOAD_MARKERS: Final[tuple[_PayloadMarker, ...]] = (
     # `#1000` counts 1 in the new body and 0 in all three earlier corpus bodies and
     # at every source commit before 59e9d4e7; it is the issue reference of the
     # "Corrected in place" note.
-    _PayloadMarker(ItemId("architecture.trigram-index-beside-the-word-index"), "#1000", 1),
+    # Re-measured 2026-12-19 for the ADR-0021 to ADR-0024 re-seed, after #1248
+    # (6b41d988) moved ADR-0023: `#1000` counts 1 in both the new body and the revision
+    # it replaced, so it stopped discriminating. `#1248` counts 1 in the new body and 0
+    # in all four earlier corpus bodies and at each of the five source commits before
+    # 6b41d988; it is the issue reference of the amendment block the revision added.
+    _PayloadMarker(ItemId("architecture.trigram-index-beside-the-word-index"), "#1248", 1),
     # Re-measured 2026-12-18 for the #1068 twin-batch re-seed, after #1236 (6ea86078)
     # moved ADR-0024: `#499` counts 4 in both the new body and the revision it
     # replaced, so it stopped discriminating. `#986` counts 2 in the new body and 0
     # in all three earlier corpus bodies and at each of the thirteen source commits
     # before 6ea86078; it is the issue reference of the amendment blocks the
     # revision added.
-    _PayloadMarker(ItemId("architecture.a-purge-is-a-build"), "#986", 2),
+    # Re-measured 2026-12-19 for the ADR-0021/ADR-0024 re-seed, after #1240 (e71048e4)
+    # moved ADR-0024: `#986` counts 2 in both the new body and the revision it
+    # replaced, so it stopped discriminating. `#1244` counts 1 in the new body and 0
+    # in all four earlier corpus bodies and at each of the fourteen source commits
+    # before e71048e4; it is the issue reference of the amendment block the revision
+    # added.
+    # Re-measured 2026-12-19 for the ADR-0021 to ADR-0024 re-seed, after #1248
+    # (6b41d988) moved ADR-0024 again: `#1244` counts 2 in the new body, so it stopped
+    # discriminating the pin above. `#1246` counts 1 in the new body and 0 in all five
+    # earlier corpus bodies and at each of the fifteen source commits before 6b41d988;
+    # it is the issue reference of the dated note the revision added.
+    _PayloadMarker(ItemId("architecture.a-purge-is-a-build"), "#1246", 1),
     # Re-measured 2026-10-08 for #832's re-seed: `#553` counts 1 in both the new
     # body and the revision it replaced. "#832" counts 1 in the new body and 0 at
     # every earlier point; it is the issue reference of ADR-0003's amendment block.
@@ -391,7 +418,15 @@ _RESEED_PAYLOAD_MARKERS: Final[tuple[_PayloadMarker, ...]] = (
     # replaced, so it stopped discriminating. `#986` counts 2 in the new body and 0
     # in both earlier corpus bodies and at each of the four source commits before
     # 6ea86078; it is the issue reference of the amendment blocks the revision added.
-    _PayloadMarker(ItemId("architecture.index-lives-in-its-own-database"), "#986", 2),
+    # Re-measured 2026-12-19 for the ADR-0021 to ADR-0024 re-seed, after #1248
+    # (6b41d988) moved ADR-0022: `#986` counts 2 in both the new body and the revision
+    # it replaced, so it stopped discriminating. `indexedSensitivities` counts 1 in the
+    # new body and 0 in all three earlier corpus bodies and at each of the five source
+    # commits before 6b41d988; it names the field of the qualification the revision
+    # added.
+    _PayloadMarker(
+        ItemId("architecture.index-lives-in-its-own-database"), "indexedSensitivities", 1
+    ),
     # Re-measured 2026-12-17 for the #1172 re-seed, after #1186 (5aa92f55) moved
     # ADR-0011: `#1128` counts 1 in both the new body and the revision it replaced, so
     # it stopped discriminating. `#1042` counts 3 in the new body and 0 in all three

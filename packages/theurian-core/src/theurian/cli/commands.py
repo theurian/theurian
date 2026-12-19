@@ -44,13 +44,18 @@ from theurian.application.project_service import (
     ensure_gitignore,
     entry_root,
     initialize_project,
-    read_active_index,
+    mark_active_index_purge_failed,
+    read_active_index_pointer,
     read_active_state,
     registry_deletion_remedy,
     unregister_commands,
     write_active_state,
 )
 from theurian.application.withdrawal_purge import (
+    PURGE_FAILED_REMEDY,
+    PURGE_FAILED_UNTAINTED_REMEDY,
+    UNREADABLE_POINTER,
+    UNREADABLE_PROVENANCE,
     UNTRUSTED_SOURCE_INDEX,
     WithdrawalPurge,
     make_forest_recompute,
@@ -2889,8 +2894,10 @@ def migrate_apply(  # noqa: PLR0911, PLR0912, PLR0915 -- one early return (and n
     # the serve path would stand the fresh, correct index aside as unbuilt. Only a
     # purge that ran over a source this installation built reaches here published
     # (`_purge_withdrawal` declines an unprovenanced source), so this never
-    # provenances a copy laundered out of a committed, doctored index -- except
-    # across a fault on the gate's own pointer read, which skips the gate (#1242).
+    # provenances a copy laundered out of a committed, doctored index. A fault on
+    # the gate's own pointer read fails the purge instead of skipping the gate
+    # (#1242). The gate's read is the only one that decides which build is purged
+    # and which build provenance records.
     if purge.published and purge.index_build_id is not None:
         provenance.record_index(context.paths.root, purge.index_build_id)
 
@@ -2932,26 +2939,32 @@ def _purge_withdrawal(
     aside to the canonical scan. So the purge runs only over a provenanced source;
     an unprovenanced published source is left in place for that serve-side gate to
     degrade to the canonical state this apply just rebuilt and provenanced
-    (ADR-0004, SEC-7).
+    (ADR-0004, SEC-7). The provenance read is graded (#1244): a readable record
+    that lacks the build is that benign ``untrusted-source-index`` skip, but a
+    file that cannot be read fails the purge as ``purge-failed:
+    unreadable-provenance`` and taints the pointer, since a fault proves nothing
+    about whether the build was made here.
 
     Gated here at the composition root, beside the ``has_state`` gate in
     ``migrate_apply``: every provenance check in this codebase lives at a
     composition root or a serve entry point, never inside a use case, so the
     application-layer purge stays free of the installation's build record. A
     withdrawal-free apply reads the pointer here too, but is not checked: it has
-    nothing to launder. ``read_active_index`` answers ``None`` for an absent and an
-    unreadable pointer alike, so an empty ``source_build_id`` falls through to the
-    use case. With withdrawal candidates, the use case reads the pointer again and
-    tells the two apart: an absent pointer is the benign ``no-published-index``,
-    and an unreadable one, including a pointer naming no build, fails as
-    ``purge-failed: unreadable-pointer`` with ``failed`` set (#1235). Without
-    them, it returns ``no-withdrawal`` before it reads the pointer.
+    nothing to launder. The read is graded (#1242): with withdrawal candidates an
+    unreadable pointer fails the purge here as ``purge-failed: unreadable-pointer``
+    without calling the use case, since there is no pointer to taint and a fault
+    proves nothing about the build. A payload without an ``indexBuildId`` is
+    graded unreadable too and fails here the same way. Only an absent pointer
+    falls through to the use case, which answers ``no-published-index`` (#1235).
+    The gate's read is the only one that decides which build is purged and which
+    build provenance records.
 
     **The read is graded here because nothing above it can be** (#525).
-    ``read_active_index`` absorbs the ways the pointer's contents can be wrong --
-    unparseable bytes, a top level that is not an object, no ``indexBuildId`` --
-    and answers ``None``, but it resolves ``active_index_pointer`` first, and a
-    path that leaves the working tree refuses. By this point ``migrate apply``'s
+    ``read_active_index_pointer`` absorbs the ways the pointer's contents can be
+    wrong -- unparseable bytes, a top level that is not an object, no
+    ``indexBuildId`` -- and answers ``unreadable``, but it resolves
+    ``active_index_pointer`` first, and a path that leaves the working tree
+    refuses. By this point ``migrate apply``'s
     lock section has closed its ``except TheurianError`` and
     ``publish_purge_for_withdrawal``'s own ``except Exception`` has not opened --
     the read happens before that call -- so the refusal escaped both and ended
@@ -2964,21 +2977,38 @@ def _purge_withdrawal(
     ``test_contained_path_envelope.py`` requires to refuse over this plant.
     """
     try:
-        source_build_id = str((read_active_index(context.paths) or {}).get("indexBuildId", ""))
+        pointer = read_active_index_pointer(context.paths)
     except ProjectPathEscapeError as exc:
         _fail_a_path_escape(exc, as_json=as_json)
         raise
-    if (
-        withdrawal_candidates
-        and source_build_id
-        and not provenance.has_index(context.paths.root, source_build_id)
-    ):
-        return WithdrawalPurge(published=False, reason=UNTRUSTED_SOURCE_INDEX)
+    if withdrawal_candidates and pointer.unreadable:
+        return WithdrawalPurge(
+            published=False,
+            failed=True,
+            reason=UNREADABLE_POINTER,
+            remedy=PURGE_FAILED_UNTAINTED_REMEDY,
+        )
+    source_build_id = str((pointer.payload or {}).get("indexBuildId", ""))
+    if withdrawal_candidates and source_build_id:
+        recorded = provenance.index_build_recorded(context.paths.root, source_build_id)
+        if recorded is None:
+            tainted = mark_active_index_purge_failed(
+                context.paths, expected_build_id=source_build_id
+            )
+            return WithdrawalPurge(
+                published=False,
+                failed=True,
+                reason=UNREADABLE_PROVENANCE,
+                remedy=PURGE_FAILED_REMEDY if tainted else PURGE_FAILED_UNTAINTED_REMEDY,
+            )
+        if not recorded:
+            return WithdrawalPurge(published=False, reason=UNTRUSTED_SOURCE_INDEX)
     return publish_purge_for_withdrawal(
         context.paths,
         withdrawal_candidates=withdrawal_candidates,
         ids=context.ids,
         index_factory=SqliteIndexStore,
+        pointer=pointer,
         # Re-derive each affected scope's forest over the surviving rows, so a
         # purged build's trees equal a never-held corpus's (ADR-0008 decision 9).
         # Composed here, the composition root, because the callback closes over
