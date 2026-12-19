@@ -1,6 +1,6 @@
-"""The Python minors Core claims to support are the minors CI runs (#1042).
+"""Classifier minors equal the `python` axis; every leg runs the suite on its own `matrix.python`.
 
-Owner decision 2026-12-07, item 2: a `Programming Language :: Python :: 3.X`
+(#1042) Owner decision 2026-12-07, item 2: a `Programming Language :: Python :: 3.X`
 classifier is a published claim, and its only evidence is a `core.yml` leg that
 runs 3.X, so the classifiers equal the `python` list of the `test` and of the
 `e2e` matrix, each job on its own.
@@ -34,9 +34,19 @@ def test_classifier_minors_equal_the_core_workflow_matrix(job: str) -> None:
         dict[str, Any],
         yaml.safe_load((REPO_ROOT / ".github/workflows/core.yml").read_text(encoding="utf-8")),
     )
-    tested = {str(v) for v in workflow["jobs"][job]["strategy"]["matrix"]["python"]}
+    spec = workflow["jobs"][job]
+    matrix = spec["strategy"]["matrix"]
+    tested = {str(v) for v in matrix["python"]}
+    steps = spec["steps"]
+    setup = [s for s in steps if str(s.get("uses", "")).startswith("astral-sh/setup-uv@")]
+    pytest_steps = [s for s in steps if "pytest" in str(s.get("run", ""))]
     floor = _minor(str(project["requires-python"]).removeprefix(">="))
 
+    claimed = [
+        c for c in project["classifiers"] if c.startswith("Programming Language :: Python :: 3")
+    ]
+    bad = [c for c in claimed if not CLASSIFIER.fullmatch(c)]
+    assert not bad, f"malformed classifier: {bad}"
     assert classified, "no Python classifiers found in packages/theurian-core/pyproject.toml"
     assert tested, f"core.yml job {job!r} has an empty python matrix"
     assert not classified - tested, f"{sorted(classified - tested)} not in the {job!r} matrix"
@@ -44,3 +54,8 @@ def test_classifier_minors_equal_the_core_workflow_matrix(job: str) -> None:
     assert all(_minor(v) >= floor for v in classified), (
         f"classifier below requires-python {project['requires-python']}: {sorted(classified)}"
     )
+    assert not {"include", "exclude"} & matrix.keys(), f"{job!r} matrix reshapes its legs"
+    assert setup, f"{job!r} has no setup-uv step"
+    assert all(s["with"]["python-version"].strip() == "${{ matrix.python }}" for s in setup)
+    assert pytest_steps, f"{job!r} has no pytest step"
+    assert not [s for s in pytest_steps if "if" in s], f"{job!r} gates a pytest step with if:"
