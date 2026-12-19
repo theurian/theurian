@@ -29,6 +29,7 @@ over the wire: a body smaller in bytes than the character budget still meets it.
 
 from __future__ import annotations
 
+import unicodedata
 from typing import Final
 
 import pytest
@@ -39,13 +40,24 @@ from theurian.mcp import validation
 pytestmark = pytest.mark.unit
 
 #: The widths ``repr`` can charge one code point, and how many code points each
-#: holds. Measured 2026-09-15 over all 1,114,112 of them on CPython 3.13: four
-#: two-character escapes (``\t`` ``\n`` ``\r`` ``\\``), the 64 ``\xHH`` code
-#: points, 9,956 other non-printable BMP ones, 954,464 non-printable astral
-#: ones, and the printable remainder. A count that moves is a Unicode data
-#: change moving characters across the printable boundary -- a real event, and
-#: one worth a failure that names it rather than a silently shifted table.
-WIDTH_POPULATION: Final = {1: 149_624, 2: 4, 4: 64, 6: 9_956, 10: 954_464}
+#: holds, keyed by ``unicodedata.unidata_version`` because the counts are a
+#: property of the interpreter's Unicode data. Each row is the sweep over all
+#: 1,114,112 code points: four two-character escapes (``\t`` ``\n`` ``\r``
+#: ``\\``), the 64 ``\xHH`` code points, the other non-printable BMP ones, the
+#: non-printable astral ones, and the printable remainder.
+#:
+#: * ``15.1.0``: measured 2026-09-15 on CPython 3.13, re-measured 2026-12-19 on
+#:   3.13.18.
+#: * ``16.0.0``: measured 2026-12-19 on CPython 3.14.10.
+#:
+#: 5,185 unassigned code points became printable between the two. A version
+#: with no row fails by name rather than skipping: a new Unicode release moving
+#: characters across the printable boundary is a real event, and the failure is
+#: where its counts get recorded.
+WIDTH_POPULATION: Final = {
+    "15.1.0": {1: 149_624, 2: 4, 4: 64, 6: 9_956, 10: 954_464},
+    "16.0.0": {1: 154_809, 2: 4, 4: 64, 6: 9_939, 10: 949_296},
+}
 
 #: One representative per class ``repr`` renders differently, with the number of
 #: characters it contributes to ``{instance!r}``. The classes come from
@@ -383,10 +395,18 @@ def test_the_width_classes_are_exactly_the_five_recorded_with_their_populations(
     still appear in the set as long as one character held it: the counts are
     what say the classes are the sizes the table describes.
     """
-    assert sweep().width_counts == WIDTH_POPULATION, (
+    measured = sweep().width_counts
+    version = unicodedata.unidata_version
+
+    assert version in WIDTH_POPULATION, (
+        f"Unicode {version} has no row in WIDTH_POPULATION; the render widths over the "
+        f"code-point space measure {dict(sorted(measured.items()))} on this interpreter. "
+        f"Record them as a new row after checking the five widths are still the only ones"
+    )
+    assert measured == WIDTH_POPULATION[version], (
         f"the render widths over the code-point space are "
-        f"{dict(sorted(sweep().width_counts.items()))}, "
-        f"not the {WIDTH_POPULATION} recorded. A width that appeared is a class nothing "
+        f"{dict(sorted(measured.items()))}, not the {WIDTH_POPULATION[version]} recorded "
+        f"for Unicode {version}. A width that appeared is a class nothing "
         f"prices; a population that moved is characters crossing the printable boundary, "
         f"which moves what a body of them costs to render"
     )

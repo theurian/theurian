@@ -13,8 +13,9 @@ nothing fails and nothing renders.
 wrong in the way that matters.** It pinned a *two*-term model, and its fixture
 guard asserted that the body was charge-refused -- which reads as rigour and is
 the opposite: it structurally excluded family (ii), the one family whose peak
-that model does not predict. A legal 3 MB request measures **38.04x** against
-its 7.00x. The premise written above that guard -- *"at the cap, an at-cap body
+that model does not predict. A legal 3 MB request measured **38.04x** against
+the 7.00x it predicted (CPython 3.13, 2026-09-15). The premise written above
+that guard -- *"at the cap, an at-cap body
 is refused by the render charge before jsonschema sees it"* -- was false for
 every printable multi-byte body, which is charged one character per code point
 and passes. And the 5.03x family (ii) produces on plain ASCII had already been
@@ -33,26 +34,29 @@ moments it passes through::
 
 Family (i) never reaches the second moment, so its peak is the first -- the
 two-term composition the four recorded at-cap rows check. Family (ii) reaches
-both, and for its ratio-worst member the second is five times the first. Family
+both, and for its ratio-worst member the second is several times the first.
+Family
 (iii) is family (i) without a refusal.
 
 **Read the expression as an upper bound, not as a prediction**, which is how
-``daemon/server.py`` now records it. It is tight -- within **+0.12x**, and
-always above, by the request's fixed overhead -- over the five shapes this
-module pins, and those five share a scope: each is a **single large leaf** whose
+``daemon/server.py`` now records it. It is tight -- always above, by
+the request's fixed overhead -- over the five shapes this module pins (measured
+2026-12-19 at 1dd1430a: +0.07x to +0.13x on CPython 3.13.18, +0.14x to +0.15x
+on 3.14.10), and those five share a scope: each is a **single large leaf** whose
 **widest code point is printable or 1-byte**. Outside that scope it
 over-predicts rather than failing, because the render moment's ``kind`` is the
 *parsed* string's while the strings it prices sit at the width of the ``repr``
 *output* -- and ``repr`` escapes every non-printable code point to ASCII, so
 only a code point that survives it raw can widen the result. A body of
-non-printable astral characters measures 8.11x where the expression says 23.00x.
-Swept over the code point space the expression never under-predicts, which is
-why it is the bound the daemon can be held to. The arms below drive the shapes
+non-printable astral characters measures about 8.1x where the expression says
+23.00x (3.13.18 and 3.14.10, 2026-12-19). No shape measured under-predicts,
+which is why it is the bound the daemon can be held to; the sweep over the
+whole code point space that first recorded this is not in the tree. The arms below drive the shapes
 inside the scope; the over-prediction outside it is recorded on the constant,
 not asserted here.
 
 **The recorded rows themselves stay unpinned, on purpose.** Nothing in the build
-computes 175.1 MiB or 114.1 MiB, so a test asserting one would transcribe the
+computes a recorded row, so a test asserting one would transcribe the
 same reading a second time. What is checkable is the model, and the model holds
 at any size -- so it is measured at a body a hundredth of the cap.
 
@@ -124,9 +128,43 @@ DEL: Final = "\x7f"
 #: tolerance below.
 BODY_BYTES: Final = 1_000_000
 
-#: What the model says the parse peaks at, per PEP 393 kind of the parsed
-#: string, for a body whose code point count is about its wire byte count.
-PARSE_TERM: Final = {"one_byte_kind": 1.0, "two_byte_kind": 3.0, "four_byte_kind": 5.0}
+#: What the model says the parse peaks at, as a multiple of the wire bytes, for a
+#: body whose code point count is about its wire byte count, keyed by
+#: ``sys.version_info[:2]`` because CPython 3.14's UTF-8 decoder allocates the
+#: widest kind once where 3.13's widens in steps (measured 2026-12-19 on
+#: 3.13.18 and 3.14.10 with pydantic_core 2.50.5).
+#:
+#: The first three members are a single widener after ASCII filler.
+#: ``two_step_widening`` is ASCII, then one 2-byte code point, then one astral
+#: one: it peaks at 6.0 on both, the worst of 375 filler-and-widening shapes
+#: swept on both on 2026-12-16, which no single-widener member reaches. A version
+#: with no row fails by name rather than skipping.
+PARSE_KINDS: Final = ("one_byte_kind", "two_byte_kind", "four_byte_kind", "two_step_widening")
+PARSE_TERM: Final = {
+    (3, 13): {
+        "one_byte_kind": 1.0,
+        "two_byte_kind": 3.0,
+        "four_byte_kind": 5.0,
+        "two_step_widening": 6.0,
+    },
+    (3, 14): {
+        "one_byte_kind": 1.0,
+        "two_byte_kind": 2.0,
+        "four_byte_kind": 4.0,
+        "two_step_widening": 6.0,
+    },
+}
+
+
+def _parse_term() -> dict[str, float]:
+    version = sys.version_info[:2]
+    assert version in PARSE_TERM, (
+        f"CPython {version[0]}.{version[1]} has no row in PARSE_TERM; measure the parse term "
+        f"of the {len(PARSE_KINDS)} members here and record it before trusting any figure "
+        f"that composes from it"
+    )
+    return PARSE_TERM[version]
+
 
 #: What the model says the transport holds while the parse runs: a ``bytearray``
 #: accumulated by ``RequestBodyLimitMiddleware`` and the ``bytes`` copy it makes
@@ -134,13 +172,12 @@ PARSE_TERM: Final = {"one_byte_kind": 1.0, "two_byte_kind": 3.0, "four_byte_kind
 TRANSPORT_TERM: Final = 2.0
 
 #: How far a measured ratio may sit from the model before the model is wrong
-#: rather than the machine noisy. Measured 2026-09-15 across two scales and five
-#: shapes: every whole-request ratio landed within **0.12** of the expression
-#: above, every isolated term within 0.06. Several times the observed spread,
-#: and far inside the gap between any two families -- the nearest pair differ by
-#: 3.00x, the widest by 33.00x.
+#: rather than the machine noisy. Measured 2026-09-15 on CPython 3.13 across two
+#: scales and five shapes: every whole-request ratio landed within 0.12 of the
+#: expression above, every isolated term within 0.06; 2026-12-19 at the scale
+#: below, within 0.13 on 3.13.18 and 0.15 on 3.14.10.
 #:
-#: **0.5 against a 0.12 spread is declared slack**, not a measurement: it buys
+#: **0.5 against that spread is declared slack**, not a measurement: it buys
 #: room for a loaded machine at the cost of not noticing a term that moved by
 #: less than half the wire bytes. Tightening it toward the observed spread is
 #: gap 3's neighbourhood on
@@ -198,9 +235,10 @@ def _peak_of(work: Callable[[], object]) -> int:
     first refill, once ``items // nodes // 4`` per node have gone out
     (``:288-295``): at the offline selection's ~11,000 items on ``-n 4``, about
     8,252 // 4 // 2 = 1,031 indices, or about 42 KB, a size that moves with the
-    suite and the worker count. Every arm calling this clears that about nine
-    times over: the smallest margin, family (ii)'s ``plain_ascii``, read 382,640
-    to 383,053 B over three runs that day -- its tolerance less the deviation
+    suite and the worker count. The smallest margin of the arms measured,
+    family (ii)'s ``plain_ascii``, read 382,640 to 383,053 B over three runs that
+    day (3.13), 365,383 to 365,686 B on 3.13.18 and 354,447 to 354,697 B on
+    3.14.10 on 2026-12-19 -- about eight times that refill -- its tolerance less the deviation
     pytest's assertion introspection prints in full on the ``assert … <= 0``
     line with ``TOLERANCE = 0``, not the two-decimal ratio in the arm's own
     message. Outside that scope the arms hold by margin, not by construction.
@@ -208,7 +246,8 @@ def _peak_of(work: Callable[[], object]) -> int:
     arm measures in a child interpreter (:func:`_chunked_peak_in_child`), which
     no worker thread reaches in or out of that scope. On macOS on 2026-10-14
     the child read 360,652 B serially, at ``-n 4`` and with the parent under
-    ``coverage --branch``; no ubuntu reading is recorded.
+    ``coverage --branch``; 360,788 B on 3.14.10 on 2026-12-19; no ubuntu reading
+    is recorded.
     """
     gc.collect()
     tracemalloc.start()
@@ -343,8 +382,10 @@ def _render_moment(query: str, wire: int) -> int:
 #:   bytes in the third term alone, and it is the shape the record measures at
 #:   114.1 MiB / 38.04x.
 #:
-#: ``printable_cjk`` is carried because its parse moment *exceeds* its render
-#: moment -- the one member here whose peak the third term does not decide. A
+#: ``printable_cjk`` is carried because, on CPython 3.13, its parse moment
+#: *exceeds* its render moment (5.00x against 4.00x) -- the one member there
+#: whose peak the third term does not decide; on 3.14.10 the render moment wins
+#: (2.67x against 4.00x). A
 #: family enumerated only by its expensive members would not show that the
 #: ``max`` in the model is doing work.
 JSONSCHEMA_ANSWERED: Final = {
@@ -364,15 +405,15 @@ RATIO_WORST: Final = "ratio_worst_del_plus_astral"
 # -- The terms, in isolation ---------------------------------------------------
 
 
-@pytest.mark.parametrize("kind", sorted(PARSE_TERM))
+@pytest.mark.parametrize("kind", PARSE_KINDS)
 def test_the_parse_term_is_the_multiple_of_the_wire_bytes_the_model_records(kind: str) -> None:
     """The model's second term, measured where the SDK actually parses.
 
     PEP 393 sizes a ``str`` by its widest member, so the same million wire bytes
-    cost one megabyte of heap as ASCII, three with one 2-byte character anywhere
-    in them, and five with one astral character -- a function of the body's
-    *widest code point*, not of its length. That phrasing is correct **of this
-    term** and was withdrawn as a claim about the whole request, where family
+    cost a different heap depending on the widest code point in them, and on
+    CPython's decoder (:data:`PARSE_TERM` holds the multiples per version) -- a
+    function of the body's *widest code point*, not of its length. That phrasing is
+    correct **of this term** and was withdrawn as a claim about the whole request, where family
     (ii)'s third term is uncorrelated with either.
 
     **Scoped to a single large leaf**, which is the shape this cap is sized for
@@ -383,8 +424,8 @@ def test_the_parse_term_is_the_multiple_of_the_wire_bytes_the_model_records(kind
     :data:`~theurian.mcp.validation.MAX_PARAMS_NODES` bounds absolutely rather
     than as a multiple of the body.
 
-    One character decides each row, and that is deliberate: the bodies are
-    identical but for their last two or four bytes, so a ratio that failed to
+    One or two characters decide each row, and that is deliberate: the bodies are
+    identical but for their last two to six bytes, so a ratio that failed to
     move would mean the widening is not happening rather than that the body is
     different.
 
@@ -393,16 +434,22 @@ def test_the_parse_term_is_the_multiple_of_the_wire_bytes_the_model_records(kind
     produced the withdrawn figure that exceeded the whole request's own peak --
     a term of a model cannot exceed the total it is part of.
     """
+    expected = _parse_term()[kind]
     filler = "a" * BODY_BYTES
-    widest = {"one_byte_kind": "", "two_byte_kind": WIDE_BMP, "four_byte_kind": WIDE_ASTRAL}[kind]
+    widest = {
+        "one_byte_kind": "",
+        "two_byte_kind": WIDE_BMP,
+        "four_byte_kind": WIDE_ASTRAL,
+        "two_step_widening": WIDE_BMP + WIDE_ASTRAL,
+    }[kind]
     raw = _raw_call(filler[: BODY_BYTES - len(widest.encode())] + widest)
 
     ratio = _peak_of(lambda: pydantic_core.from_json(raw)) / len(raw)
 
-    assert abs(ratio - PARSE_TERM[kind]) <= TOLERANCE, (
+    assert abs(ratio - expected) <= TOLERANCE, (
         f"parsing a {len(raw)}-byte body whose widest code point puts the result in the "
         f"{kind.replace('_', ' ')} peaks at {ratio:.2f}x the wire bytes, not the "
-        f"{PARSE_TERM[kind]:.2f}x MAX_REQUEST_BODY_BYTES's model records. That term is one "
+        f"{expected:.2f}x MAX_REQUEST_BODY_BYTES's model records. That term is one "
         f"of the three the recorded rows compose from, so a term that moved makes every one "
         f"of those rows a reading with no model behind it"
     )
@@ -482,22 +529,24 @@ def test_a_jsonschema_answered_request_peaks_where_the_three_term_model_says(
     that interpolates ``{instance!r}`` renders it: a second string at the parsed
     string's PEP 393 width, and a third holding the message. That term exists on
     no family-(i) path, is uncorrelated with the size of the request that
-    triggers it, and is what takes a legal 3 MB request to 38.04x while the
-    26 MB rows top out at 7.00x.
+    triggers it, and is what took a legal 3 MB request to 38.04x (3.13 and
+    3.14, 2026-12-19) while family (i)'s recorded 26 MB rows topped out at 7.00x on 3.13.
 
     Predicted as ``max(parse moment, render moment)`` -- not as a sum, because a
     peak is a maximum over time and the parse's transient buffers are gone
     before the render begins. ``printable_cjk`` is the member that proves the
     ``max`` is load-bearing: its parse moment is 5.00x and its render moment
-    4.00x, so its peak is decided by the term the other members' peaks are not.
+    4.00x on CPython 3.13, so its peak is decided by the term the other members'
+    peaks are not; on 3.14.10 the render moment is 4.00x against a parse moment
+    of 2.67x.
 
-    **Three of these five members have no third-term teeth**, and that is
-    declared rather than implied: where the ``max`` picks the parse moment, this
-    arm would stay green with the render term removed. Only
-    ``ratio_worst_del_plus_astral`` and ``plain_ascii`` fail without it --
-    driven. The other three hold the *composition*, not the third term, and
-    giving them teeth is gap 3 on
-    https://github.com/theurian/theurian/issues/697.
+    **Teeth depend on the interpreter**, and that is declared rather than
+    implied. Where the ``max`` picks the parse moment, this arm stays green with
+    the render term removed. Driven 2026-12-19 at 1dd1430a: removing it from the
+    prediction fails 2 of the 5 members on 3.13.18 (``ratio_worst_del_plus_astral``
+    and ``plain_ascii``) and all 5 on 3.14.10. The members that stay green on
+    3.13 hold the *composition*, not the third term, and giving them teeth is
+    gap 3 on https://github.com/theurian/theurian/issues/697.
 
     The render moment's inputs are the body's own code point count, its PEP 393
     kind and ``len(repr(...))`` -- none of them read from the charge this daemon
@@ -550,12 +599,11 @@ def test_a_jsonschema_answered_request_peaks_where_the_three_term_model_says(
 def test_the_ratio_worst_member_of_family_two_exceeds_every_charge_refused_row() -> None:
     """The claim the withdrawn two-term model made false, stated as arithmetic.
 
-    Family (i)'s four recorded rows top out at **7.00x**, and the earlier version
-    of this module pinned that composition while excluding the family that
-    breaks it. This arm is the one that would have caught it: the ratio-worst
-    member of family (ii) is predicted -- from its own code points, kind and
-    repr, with no measurement in the loop -- to exceed *every* family-(i) ratio
-    several times over.
+    The earlier version of this module pinned family (i)'s composition while
+    excluding the family that breaks it. This arm is the one that would have
+    caught it: the ratio-worst member of family (ii) is predicted -- from its own
+    code points, kind and repr, with no measurement in the loop -- to exceed the
+    worst family-(i) composition, the largest parse term plus the transport's.
 
     Prediction only, deliberately. It runs no request and needs no daemon, so it
     cannot be made to pass by a fixture that quietly stops reaching
@@ -567,14 +615,13 @@ def test_the_ratio_worst_member_of_family_two_exceeds_every_charge_refused_row()
     wire = len(_raw_call(query))
 
     predicted = _render_moment(query, wire) / wire
-    worst_charge_refused = max(PARSE_TERM.values()) + TRANSPORT_TERM
+    worst_charge_refused = max(_parse_term().values()) + TRANSPORT_TERM
 
     assert RATIO_WORST in JSONSCHEMA_ANSWERED, RATIO_WORST
-    assert predicted > 5 * worst_charge_refused, (
+    assert predicted > worst_charge_refused, (
         f"the ratio-worst family-(ii) shape is predicted at {predicted:.2f}x the wire bytes "
-        f"and the worst charge-refused composition at {worst_charge_refused:.2f}x, a factor "
-        f"of {predicted / worst_charge_refused:.1f}. The record states that gap -- 114.1 MiB "
-        f"at 3 MB against 175.1 MiB at 26 MB -- and a model that no longer produces it is "
+        f"and the worst charge-refused composition at {worst_charge_refused:.2f}x. The record "
+        f"says the first exceeds the second, and a model that no longer produces that is "
         f"back to describing the memory cost as a function of the body's widest code point "
         f"alone, which is the claim family (ii) is the counterexample to"
     )
