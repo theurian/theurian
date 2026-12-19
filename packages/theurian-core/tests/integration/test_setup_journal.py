@@ -124,18 +124,23 @@ def _halt_with_something_behind_it(tmp_path: Path) -> tuple[SetupContext, SetupS
 
     ``DATA_DIRECTORY`` is pre-converged at 0700, so ``token`` and
     ``token-storage`` both apply and ``auth/mcp-token`` exists before the run
-    reaches step 7. The env file is created as a *directory*, so the
-    ``open(path, "w")`` at the end of ``apply_env_reference`` raises
-    ``IsADirectoryError`` -- a real critical failure from a shipped step. The
-    merge #128 put in front of that open reads nothing here, because a directory
-    is not ``is_file()``. Step 7 is ahead of ``daemon-service``,
-    so the run halts before any service registration and the fake service is
-    never even asked to install.
+    reaches step 7. The env file is a regular file at mode 0o400 holding one line
+    of the user's own, so the write at the end of ``apply_env_reference`` raises
+    ``PermissionError`` -- a real critical failure from a shipped step. The
+    probe reads the file and answers ``missing``, which is what lets the run
+    reach the apply: a directory at that path is graded ``conflicting`` since
+    #1042 1d-4, and the run would stop at consent instead. Step 7 is ahead of
+    ``daemon-service``, so the run halts before any service registration and the
+    fake service is never even asked to install. Skipped as root, which no mode
+    refuses.
     """
+    if _A_MODE_CANNOT_REFUSE_THIS_PROCESS:
+        pytest.skip("POSIX permission bits, and root is refused by none of them")
     context = _context(tmp_path)
     context.data_dir.mkdir(parents=True)
     context.data_dir.chmod(0o700)
-    context.env_file.mkdir()
+    context.env_file.write_text("MY_OWN_SETTING=1\n", encoding="utf-8")
+    context.env_file.chmod(0o400)
     return context, SetupService(context)
 
 
@@ -166,7 +171,7 @@ def test_the_step_that_stopped_the_run_is_journalled_as_failed(tmp_path: Path) -
     assert [entry["step"] for entry in failed] == [StepId.ENV_REFERENCE.value], (
         "exactly the step that stopped the run is recorded as having failed"
     )
-    assert "IsADirectoryError" in failed[0]["detail"], "with the reason it stopped"
+    assert "PermissionError" in failed[0]["detail"], "with the reason it stopped"
     assert StepId.TOKEN.value in {
         entry["step"] for entry in entries if entry["event"] == "applied"
     }, "and the steps that did finish are still recorded as applied"
@@ -458,12 +463,13 @@ def test_a_step_that_applied_and_could_not_be_journalled_keeps_the_earlier_line_
     belongs to a step that finished.
     """
     context, service = _a_run_whose_journal_locks_after_the_first_append(tmp_path)
-    context.env_file.mkdir()
+    context.env_file.write_text("MY_OWN_SETTING=1\n", encoding="utf-8")
+    context.env_file.chmod(0o400)
 
     report = service.run(SetupRequest())
 
     minted = report.step(StepId.TOKEN)
-    assert report.state is SetupState.HALTED, "the env file is a directory, so the run stops there"
+    assert report.state is SetupState.HALTED, "the env file is read-only, so the run stops there"
     assert minted is not None and minted.outcome is StepOutcome.CHANGED, (
         "the step whose append failed has to be one that applied, not one that raised"
     )
