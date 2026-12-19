@@ -1625,7 +1625,8 @@ bytes (`MAX_ENVELOPE_STRING_BYTES`) outside `params.arguments`. The scan reads
 the body as written, while both parsers, `pydantic_core.from_json` and
 `json.loads`, keep only the last of duplicate keys, at any depth. Two things
 follow. Every limit counts a member the parse later drops, so a key repeated
-past 201,024 is refused although the parse would collapse it, and so is an
+until the body passes 201,024 is refused although the parse would collapse it,
+and so is an
 `arguments` or a `params` nested past 34 that a later, ordinary one replaces,
 which 0.6.0 served. And a string the parse drops, because a later duplicate key
 replaces it or a member that holds it, is built and never charged, at the cost

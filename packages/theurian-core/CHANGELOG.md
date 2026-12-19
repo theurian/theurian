@@ -571,9 +571,10 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   - anything past a limit inside a member the parse later drops, because a
     later duplicate key replaces it or a member that holds it. Arguments that
     repeat a key until the body passes the limit were parsed to each key's last
-    value: `{"projectId":"demo"}` followed by 70,000 repeated `"query":"q"` is
-    now refused before the parse. A replaced `arguments` or `params` nested
-    deeper than 34 levels was parsed to the later, ordinary one.
+    value: arguments holding `projectId` and 70,000 repeated `"query":"q"`
+    members are now refused before the parse. A replaced `arguments` or
+    `params` nested deeper than 34 levels was parsed to the later, ordinary
+    one.
 
   Not BREAKING, because no measured client sends any of them. The largest
   envelope measured, a 2026-07-28 `tools/call` with every capability and a trace
