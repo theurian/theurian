@@ -345,7 +345,7 @@ async def test_a_blank_stored_token_is_refused_not_replaced(tmp_path: Path, body
     assert path.read_bytes() == body.encode()
     assert path.stat().st_mtime_ns == mtime
     assert str(path) in (excinfo.value.remedy or "")
-    assert "setup" in (excinfo.value.remedy or "")
+    assert "auth rotate" in (excinfo.value.remedy or "")
 
 
 @pytest.mark.asyncio
@@ -378,7 +378,7 @@ def test_a_foreground_start_over_a_blank_token_prints_the_remedy_not_a_traceback
 
     assert result.exit_code == 1
     assert result.stdout == ""
-    assert "setup" in json.loads(result.stderr)["remedy"]
+    assert "auth rotate" in json.loads(result.stderr)["remedy"]
 
 
 @pytest.mark.asyncio

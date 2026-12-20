@@ -60,8 +60,8 @@ class BlankTokenError(SecurityError):
     def __init__(self, path: Path) -> None:
         self.path = path
         self.remedy = (
-            f"Remove {path} and re-run `theurian setup` to mint a fresh token, "
-            f"or restore the token file's contents."
+            f"{path} is blank. Run `theurian auth rotate` to replace it, "
+            f"or restore the file's contents."
         )
         super().__init__(f"The stored token at {path} is blank.")
 
@@ -78,7 +78,7 @@ async def ensure_token(data_dir: Path) -> str:
     store = FileSecretStore(data_dir)
     existing = await store.get(TOKEN_KEY)
     if existing is not None:
-        if not existing.strip():
+        if not existing:
             raise BlankTokenError(data_dir / "auth" / TOKEN_KEY)
         return existing
 
@@ -198,6 +198,8 @@ def serve(
             :func:`~theurian.application.authorization.load_serving_profile`
             gives: a malformed ceiling that fell back to the built-in one would
             serve *more* than its operator asked for.
+        BlankTokenError: The stored token file is blank. Refused rather than
+            re-minted, because a corrupt token is not an absent one (#1169).
     """
     check, lock, resolved = prepare(data_dir, host, port)
 
