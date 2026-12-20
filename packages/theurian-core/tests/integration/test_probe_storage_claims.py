@@ -24,6 +24,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from blank_token_bodies import BLANK_TOKEN_BODIES
 from fakes.setup import FakeMcpConfig, FakeService
 from setup_migrations import state_hash_from_the_loader, unchecked_migrations
 
@@ -375,17 +376,17 @@ def test_no_token_file_yet_is_missing(tmp_path: Path) -> None:
 
 # -- token: a blank body (#1169) ----------------------------------------------
 
-_BLANK_BODIES = ["", "\n", "   ", " \n"]
 
-
-@pytest.mark.parametrize("body", _BLANK_BODIES, ids=repr)
+@pytest.mark.parametrize("body", BLANK_TOKEN_BODIES, ids=repr)
 def test_a_blank_stored_token_is_a_conflict_that_setup_does_not_replace(
     tmp_path: Path, body: str
 ) -> None:
     """#1169: setup's route and the daemon's must agree that a blank token is
-    corrupt, not absent. ``CONFLICTING`` is what keeps ``apply_token`` from
-    minting over it (ADR-0011: never regenerates). Green at base: this pins the
-    probe, which already refused, so the daemon's route can be held to it.
+    corrupt, not absent (ADR-0011: never regenerates). ``CONFLICTING`` keeps the
+    ``token`` step from being applied at all, and the ``UNCHANGED`` outcome is
+    what fails if that stops; ``apply_token`` would also keep a blank token,
+    since it mints only when ``get`` returns ``None``. Green at base: this pins
+    the probe, which already refused, so the daemon's route can be held to it.
     """
     data_dir = tmp_path / "data"
     token = _stored_token(data_dir, token_mode=0o600)
