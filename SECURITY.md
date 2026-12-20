@@ -520,8 +520,9 @@ Stated plainly, because a security model with unstated gaps is worse than none.
   rebuild, so it reaches content that entered before the scanner shipped or
   through a migration written straight into `.theurian/migrations/` by hand,
   which never passes through `accept`. Two parts of the store are outside that
-  population and are stated rather than implied: a `draft` or `rejected` body,
-  reachable by a caller who passes `includeUnapproved`, is deliberately unscanned
+  population and are stated rather than implied: a `draft` or `proposed` body,
+  reachable by a caller who passes `includeUnapproved`; a `rejected` body is
+  reachable under no flag. Each is deliberately unscanned
   — the build never indexes it, and reading it into a published count would put
   the existence of withheld content into a number; and a **superseded revision**
   is unscanned for the same reason, while remaining in the canonical store, which
