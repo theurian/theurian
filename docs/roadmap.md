@@ -981,8 +981,8 @@ flowchart LR
 1. **Enforcing the status transition graph** — define the legal transitions and
    check them in the migration engine (Phase D).
    **Recorded: [ADR-0041](adr/0041-the-status-transition-graph-enforced-at-apply.md)**,
-   proposed: `rejected` is terminal, `restoreItem` readmits only a
-   `deprecated` item, and every other move stays legal.
+   proposed: one rule, no move out of `rejected`; every other move stays
+   legal.
 2. **Historical disclosure of `superseded` and `deprecated`** — separating their
    semantics from `rejected` (permanently non-surfaceable), the opt-in path, and
    non-exposure through `search`. Changes `SURFACEABLE_STATUSES`, so the ADR
