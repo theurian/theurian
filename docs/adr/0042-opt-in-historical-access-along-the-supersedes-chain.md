@@ -1,4 +1,4 @@
-# ADR-0042: Opt-in historical access along the supersedes chain, declared at supersede time
+# ADR-0042: Opt-in historical access along the supersedes chain, declared by an explicit, reviewed write
 
 - Status: proposed
 - Date: 2026-12-20
@@ -79,7 +79,8 @@ ways out: a new `upsertRevision` for a finding in a body, a title or an anchor;
   `.theurian/migrations/` by hand never passes `accept`, and `index build` scans
   only what it indexes, so no retired body is scanned (`SECURITY.md:516-528`).
 - **The format.** `opDeprecateItem` is `{op, itemId, reason?, supersededBy?}`,
-  requires `op` and `itemId`, and is `additionalProperties: false`
+  with no `expectedRevision`, requires `op` and `itemId`, and is
+  `additionalProperties: false`
   (`schemas/migrations/migration.schema.json:242-252`); so is
   `opUpsertRevision` (`:221-224`). A property neither lists is refused whole.
   Calling `validate_migration_document` on the sample project's
@@ -87,7 +88,15 @@ ways out: a new `upsertRevision` for a finding in a body, a title or an anchor;
   `historyDisclosure: disclosable` added to an appended `deprecateItem` gives
   `invalid migration at operations/5: does not satisfy 'oneOf' (expected […] (524 characters in all)); the value there is {…}`:
   the property appears only inside the echoed operation, unmarked, and nothing
-  says why it failed. The same document without the property validates.
+  says why it failed. The same document without the property validates. The
+  loader's own refusal opens `<file> is invalid at operations/<N>:` instead
+  (`infrastructure/filesystem/migration_loader.py:1609`). The elided branch
+  list is 524 characters in all; the whole message's length depends on the
+  operation it echoes.
+- **Replay order differs between clones.** `plan` applies the migrations a
+  clone has not recorded after the ones it has (`migration_engine.py:407-422`),
+  while a fresh clone, which has recorded nothing, applies the whole set in
+  replay order.
 - **No opt-in exists.** `git grep -n includeSuperseded 724c2e7a` prints three
   lines, `docs/roadmap.md:513`, `:517` and `:887`, and none under
   `packages/theurian-core/src` or `schemas/`.
@@ -158,60 +167,95 @@ ways out: a new `upsertRevision` for a finding in a body, a title or an anchor;
 5. **Current revisions only.** `knowledge.get` serves an item's current revision
    and `knowledge.trace` serves no body, so a non-current revision, where T-15's
    redaction remedy leaves a removed secret, is reached by no path, the opt-in
-   included (D2b row h).
+   included (D2b row h). A later write can make an older revision current again
+   by naming it, since the store admits re-appending an identical revision
+   (`infrastructure/sqlite/store.py:1180-1200`); it is then the current body
+   under the ordinary rules, and as a revision write it ends any declaration it
+   does not carry.
 
 ### 3. The declaration
 
 1. **`deprecateItem` and `upsertRevision` each gain one optional field,
    `historyDisclosure`, whose only value is `disclosable`.** Absence means not
-   disclosable. On `deprecateItem` it covers the body current when it applies;
-   on `upsertRevision`, the body that write lands. Beside any status but
-   `deprecated` or `superseded` it is inert: the item reaches either only
-   through a later status or revision write, which ends it.
-2. **It lives until the item's next status or revision write**, by whichever
+   disclosable. Any such write that lands `deprecated` or `superseded` and
+   carries it declares, a self-transition included: a new migration whose one
+   `deprecateItem` carries it over an item already `deprecated` declares that
+   item's landed history (D2b check 8). On `deprecateItem` it covers the body
+   current when it applies; on `upsertRevision`, the body that write lands.
+   Beside any other status it is inert: the item reaches `deprecated` or
+   `superseded` only through a later status or revision write, which ends it.
+2. **A declaring `deprecateItem` names the revision it covers.** D2c requires
+   `expectedRevision` on any `deprecateItem` that carries the field, and refuses
+   a mismatch as `upsertRevision` does (`RevisionConflictError`,
+   `application/migration_engine.py:719`). Without it, the replay-order
+   difference in *Context* lets a declaration cover a revision that neither the
+   consenting reviewer nor the accept scan saw: an existing clone applies a
+   newly merged declaration after a revision it already holds, while a fresh
+   clone may apply the declaration first and the revision write then ends it.
+   With it, the first refuses and the second ends the declaration, so both
+   clones agree that nothing is disclosable (D2b row g). An `upsertRevision`
+   already names the revision it replaces, and its declaration covers the body
+   it lands.
+3. **It lives until the item's next status or revision write**, by whichever
    operation: a `deprecateItem` or `upsertRevision` without it, a `restoreItem`,
-   or an in-place re-declaration. A later write that carries it renews it,
-   covering that write's body and dated by that write's migration (decision 4).
-   A `deprecateItem` without the field withdraws it: the remedy when a declared
-   body turns out to hold a secret (D2b rows g and h, check 8).
-3. **Two later changes leave it standing, by design** (D2b check 8). A
-   `changeSensitivity` is not a status write, and the read-time ceiling applies
-   to history as to current content (decision 5), so a lowering widens who may
-   read the row as it would for an approved item. A later `addRelation` that
-   puts a declared row on a chain to a head makes it reachable: the declaration
-   consents to the body, and reachability is the chain's.
-4. **Fail-closed for what has landed.** Every `deprecateItem` and
-   `upsertRevision` already in a migration set omits the field, so no landed
-   history becomes readable (D2b row a), and a state built before D2c records no
-   declaration. The dogfood corpus holds no retirement at all:
+   or an in-place re-declaration without it. A later write that carries it
+   renews it, covering that write's body and dated by that write's migration
+   (decision 4). A `deprecateItem` without the field withdraws it: the remedy
+   when a declared body turns out to hold a secret (D2b rows g and h, check 8).
+4. **A write that is neither leaves it standing, by design** (D2b check 8). A
+   `changeSensitivity` lowering widens who may read the row, as it would for an
+   approved item, since the read-time ceiling applies to history as to current
+   content (decision 5). An `addRelation` that puts a declared row on a chain to
+   a head makes it reachable: the declaration consents to the body, and
+   reachability is the chain's. A `removeRelation` can cut that chain and make
+   it unreachable. An `addAlias` gives `knowledge.get` another id that resolves
+   to it (decision 5). A re-added relation's note is scanned at its own
+   `accept`, since `note` is one of the author-written fields `accept` scans
+   (`application/proposal_service.py:4459-4471`). These are examples, not a
+   closed list: any operation that writes neither status nor revision leaves a
+   declaration standing.
+5. **Landed history stays closed until an explicit, reviewed write declares
+   it.** Every `deprecateItem` and `upsertRevision` already in a migration set
+   omits the field, so D2c alone makes no landed history readable (D2b row a),
+   and a state built before D2c records no declaration. The dogfood corpus holds
+   no retirement at all:
    `git grep -n -P 'status: (?!approved)|op: (deprecateItem|restoreItem)' 724c2e7a -- .theurian/migrations`
    prints nothing.
-5. **No drafting tool adds it of its own accord.** `theurian propose` drafts its
-   `upsertRevision` at `status: approved`
-   (`application/proposal_service.py:5184-5207`) and D2c leaves the field out of
-   it; `knowledge.generateMigrationDraft` carries it only where its caller wrote
-   it. Today the loader is the only constructor of `DeprecateItem` and
-   `UpsertRevision` (`infrastructure/filesystem/migration_loader.py:1678`,
-   `:1880`).
-6. **The declared content is scanned at both of SEC-11's controls.** At
+6. **No drafting tool adds it of its own accord.** Every drafting entry point
+   reaches `ProposalService.draft` or `draft_from_document`:
+   `cli/propose_commands.py:848`, `mcp/tools.py:3592` (`knowledge.proposeChange`)
+   and `:3637` (`knowledge.generateMigrationDraft`),
+   `application/candidate_generation.py:237`, and `application/okf_import.py:780`
+   and `:853`
+   (`git grep -n -E '\.draft\(|\.draft_from_document\(' -- packages/theurian-core/src`).
+   D2c pins `draft`, whose `upsertRevision` is written at `status: approved`
+   (`application/proposal_service.py:5184-5207`), never to emit the field, and
+   `draft_from_document` to emit it only where its caller's document carries
+   it. Drafters emit documents, not domain objects, so a declaration exists
+   only if a document carries it.
+7. **The declared content is scanned at both of SEC-11's controls.** At
    consent, `propose accept` scans the body, title and source anchors of every
-   item a declaring operation covers, and the notes of its `supersedes`
-   relations, although a `deprecateItem` lands no body. At build, the scan
-   `index build` runs extends its population to the history rows the opt-in
-   serves —
-   declared, reachable and in ceiling, by the history predicate — and to the
-   notes published beside them, so the findings count it publishes stays a
-   function of rows a caller can read (D2b check 7). The second reaches
-   hand-written migrations, which never pass `accept`.
-7. **"Mandatory, not contingent" is held by the predicate, not the schema.** No
+   item a declaring operation covers, and the note of every `supersedes`
+   relation that item has at accept, in either direction, although a
+   `deprecateItem` lands no body. At build, the scan `index build` runs extends
+   its population to the history rows reachable from every surfaceable head —
+   declared and in ceiling, by the history predicate, whatever the build's own
+   flavor, since the default build indexes no unapproved head
+   (`cli/index_commands.py:118-124`) — and to the notes published beside them.
+   Its findings count reaches only `index build`'s own report
+   (`cli/index_commands.py:315-319`) and `theurian doctor`
+   (`cli/setup_commands.py:415`), never an MCP response (D2b check 9). The
+   second control reaches hand-written migrations, which never pass `accept`.
+8. **"Mandatory, not contingent" is held by the predicate, not the schema.** No
    row is served as history without the declaration, which is the author's
-   explicit act at the write that retires the item. A *required* field would
-   refuse every landed retirement when a fresh clone replays it (FR-K4, FR-K5).
-8. **Additive: no `apiVersion` or `protocolVersion` bump.** ADR-0039's matrix
+   explicit act in an explicit, reviewed write. A *required* field would refuse
+   every landed retirement when a fresh clone replays it (FR-K4, FR-K5).
+9. **Additive: no `apiVersion` or `protocolVersion` bump.** ADR-0039's matrix
    has no row for a new optional field on an existing operation, so the ground
-   is stated here, and for `apiVersion` it is the fail-closed ground alone. A
-   Core without the field refuses at schema validation every document that uses
-   it (*Context*), and `load_migrations` stops at the first document it refuses
+   is stated here, for the field and for `expectedRevision` on `deprecateItem`
+   alike, and for `apiVersion` it is the fail-closed ground alone. A Core
+   without them refuses at schema validation every document that uses one
+   (*Context*), and `load_migrations` stops at the first document it refuses
    (`infrastructure/filesystem/migration_loader.py:1293-1295`), so such a Core
    replays none of the set: a downgrade makes the whole migration set
    unreplayable, not just the field unread. That refusal is today's `oneOf`
@@ -276,7 +320,7 @@ is an optional input field, additive under `docs/protocol/mcp-tools.md:1179-1180
 
 | Entry | Grade | What it requires here | Held by |
 | :-- | :-- | :-- | :-- |
-| T-15 | High | Removed secrets collect in retired bodies and beside them, in titles, source anchors and relation notes. Nothing is served without a declaration, a non-current revision is never served, and a declaration can be withdrawn (decisions 2 and 3). Every declared body, title, anchor and `supersedes` note is scanned at `accept` and at `index build` (decision 3). `LANDED_SECRET_REMEDY`'s "retiring the item with `deprecateItem` withholds all of them" holds only without the field, and D2c amends it | D2b checks 1–3 and 7; D2c |
+| T-15 | High | Removed secrets collect in retired bodies and beside them, in titles, source anchors and relation notes. Nothing is served without a declaration, a non-current revision is never served, and a declaration can be withdrawn (decisions 2 and 3). Every declared body, title, anchor and `supersedes` note is scanned at `accept` and at `index build` (decision 3). `LANDED_SECRET_REMEDY`'s "retiring the item with `deprecateItem` withholds all of them" holds only without the field, and D2c amends it | D2b checks 1–3 and 9; D2c |
 | T-17 | Critical | No value either tool publishes on the opt-in path is computed over a row the caller may not read, the walk limit included, and `search` reaches no history | D2b checks 1, 2, 5 and 7 |
 | T-17a | High | Its class is *the index still holds the withdrawn rows*. The opt-in reads no index, and the builder and the withdrawal purge keep their `may_surface` calls, so no index holds a history row | D2b check 7 |
 | T-26 | High | The verdict reads the pointer row and the declaration before any body: D2c stores the declaration where the verdict reads it without joining a revision | D2b check 4 |
@@ -290,8 +334,8 @@ does not edit the threat model.
 
 - **An evolution query becomes answerable** without moving the definition any
   default path reads.
-- **Landed history stays closed.** Disclosure is the author's explicit act, at
-  the write that retires the item, and withdrawable by the same operation.
+- **Landed history stays closed until an explicit, reviewed write declares
+  it**, and a later write without the field withdraws the declaration.
 
 ### Negative
 
@@ -324,6 +368,7 @@ does not edit the threat model.
 | **Key the predicate on chain membership** | An item joins a chain while `approved` and is then re-declared `rejected` in place, and `addRelation` writes a `supersedes` relation to any item (decision 2) |
 | **Reach a bare retirement too** | It is T-15's retire remedy for a secret |
 | **Make the field required** | Every landed retirement would be refused on a fresh clone's replay (decision 3) |
+| **Self-transitions are inert**, so only a write that moves the status declares | Declaring landed history would then take a `restoreItem` and a re-deprecation, which passes through `approved` and briefly readmits the item as current content (decision 3) |
 | **`deprecated` only**, this record's first draft, which never admitted `superseded` and put the field on `deprecateItem` alone | It cannot meet the exit criterion. `q-hist-ttl-evolution` (`tests/fixtures/eval/queries.yaml:190`) is judged on `domain.session-token-ttl` and its `-v2` and `-v1` predecessors (`tests/fixtures/eval/judgements.yaml:194-198`), and M027 and M028 write both predecessors `superseded` through `upsertRevision`. Meeting it otherwise means bending the golden instrument ADR-0036 governs |
 
 ## Compliance
@@ -369,13 +414,19 @@ Still owed, with the slice that will satisfy it:
    named by an `addRelation` `supersedes` relation; (e) `superseded` with no
    declaration, on a chain, by each route; (f) declared, above the deployment's
    ceiling; (g) declared, then ended by a `deprecateItem` or `upsertRevision`
-   without the field, by a `restoreItem`, and by an in-place re-declaration;
-   (h) a non-current revision of A; (i) declared, joined to C only by another
-   relation type and by a recorded traceability edge; (j) declared, whose
-   withheld successors fan out past the walk limit; (k) for `knowledge.trace`,
-   an admitted set that fills `MAX_NODES` or `MAX_EDGES` with withheld rows
-   interleaved, a limit lowered through a seam serving. Corpus E is H without
-   those rows and every relation naming them. The calls: `knowledge.get` on
+   without the field, by a `restoreItem`, and by an in-place re-declaration
+   without it, and the reordered pair of decision 3, where an existing clone
+   and a fresh clone must agree on what is disclosable; (h) a non-current
+   revision of A; (i) declared, joined to C only by another relation type and
+   by a recorded traceability edge. Two shapes sit around rows both corpora
+   serve: (j) withheld successors W1 to W(L+1) of A or of B, for a walk limit
+   L, placed before the admitted successor in the walk's listing order; (k) for
+   `knowledge.trace`, an admitted set that fills `MAX_NODES` or `MAX_EDGES`
+   with withheld rows interleaved, a limit lowered through a seam serving.
+   Today's trace counts only admitted units (`mcp/trace.py:269-281`), so (k)
+   has a baseline. Corpus E is H without rows (a) to (i), without (j)'s and
+   (k)'s withheld rows, and without every relation naming them; it keeps A, B
+   and (k)'s admitted set. The calls: `knowledge.get` on
    every id either corpus holds, on one neither holds, and on an alias that names
    a withheld history row against an id that names nothing, with
    `includeSuperseded` and `includeUnapproved` each both ways;
@@ -396,7 +447,10 @@ Still owed, with the slice that will satisfy it:
    `migrationFile`, `revisionId`, `bodyFile`, `evidenceFile`, `contentFile` and
    `bodyDestination` (`mcp/tools.py:1477-1517`). Every other field is compared,
    including `itemCount`, `itemsByStatus`, `integrity`, `count`, `usedTokens`,
-   `truncated` and the other six `recordedEdges*` fields. The checks:
+   `truncated` and the other six `recordedEdges*` fields. `freshness.ageDays`
+   and `freshness.isWithinValidity` are computed against `datetime.now(UTC)`
+   (`mcp/results.py:100-101`, `mcp/tools.py:2559`), so D2b fixes the clock and
+   compares them under it. The checks:
    1. **Default unchanged.** Every call without `includeSuperseded` answers
       alike on H, on E, and on H with every declaration removed.
    2. **Opt-in, two corpora.** Every call with it answers alike on H and on E.
@@ -413,17 +467,28 @@ Still owed, with the slice that will satisfy it:
       default path, with its results recorded. A separable difference is a
       finding to grade, not a pass.
    6. **Resource.** Rows read per call stay within decision 2's bound on a chain
-      longer than the limit, on row j, and on a cycle.
+      longer than the limit, on row j, and on a cycle, and so do
+      `knowledge.trace`'s per-endpoint reach walks, of which there can be up to
+      `MAX_NODES`, memoised or bounded.
    7. **No other tool moves.** On H, on E and on H with every declaration
       removed, `knowledge.search`, `knowledge.status` and the seven other tools
-      answer alike, and the published index, `expected_surfaceable_count`, the
-      OKF export and `index build`'s secret-scan findings count hold the same
-      items, revisions and value.
+      answer alike, and the published index, `expected_surfaceable_count` and
+      the OKF export hold the same items and revisions.
    8. **Lifecycle,** each between two requests: a declaration ended is withheld
       from the second; a `changeSensitivity` lowering a declared row into the
       ceiling serves it in the second; an `addRelation` giving a declared bare
-      retirement a successor serves it in the second; a second declaring write
-      makes the label carry that write's migration `createdAt`.
+      retirement a successor serves it in the second; a new migration whose one
+      `deprecateItem` carries the field over an item already `deprecated`, a
+      self-transition, serves it in the second; a second declaring write makes
+      the label carry that write's migration `createdAt`.
+   9. **Secret scan.** With secret-shaped strings planted in every row of (a)
+      to (i) and in (j)'s and (k)'s withheld rows: `index build`'s findings
+      count is equal on H and on E, so it scans no withheld row; and on H it
+      exceeds the count on H without declarations by exactly the findings
+      planted in A's and B's bodies, titles and anchors and in the B→A and C→B
+      `supersedes` notes. The positive control is at `accept`, under `block`:
+      a declaring `deprecateItem` is refused when its covered body, or one of
+      its item's existing `supersedes` notes, carries a secret-shaped string.
 
    The closure argument: H and E answer the default call and the opt-in call
    alike, so no family below carries a bit about a row the opt-in withholds.
@@ -437,7 +502,7 @@ Still owed, with the slice that will satisfy it:
    | An error that fires for one input and not another | a withheld history id or alias against an absent one, under every flag | 1, 2 |
    | A resource the query consumes | the walk toward a head | 6 |
    | Another tool reaching the same content | `search`, `knowledge.get`, `knowledge.trace`, `knowledge.status`, the export and the seven other registered tools | 2, 7 |
-   | State, lifecycle and concurrency artefacts | the index build and its secret scan, the purge, the persisted count, check 8's four changes between requests | 7, 8 |
+   | State, lifecycle and concurrency artefacts | the index build and its secret scan, the purge, the persisted count, check 8's changes between requests | 7, 8, 9 |
 
 2. **D2b, a claims pin for this record**, both directions: a prose side that
    fails when *Context* or a decision drifts, and a fact side derived from
@@ -446,11 +511,13 @@ Still owed, with the slice that will satisfy it:
    lands or the set moves.
 3. **D2c, after D1b ships ADR-0041's rule and after the unknown-property refusal
    decision 3 names:** the field on both operations in the schema, the loader
-   and the engine, and its storage with its migration's id and `createdAt`; the
-   predicate, its call sites pinned beside `STATUS_GATE_CALL_SITES` and its
-   gated call expressions pinned too; the two scan extensions; a test that
-   `theurian propose` and `knowledge.generateMigrationDraft` never add the field
-   of their own accord; `includeSuperseded` and the labels in both tools'
+   and the engine, and its storage with its migration's id and `createdAt`;
+   `expectedRevision` on `opDeprecateItem`, required beside the field and
+   checked as `upsertRevision`'s is; the predicate, its call sites pinned
+   beside `STATUS_GATE_CALL_SITES` and its gated call expressions pinned too;
+   the two scan extensions; the no-emit pin on `ProposalService.draft` and
+   `draft_from_document`, which every drafting entry point reaches (decision
+   3); `includeSuperseded` and the labels in both tools'
    schemas, whose descriptions now say retired knowledge is reached by no path
    (`knowledge-get-input`'s `includeUnapproved`, `knowledge-trace-response`'s
    gate); the walk limit; an ADR-0039 amendment naming the field's value set as
