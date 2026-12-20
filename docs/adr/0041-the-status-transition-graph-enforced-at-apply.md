@@ -76,8 +76,8 @@ status-transition-graph ADR candidate that owns the enforcement" (`:1724-1726`).
 
 ### What was measured
 
-**Every count of tests or status checks in this record comes from one of two
-measurements.** *The probe* ran at `e11ece59` and is recorded in Addendum 2 of
+**Every count of test results or status checks in this record comes from one of
+two measurements.** *The probe* ran at `e11ece59` and is recorded in Addendum 2 of
 the Phase D scoping census (`lane-records/phase-d/census-phase-d-2026-12-19.md`,
 2026-12-19, a lane record kept outside this repository). *The run of A* is a
 scratch measurement by PR #1267's round-one adversarial review, at `724c2e7a`,
@@ -113,7 +113,6 @@ status but `deprecated` and its own, with the exemption.
 | 31 | of those 39, failing on approved→rejected or draft→deprecated | Addendum 2, *What the numbers say*, item 3 |
 | 87 | status checks the dogfood apply makes, 26 first revisions and 61 approved over approved, all legal | Addendum 2, dogfood column, under G-min; the run of A, in `test_the_dogfood_corpus_reports_no_permissive_move` |
 | 15 | nodes failing under A, 5 failed and 10 errors, in 5 files: G-min's 4, and 11 in the 3 files whose constructions restore from `draft` | the run of A |
-| 144 | (prior, new, site) inputs, 6 × 6 × 4 sites, on which A's first-revision exemption changed no verdict | the run of A, computed over A's predicate |
 
 ## Decision
 
@@ -141,17 +140,18 @@ stay legal from every status but `rejected`;
 
 **Creation needs no rule of its own.** A revisionless item is `draft`,
 `deprecated` or `approved`, since `createItem` and `_set_status` write no other
-status, so a first revision is never a move out of `rejected`; an
-`upsertRevision` that finds no item has no prior status. A's first-revision
-exemption changed no verdict on any of the 144 inputs (*What was measured*).
+status, so an `upsertRevision` onto an item with no current revision is never a
+move out of `rejected`; an `upsertRevision` that finds no item has no prior
+status.
 
 **Why this rule.** It alone closes both #272 faces, because both start from
 `rejected`: face 1's `restoreItem` and its in-place form, `upsertRevision` from
 `rejected` to `approved`; and face 2's `deprecateItem`, refused at
 `_set_status` before the operation writes its relation
-(`migration_engine.py:516-531`). It is G-min, which the probe ran: the
-population failed exactly these 4 tests, each moving an item out of
-`rejected`, and they are D1b's cost:
+(`migration_engine.py:516-531`). It is G-min, which the probe ran: over its
+69-module population exactly these 4 tests failed, each moving an item out of
+`rejected`. That is the population's cost; the whole suite's is owed
+(*Compliance*, item 4):
 
 - `tests/integration/test_permissive_move_report.py::test_an_in_place_withdrawal_by_upsert_is_what_an_accepted_update_is_reported_undoing[rejected]`
 - `tests/integration/test_permissive_move_report.py::test_a_retired_to_retired_write_does_not_displace_the_withdrawal_an_update_is_reported_undoing[deprecate-then-reject]`
@@ -172,12 +172,16 @@ Out of its reach:
   `deprecateItem` of X whose `supersededBy` names a `rejected` R moves X, not
   R, so it stays legal: a relation naming a `rejected` item is outside this
   rule, and what a chain walk admits is ②'s ADR's (#273).
-- **ADR-0032's restore condition.** This rule is not item 1's "restore admitted
-  only over a `DEPRECATED` item", and this record does not discharge it
-  (*Alternatives*). `restoreItem` therefore stays out of
-  `knowledge.generateMigrationDraft`, unchanged. This rule is the apply-time
-  enforcement item 3 seats in Phase D; item 3's tool-side refusal is still
-  owed "whichever lands first".
+- **ADR-0032 item 1's apply-time half is declined.** Item 1 asks for "restore
+  admitted only over a `DEPRECATED` item". At apply that rule carries no
+  readmission property: `upsertRevision` reaches `approved` from every status
+  but `rejected`, and `deprecateItem` then `restoreItem` routes around it
+  (*Alternatives*, A). Item 1 therefore remains a precondition that any future
+  readmission of `restoreItem` to `knowledge.generateMigrationDraft` must
+  satisfy on the tool side, and `restoreItem` stays out of that tool,
+  unchanged. No slice plans that readmission, so no issue is filed. This rule
+  is the apply-time enforcement item 3 seats in Phase D; item 1's tool-side
+  refusal is still owed, as item 3 says, "whichever lands first".
 - **The pre-upgrade state, without #853.** Decision 4's engine-version bump
   reaches the build path only: "nothing at open reads `engine_version`"
   (ADR-0039 decision 6). A refused apply returns before it publishes
@@ -237,7 +241,8 @@ git grep -l -P '\b(apply_migration_set|rehearse_migration_set|MigrationEngine)\b
   (`domain/state.py:130-133`). The hash already covers every migration's id and
   checksum, the bodies and the schema version (`:111-128`), so a new migration,
   a changed body or a schema change already builds a fresh database by a full
-  replay under the check, and `migrate validate` and `propose accept` replay
+  replay under the check, and `migrate validate`, `propose accept` and the
+  other replays ADR-0040 decision 5 lists, OKF import's among them, replay
   regardless. **The bump closes only the unchanged-set window**: without it,
   `migrate apply` keeps reusing the trusted state whose hash is unchanged
   (`cli/commands.py:2703-2710`) until the set next changes; with it, the
@@ -249,14 +254,15 @@ git grep -l -P '\b(apply_migration_set|rehearse_migration_set|MigrationEngine)\b
 - **#853 is a precondition of D1b.** Its "Due before" names "any slice using
   ADR-0039's engine-version path", and D1b moves the engine version. With #853
   in the shape it records, refusing the whole store on a mismatch, **every
-  project serves nothing between the upgrade and its first successful apply**.
+  project serves no knowledge content between the upgrade and its first
+  successful apply**.
   The precedent is `_assert_schema_version`
   (`infrastructure/sqlite/connection.py:1095`), which already refuses the whole
   store at open on an unsupported schema version. The code review's objection,
   that this takes every project offline until its next apply, is answered by
   that precedent rather than dismissed: a schema change already does the same.
-  **For a wedged project the window is unbounded**: it serves nothing until its
-  history is amended or rewritten.
+  **For a wedged project the window is unbounded**: it serves no knowledge
+  content until its history is amended or rewritten.
 - **The dogfood corpus applies, measured**, under G-min in the probe and under
   A in the run of A: 87 checks, all legal (*What was measured*). It holds no
   `restoreItem` or `deprecateItem` and no status but `approved`; the key below
@@ -273,15 +279,17 @@ git grep -n -P 'status: (?!approved)|op: (deprecateItem|restoreItem)' e11ece59 -
 - **Both faces close at the writer:** no operation the engine applies moves an
   item out of `rejected`.
 - **One rule, one comparison:** D1b's check refuses a prior status of
-  `rejected` with any other new one, and its suite cost is the 4 tests above.
+  `rejected` with any other new one, and over the probe's 69 modules it costs
+  the 4 tests above.
 
 ### Negative
 
-- **Every project serves nothing between the upgrade and its first successful
-  apply**, and every project's state is rebuilt then (decision 4).
+- **Every project serves no knowledge content between the upgrade and its
+  first successful apply**, and every project's state is rebuilt then
+  (decision 4).
 - **A project whose landed history holds a now-illegal move is wedged:** every
-  apply is refused, it serves nothing, and it has no cure inside the format
-  (decisions 3 and 4).
+  apply is refused, it serves no knowledge content, and it has no cure inside
+  the format (decisions 3 and 4).
 - **`migrate validate` calls such a set valid** until #1056 decides.
 - **It is a breaking change:** sets that apply today are refused.
 - **`restoreItem` stays out of `knowledge.generateMigrationDraft`** (decision 2).
@@ -316,15 +324,21 @@ Still owed, with the issue or slice that will satisfy it:
    write, and in `_upsert_revision`'s item-status write, raising decision 3's
    subtype.
 3. **Exit 4 under `migrate apply`**, run, not read (decision 3).
-4. **The measurements still open:** the dogfood corpus under the enforcing
-   engine, and B's estimate.
+4. **The measurements still open.** Rule 1 over the whole non-e2e suite, not
+   the probe's population: 55 test modules outside it name `rejected` (of the 89
+   `git grep -l -i rejected 724c2e7a -- ':(glob)**/test_*.py'` lists),
+   and a status a test builds from a template, such as
+   `tests/integration/test_index_fallback.py:1456`'s, escapes the population's
+   key. Also the dogfood corpus under the enforcing engine, and B's estimate.
 5. **The suite.** The 4 tests decision 1 names move an item out of `rejected`
-   and change with the check.
+   and change with the check, with whatever item 4's run adds.
 6. **The records.** `docs/protocol/migrations.md:86` calls `restoreItem` "Undo a
-   deprecation", a restriction this rule does not make; and every record saying
-   no check exists, among them `docs/roadmap.md:179`, ADR-0032 `:1666` and
-   `:2211`, and `application/proposal_service.py:360-361`. This key finds them,
-   with this record's own lines:
+   deprecation", a restriction this rule does not make; ADR-0032 `:1722-1726`,
+   which names #272 the owner of item 1's enforcement, gains a pointer that this
+   record declined item 1's apply-time half, and why (decision 2); and every
+   record saying no check exists, among them `docs/roadmap.md:179`, ADR-0032
+   `:1666` and `:2211`, and `application/proposal_service.py:360-361`. This key
+   finds the last, with this record's own lines:
    `git grep -n -i -E 'no transition|from any (prior )?status|transition graph is enforced' -- docs packages/theurian-core/src`
 7. **The CHANGELOG**, under `#### Changed`, marked BREAKING.
 8. **The `MIGRATION_ENGINE_VERSION` bump** (decision 4).
@@ -337,8 +351,22 @@ Still owed, with the issue or slice that will satisfy it:
     fact side also holds decision 3's key, so an MCP path that replays a set
     goes RED and cannot ship without answering the existence-and-status oracle.
 11. **[#853](https://github.com/theurian/theurian/issues/853), before D1b**
-    (decision 4).
-12. **ADR-0032 item 1** (`0032-the-write-intent-mcp-tool-surface.md:1719-1720`)
-    stays owed, not discharged here: `restoreItem` stays out of
-    `knowledge.generateMigrationDraft` until that refusal lands with items 2
-    and 3.
+    (decision 4), with the acceptance D1b relies on. #853's recorded fix shape
+    and test frame only an older Core reading a database a newer build wrote,
+    with an unknown member; this record needs the reverse direction, with the
+    vocabulary unchanged. A state database whose
+    `schema_metadata.engine_version` differs from `MIGRATION_ENGINE_VERSION`,
+    in either direction and with an identical vocabulary, is refused at open by
+    every knowledge tool: `knowledge.search` (ranked and substring),
+    `knowledge.get`, `knowledge.trace`, `knowledge.status` and the draft-only
+    `current_item`. A test pairing an engine-N database with an engine-N+1
+    daemon proves it. The check sits at the store open, where
+    `_assert_schema_version` runs (`infrastructure/sqlite/connection.py:988`),
+    not in `_resolve` and not on `active.json`: PR #1267's round-two
+    adversarial run showed that only an open-time refusal stops search's
+    ranked path, since `ResultGate.admit` opens the store before it reads any
+    index content. The condition is owed on #853 as an added acceptance.
+12. **ADR-0032 item 1** (`0032-the-write-intent-mcp-tool-surface.md:1719-1720`):
+    its apply-time half is declined here (decision 2), and it remains the
+    tool-side precondition for readmitting `restoreItem` to
+    `knowledge.generateMigrationDraft`, which no slice plans.
