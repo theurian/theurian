@@ -3150,7 +3150,8 @@ def _refused_component(path: Path) -> str:
     therefore described by the path the user gave, and the walk stops at it.
     """
     for ancestor in reversed(path.parents):
-        if ancestor != Path() and not os.access(ancestor, os.X_OK):
+        # `os.access` calls a missing component unsearchable; `is_dir` skips it.
+        if ancestor != Path() and ancestor.is_dir() and not os.access(ancestor, os.X_OK):
             return (
                 f"Check that you can search {ancestor}: `ls -ld {shlex.quote(str(ancestor))}` "
                 f"shows its mode and owner."

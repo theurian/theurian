@@ -155,10 +155,7 @@ def test_a_foreground_start_refuses_a_token_it_cannot_read_with_the_paths_to_che
 
     remedy = _refuse_a_foreground_start(monkeypatch, exc)["remedy"]
 
-    assert (
-        f"Check that you can search and write {auth}, and read and write {auth / TOKEN_KEY}: "
-        f"`ls -ld {auth} {auth / TOKEN_KEY}`"
-    ) in remedy
+    assert f"Check that you can search {auth}: `ls -ld {auth}`" in remedy
 
 
 def test_a_foreground_start_refuses_an_oserror_that_names_no_path(
