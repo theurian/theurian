@@ -199,7 +199,7 @@ def test_the_bullet_enumerates_exactly_the_statuses_no_flag_reaches(
     """
     named = _statuses_named(clause, passage())
 
-    assert (named == _REACHED_BY_NO_FLAG if exact else named <= _REACHED_BY_NO_FLAG), (
+    assert named == _REACHED_BY_NO_FLAG if exact else named <= _REACHED_BY_NO_FLAG, (
         f"the bullet says no value of includeUnapproved reaches a "
         f"{' or '.join(sorted(named))} body; the statuses outside SURFACEABLE_STATUSES "
         f"are {sorted(_REACHED_BY_NO_FLAG)}. A status missing here is one the document "
