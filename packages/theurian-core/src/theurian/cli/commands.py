@@ -124,7 +124,7 @@ from theurian.infrastructure.sqlite.connection import (
 from theurian.infrastructure.sqlite.index_store import SqliteIndexStore
 from theurian.infrastructure.sqlite.schema import SCHEMA_VERSION
 from theurian.infrastructure.sqlite.store import SqliteCanonicalStore, SqliteWriter
-from theurian.security.existence import exists
+from theurian.security.existence import exists, is_dir
 from theurian.security.json_loading import load_json
 from theurian.security.no_follow import (
     is_a_symbolic_link_refusal,
@@ -3150,8 +3150,14 @@ def _refused_component(path: Path) -> str:
     therefore described by the path the user gave, and the walk stops at it.
     """
     for ancestor in reversed(path.parents):
+        if ancestor == Path():
+            continue
+        try:
+            unsearchable = is_dir(ancestor) and not os.access(ancestor, os.X_OK)
+        except OSError:
+            break  # an error path must not raise; the parent cure below stands
         # `os.access` calls a missing component unsearchable; `is_dir` skips it.
-        if ancestor != Path() and ancestor.is_dir() and not os.access(ancestor, os.X_OK):
+        if unsearchable:
             return (
                 f"Check that you can search {ancestor}: `ls -ld {shlex.quote(str(ancestor))}` "
                 f"shows its mode and owner."
@@ -3166,7 +3172,11 @@ def _refused_component(path: Path) -> str:
             f"{path} is a link, and the directory it points into may be the one refused: "
             f"`ls -ld {quoted}` shows the link and its target."
         )
-    if path.exists() and not os.access(path, os.R_OK):
+    try:
+        unreadable = exists(path) and not os.access(path, os.R_OK)
+    except OSError:
+        unreadable = False
+    if unreadable:
         return f"Check that you can read {path}: `ls -ld {quoted}` shows its mode and owner."
     parent = shlex.quote(str(path.parent))
     return f"Check that you can search {path.parent}: `ls -ld {parent}` shows its mode and owner."
