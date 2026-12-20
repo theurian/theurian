@@ -9,7 +9,10 @@ from __future__ import annotations
 import contextlib
 import errno
 import json
+import os
+import shlex
 import sqlite3
+import stat
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -3139,43 +3142,76 @@ def _require_daemon_extra(exc: ModuleNotFoundError, *, as_json: bool) -> None:
     )
 
 
-def _fail_an_os_refusal(
-    exc: OSError, *, failure: str, rerun: str, as_json: bool, opens_the_path: bool = False
+def _refused_component(path: Path) -> str:
+    """Name the component of ``path`` the OS refused, judged by the path's own spelling.
+
+    Nothing here resolves a link: the target of a link is text its author chose,
+    and echoing it would hand that text to whoever reads the refusal. A link is
+    therefore described by the path the user gave, and the walk stops at it.
+    """
+    for ancestor in reversed(path.parents):
+        if ancestor != Path() and not os.access(ancestor, os.X_OK):
+            return (
+                f"Check that you can search {ancestor}: `ls -ld {shlex.quote(str(ancestor))}` "
+                f"shows its mode and owner."
+            )
+    quoted = shlex.quote(str(path))
+    try:
+        is_link = stat.S_ISLNK(os.lstat(path).st_mode)
+    except OSError:
+        is_link = False
+    if is_link:
+        return (
+            f"{path} is a link, and the directory it points into may be the one refused: "
+            f"`ls -ld {quoted}` shows the link and its target."
+        )
+    if path.exists() and not os.access(path, os.R_OK):
+        return f"Check that you can read {path}: `ls -ld {quoted}` shows its mode and owner."
+    parent = shlex.quote(str(path.parent))
+    return f"Check that you can search {path.parent}: `ls -ld {parent}` shows its mode and owner."
+
+
+def _fail_an_os_refusal(  # noqa: PLR0913 - the two refusal modes are keyword-only flags of one cure
+    exc: OSError,
+    *,
+    failure: str,
+    rerun: str,
+    as_json: bool,
+    no_path_cure: str | None = None,
+    redact: bool = False,
 ) -> None:
     """Refuse an ``OSError`` with the path it names and its errno's cure (#1157).
 
     The path travels in the remedy and not the message, as in ``auth rotate``'s
-    write refusal. A ``stat`` needs only search on the directories above the path,
-    and the cure names the nearest; a caller that ``opens_the_path`` -- reads it,
-    or creates it -- may also need that directory's write bit or the path's own
-    mode, so its permission cure names both. Any other errno gets ``ls -ld`` and
-    no cure, and an error naming no path gets ``theurian doctor``: a cure written
-    for a cause this cannot see would send the operator to the wrong one.
+    write refusal. For EACCES/EPERM the cure names the first unsearchable
+    ancestor of the path, else the link or the unreadable leaf itself
+    (``_refused_component``); any other errno gets ``ls -ld`` and no cure. An
+    error naming no path gets ``no_path_cure`` if the caller knows a cause, else
+    ``theurian doctor``: a caller whose probe doctor shares must supply one.
+    ``redact`` keeps every path out of the output, for ``doctor --report``.
     """
-    if not isinstance(exc.filename, str):
+    message = f"{failure} ({type(exc).__name__})."
+    if redact:
         remedy = (
+            "Run `theurian doctor` without `--report` to see which path; that output is not "
+            f"redacted. Then run `{rerun}` again."
+        )
+    elif not isinstance(exc.filename, str):
+        remedy = no_path_cure or (
             f"The operating system answered: {exc.strerror or exc}, and no cure for that is "
             f"known here. Run `theurian doctor`; once the cause is resolved, run `{rerun}` again."
         )
     else:
         path = Path(exc.filename)
-        if exc.errno not in {errno.EACCES, errno.EPERM}:
-            cure = (
-                f"The filesystem answered: {exc.strerror}, and no cure for that is known here. "
-                f"`ls -ld {path.parent}` shows its mode and owner."
-            )
-        elif opens_the_path:
-            cure = (
-                f"Check that you can search and write {path.parent}, and read and write {path}: "
-                f"`ls -ld {path.parent} {path}` shows their modes and owners."
-            )
+        if exc.errno in {errno.EACCES, errno.EPERM}:
+            cure = _refused_component(path)
         else:
             cure = (
-                f"Check that you can search {path.parent}: `ls -ld {path.parent}` shows its "
-                f"mode and owner."
+                f"The filesystem answered: {exc.strerror or exc}, and no cure for that is "
+                f"known here. `ls -ld {shlex.quote(str(path.parent))}` shows its mode and owner."
             )
         remedy = f"Theurian stopped at {path}. {cure} Then run `{rerun}` again."
-    _fail(f"{failure} ({type(exc).__name__}).", remedy=remedy, as_json=as_json, code=1)
+    _fail(message, remedy=remedy, as_json=as_json, code=1)
 
 
 def _service_status(
@@ -3221,10 +3257,10 @@ def daemon_start(
     try:
         check = serve(port=port)
     except TheurianError as exc:
-        # A start that Theurian itself refused -- today, a deployment serving
-        # profile that cannot be honoured (#119). Its own `remedy` names the file
-        # and the four words that belong in it; `theurian doctor` would send the
-        # reader looking somewhere else entirely.
+        # A start that Theurian itself refused: a deployment serving profile that
+        # cannot be honoured (#119), a store `SecurityError`, a blank token
+        # (#1169). Each carries its own `remedy` naming what to fix;
+        # `theurian doctor` would send the reader looking somewhere else.
         _fail(str(exc), remedy=exc.remedy or "Run `theurian doctor`.", as_json=as_json, code=1)
         return
     except RuntimeError as exc:
@@ -3236,7 +3272,6 @@ def daemon_start(
             exc,
             failure="The daemon could not start",
             rerun="theurian daemon start --foreground",
-            opens_the_path=True,
             as_json=as_json,
         )
         return

@@ -49,7 +49,7 @@ from theurian.application.project_service import (
 )
 from theurian.application.setup_context import MigrationsCheck, SetupContext
 from theurian.application.setup_service import SetupRequest, SetupService
-from theurian.cli.commands import _fail_an_os_refusal
+from theurian.cli.commands import _emit, _fail_an_os_refusal
 from theurian.cli.context import schema_root
 from theurian.daemon.instance import DEFAULT_PORT, probe_health
 from theurian.domain.errors import SchemaUnreadableError, TheurianError
@@ -367,6 +367,10 @@ def setup_command(
             failure="Setup could not examine a path it needs",
             rerun="theurian setup --dry-run",
             as_json=as_json,
+            no_path_cure=(
+                "Theurian could not read the directory you ran it in, or one above it. "
+                "`cd` to a directory you can read, then run `theurian setup --dry-run` again."
+            ),
         )
         raise  # unreached: `_fail_an_os_refusal` raises `typer.Exit`
     service = SetupService(context)
@@ -418,8 +422,14 @@ def doctor_command(
         _fail_an_os_refusal(
             exc,
             failure="Doctor could not examine a path it needs",
-            rerun="theurian doctor",
+            rerun="theurian doctor --report" if report_mode else "theurian doctor",
             as_json=as_json,
+            redact=report_mode,
+            no_path_cure=(
+                "Theurian could not read the directory you ran it in, or one above it. "
+                "`cd` to a directory you can read, then run "
+                f"`{'theurian doctor --report' if report_mode else 'theurian doctor'}` again."
+            ),
         )
         raise  # unreached: `_fail_an_os_refusal` raises `typer.Exit`
     report = SetupService(context).run(SetupRequest(dry_run=True))
@@ -640,6 +650,10 @@ def uninstall_command(
             failure="Uninstall could not examine a path it needs",
             rerun="theurian uninstall --dry-run",
             as_json=as_json,
+            no_path_cure=(
+                "Theurian could not read the directory you ran it in, or one above it. "
+                "`cd` to a directory you can read, then run `theurian uninstall --dry-run` again."
+            ),
         )
         raise  # unreached: `_fail_an_os_refusal` raises `typer.Exit`
     removed: list[str] = []
@@ -687,6 +701,4 @@ def _service_path(context: SetupContext) -> str:
 
 
 def _write(payload: dict[str, Any], *, as_json: bool) -> None:
-    from theurian.cli.commands import _emit  # noqa: PLC0415 - avoids a circular import
-
     _emit(payload, as_json=as_json)
