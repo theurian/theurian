@@ -250,8 +250,9 @@ does not edit the threat model.
   inlined copy of its rule "one copy of a security rule too many"
   (`domain/enums.py:274-275`). The history predicate is a second rule by design,
   bounded by pinning its call sites to the two opt-in paths.
-- **`superseded` is never readable as history** (decision 2), although
-  `docs/roadmap.md:885` names both statuses. An author deprecates instead.
+- **`superseded` is never readable as history** (decision 2), which narrows
+  `docs/roadmap.md:885`, a row that named both statuses; this pull request
+  amends it. An author deprecates instead.
 - **A declared body is outside the index-build secret scan** until D2c's entry
   decides (decision 7, T-15).
 - **D2c waits on D1b.** Until ADR-0041's check ships, `deprecateItem` moves a
@@ -371,13 +372,15 @@ Still owed, with the slice that will satisfy it:
    gate); the walk limit; an ADR-0039 amendment naming the field's value set as
    a governed set; `LANDED_SECRET_REMEDY`; the threat-model entry; and the
    CHANGELOG under `Added`.
-4. **The slice that moves this record to accepted**, for the records this one
-   contradicts: those saying candidate 2 changes `SURFACEABLE_STATUSES`
+4. **The records this one contradicts.** Done in this pull request, in the
+   Phase D table: `docs/roadmap.md:885`, which named `superseded` readable
+   (decision 2), and `:888`, which read "None; semantics only" (decision 3),
+   beside `:886` (decision 1). Owed to the slice that moves this record to
+   accepted: those saying candidate 2 changes `SURFACEABLE_STATUSES`
    (`docs/roadmap.md:512-518`, `:889` and `:988`; ADR-0037 `:683-684`; ADR-0039
-   decision 8's last sentence), `docs/roadmap.md:888`'s "None; semantics only"
-   against decision 3, `:885`'s readable `superseded` against decision 2, and
-   ADR-0039's *Compliance* item 6, answered by decision 4. The docstring of the
-   test in the first bullet above (lines 97-103) names candidate 2 as the change
-   that should turn it red; it is the tests specialist's to amend.
+   decision 8's last sentence), and ADR-0039's *Compliance* item 6, answered by
+   decision 4. The docstring of the test in the first bullet above (lines
+   97-103) names candidate 2 as the change that should turn it red; it is the
+   tests specialist's to amend.
 5. **D2d**: enable `q-hist-ttl-evolution` (`tests/fixtures/eval/queries.yaml:190`)
    and record its baseline.
