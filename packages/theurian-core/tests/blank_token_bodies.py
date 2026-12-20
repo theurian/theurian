@@ -1,9 +1,9 @@
 """The stored-token bodies that are blank once stripped, shared by the daemon
 and the setup probe so the two routes are held to one list (#1169).
 
-The 40-character members are longer than ``MIN_TOKEN_LENGTH``, so only a
-Unicode-aware ``.strip()`` before the length check refuses them; U+3000 is
-whitespace to ``str.strip`` that an ASCII-only strip would keep.
+Both 40-character members exceed ``MIN_TOKEN_LENGTH``, so each catches a strip
+mutant by length alone: 40 spaces catch a dropped ``.strip()``, and 40 x U+3000
+catch an ASCII-only strip, which keeps U+3000.
 """
 
 from __future__ import annotations

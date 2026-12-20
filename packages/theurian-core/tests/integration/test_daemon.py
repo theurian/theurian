@@ -403,7 +403,7 @@ def test_auth_rotate_replaces_a_blank_stored_token_without_reaching_a_service_ma
     monkeypatch.setattr("theurian.cli.auth_commands.detect_manager", lambda **_: None)
     path, _ = _blank_token(tmp_path / "data", "\n")
 
-    result = CliRunner().invoke(app, ["auth", "rotate", "--json"])
+    result = CliRunner().invoke(app, ["auth", "rotate", "--json", "--port", str(_free_port())])
 
     assert result.exit_code == 0, result.stderr
     assert json.loads(result.stdout)["rotated"] is True
