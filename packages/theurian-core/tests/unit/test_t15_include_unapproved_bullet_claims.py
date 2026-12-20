@@ -40,7 +40,8 @@ from collections.abc import Callable
 from typing import Final
 
 import pytest
-from threat_model_claims import REPO_ROOT, THREAT_MODEL, entry_in, prose
+from threat_model_claims import THREAT_MODEL, entry_in, prose
+from write_lock_claims import REPO_ROOT
 
 from theurian.domain.enums import SURFACEABLE_STATUSES, KnowledgeStatus
 
