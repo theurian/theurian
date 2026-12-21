@@ -62,7 +62,7 @@ from theurian.infrastructure.sqlite.store import SqliteCanonicalStore
 from theurian.mcp import tools, trace
 
 sys.path.append(str(Path(__file__).parent))
-from test_input_schema_agreement import UNREAD_CONTEXT_KEYS, _effective_properties
+from test_input_schema_agreement import UNREAD_CONTEXT_KEYS, _derived, _effective_properties
 
 pytestmark = pytest.mark.integration
 
@@ -525,7 +525,9 @@ SEARCH_CALLS: Final[list[Call]] = [
     [SEARCH_CALLS, GET_CALLS, TRACE_CALLS],
     ids=["knowledge.search", "knowledge.get", "knowledge.trace"],
 )
-def test_the_battery_sends_every_input_its_schema_offers(calls: list[Call]) -> None:
+def test_the_battery_sends_every_input_its_schema_offers(calls: list[Call], tmp_path: Path) -> None:
+    """Of the unread context keys, only those this tool's own handler does not read are
+    left out, so a new context key and a handler that starts reading one both go RED."""
     [tool] = {tool for tool, _ in calls}
     by_id = {
         document["$id"]: document
@@ -535,7 +537,10 @@ def test_the_battery_sends_every_input_its_schema_offers(calls: list[Call]) -> N
         )
     }
     schema = by_id[f"https://theurian.dev/schemas/mcp/{tool.replace('.', '-')}-input.schema.json"]
-    offered = set(_effective_properties(schema, by_id)) - {"projectId", *UNREAD_CONTEXT_KEYS}
+    read = set(_derived(build_server(ProjectRegistry.default(tmp_path)), tool)["properties"])
+    offered = (
+        set(_effective_properties(schema, by_id)) - {"projectId"} - (UNREAD_CONTEXT_KEYS - read)
+    )
 
     assert {key for _, arguments in calls for key in arguments} - {"projectId"} == offered
 
@@ -614,9 +619,10 @@ def test_a_build_between_withdrawals_indexes_the_rows_steps_4_to_6_withdraw(
     """The fixture reaches the purge: the step-3 build indexed each withheld row then
     ``approved``, except ``confidential`` F.
 
-    Read from the step-3 build's own file, which the purge copies forward rather than
-    edits. Its findings stop at ``MAX_FINDINGS`` short of the last plant, so check 9's
-    findings differ under this order by construction.
+    Check 9's findings differ under this order by construction: they are the step-3
+    build's, which name A's plant in both corpora and withheld rows' plants in H⁻ alone.
+    They stop at ``MAX_FINDINGS``, short of the whole item set, so this leg reads the
+    build's own file, which the purge copies forward rather than edits.
     """
     h, e = ({row[0] for row in _indexed(c, c.index_build["indexBuildId"])} for c in built_between)
     shared = {A, B, C, HUB, *ADMITTED_K}
