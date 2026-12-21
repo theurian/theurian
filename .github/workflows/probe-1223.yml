@@ -1,0 +1,60 @@
+# Temporary measurement: the core-v0.7.0 anchored pass re-checks #1229's deferred
+# claims (#1230). This is #1229's probe-1223.yml as it ran in 50232687293, plus one
+# line, `env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS systemctl --user
+# is-system-running`. It runs only on a push to this probe branch that touches this
+# file. It never merges.
+name: probe-1223
+
+on:
+  push:
+    branches: [probe/1229-anchored-070]
+    paths: [".github/workflows/probe-1223.yml"]
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash --noprofile --norc {0}
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - name: The runner as it starts
+        run: |
+          ask() { out=$(systemctl --user "$@" 2>/tmp/err); rc=$?; printf '### systemctl --user %s\nrc=%s\nstdout=%q\nstderr=%q\n' "$*" "$rc" "$out" "$(cat /tmp/err)"; }
+          id; systemctl --version | head -1
+          echo "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR-<unset>} DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS-<unset>}"
+          ask is-system-running
+          out=$(env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS systemctl --user is-system-running 2>/tmp/err); rc=$?; printf '### env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS systemctl --user is-system-running\nrc=%s\nstdout=%q\nstderr=%q\n' "$rc" "$out" "$(cat /tmp/err)"
+          ask daemon-reload
+          ask is-active theurian.service
+          ask enable theurian.service
+      - name: A real user manager that is degraded (one failed user unit)
+        run: |
+          ask() { out=$(systemctl --user "$@" 2>/tmp/err); rc=$?; printf '### systemctl --user %s\nrc=%s\nstdout=%q\nstderr=%q\n' "$*" "$rc" "$out" "$(cat /tmp/err)"; }
+          mkdir -p ~/.config/systemd/user
+          printf '[Service]\nType=oneshot\nExecStart=/bin/false\n' > ~/.config/systemd/user/probe-fail.service
+          systemctl --user daemon-reload
+          systemctl --user start probe-fail.service
+          ask is-system-running
+      - name: Containers whose PID 1 is not systemd, by systemd version
+        run: |
+          for image in ubuntu:24.04 ubuntu:22.04 debian:11 debian:12; do
+            echo "=== image $image"
+            docker run --rm "$image" bash --noprofile --norc -c '
+              apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq systemd >/dev/null 2>&1
+              systemctl --version | head -1
+              useradd -m u
+              for who in root u; do
+                for args in is-system-running daemon-reload; do
+                  out=$(su "$who" -c "systemctl --user $args" 2>/tmp/err); rc=$?
+                  printf "### %s: systemctl --user %s\nrc=%s\nstdout=%q\nstderr=%q\n" "$who" "$args" "$rc" "$out" "$(cat /tmp/err)"
+                done
+              done'
+          done
