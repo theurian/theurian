@@ -1436,6 +1436,10 @@ how big it is:
   strings: 99,990 `{}` in
   `params.arguments.query`, 300,096 wire bytes, peak at 13.7 MiB (47.9x) on
   CPython 3.13.18 and 14.4 MiB (50.3x) on 3.14.10.
+  **Corrected 2026-12-21 (#1289): that holds within the scan's reach.** A body
+  that passes 201,024 only after a stray close, where the reach ends, reaches
+  the parse, which builds no value past that close (the scan's paragraphs
+  below).
   **Corrected 2026-12-19 (#1042 c3): this bullet's 1x, 3x or 5x is what the
   bodies first measured showed, not a rule.** One large string leaf in
   `params.arguments.query` of ASCII filler then one U+00E9 parses at 2.0x on
@@ -1618,20 +1622,30 @@ unauthenticated. Core declares no websocket implementation: `[daemon]` pins
 dependency set Core declares; PR #1261's round-three security review drove a
 websocket scope into the app directly, and it closed with 0 messages read and 0
 scans. Installing either implementation re-opens this family. Before the parse,
-it refuses a body holding a NUL byte, more than 201,024 opening braces and
-brackets, commas and strings together (`2 × MAX_PARAMS_NODES + 1024`), nesting
-deeper than 34 (`MAX_PARAMS_NESTING + 2`), or a string longer than 65,536 wire
-bytes (`MAX_ENVELOPE_STRING_BYTES`) outside `params.arguments`. The scan reads
+it refuses a body holding a NUL byte, or holding within the scan's reach more
+than 201,024 opening braces and brackets, commas and strings together
+(`2 × MAX_PARAMS_NODES + 1024`), nesting deeper than 34
+(`MAX_PARAMS_NESTING + 2`), or a string, key or value, longer than 65,536 wire
+bytes (`MAX_ENVELOPE_STRING_BYTES`) outside the `arguments` member of the root
+object's `params` as spelled on the wire, or anywhere in a body whose root is
+not an object, such as a batch. The scan's reach ends at the first close bracket
+or brace with nothing open to close, which no JSON text holds. Only the NUL
+check reads past it: a body that passes another limit only after that close is
+not refused here, and the SDK, which cannot parse it, answers it with its own
+error. `test_body_scan.py::test_the_scan_ends_at_a_stray_close_and_only_the_nul_check_reads_past_it`
+asserts, after a stray `]`, no refusal for nesting past 34 and the encoding
+refusal for a NUL. The scan reads
 the body differently from both parsers, `pydantic_core.from_json` and
 `json.loads`, in two ways: it compares key bytes raw where they decode a key's
 escapes, and it counts members as written where they keep only the last of
-duplicate keys, at any depth. Any scan limit that lands somewhere `_unbounded`
+duplicate keys, at any depth. So a scan limit can land somewhere `_unbounded`
 never counts, outside the `params.arguments` the parse keeps or where the two
-readings differ, refuses a body 0.6.0 served, including a key repeated until the
-body passes 201,024, an `arguments` or a `params` nested past 34 that a later,
-ordinary one replaces, an escaped spelling of `params` or `arguments`, whose
-strings meet the 65,536-byte limit although the parse decodes it to the same
-key, and the envelope limits themselves. Separately, a string the parse drops,
+readings differ, for example a key repeated until the body passes 201,024, an
+`arguments` or a `params` nested past 34 that a later, ordinary one replaces, an
+escaped spelling of `params` or `arguments`, whose strings meet the 65,536-byte
+limit although the parse decodes it to the same key, and the envelope limits
+themselves. Some bodies refused that way carried calls 0.6.0 served.
+Separately, a string the parse drops,
 because a later duplicate key replaces it or a member that holds it, is built
 and never charged, the first of the cases the mechanism paragraph below names.
 Measured at `8e8962f6`, a branch commit of PR #1264, with the round-four code
@@ -1650,15 +1664,19 @@ HTTP 400 with JSON-RPC `id: null` and names only the limit:
 posts each limit's body at four or five positions and holds one response body
 across them, without the sentinel each body carries.
 
-**The scan has no path predicate, by decision.** A refused body sent to a path
-the mount matches but no route serves, such as `/nope`, gets the scan's 400
-rather than the SDK app's router's 404. That discloses nothing, its buffering
-is bounded by the same cap, and a guard with no path predicate cannot disagree
-with the router about which path a request is for. A path the mount does not
-match gets `build_app`'s own router's 404 unscanned, and neither `PreParseScan`
-nor the SDK app sees it: the mount's pattern is `^/(?P<path>.*)$`, so a path
-without a leading `/` matches nothing, and since Python's `.` does not match a
-line feed, neither does a decoded path holding one before its end. At
+**The scan has no path predicate, by decision.** A refused body posted to
+`/nope` gets the scan's 400 where a clean one gets the SDK app's router's 404,
+and one posted to `/mcp/` the 400 where a clean one gets that router's 307 to
+`/mcp`. That discloses nothing, its buffering is bounded by the same cap, and a
+guard with no path predicate cannot disagree with the router about which path a
+request is for. `/a%0Ab` gets `build_app`'s own router's 404 unscanned, and
+neither `PreParseScan` nor the SDK app sees it: the mount's pattern is
+`^/(?P<path>.*)$`, and Python's `.` does not match the line feed its decoded
+path holds before its end. `/mcp%0A/`, which the mount does not match either,
+gets `build_app`'s router's 307 to `/mcp%0A` unscanned, a refused body and a
+clean one alike. These were measured at `1b4e3536`, a branch commit of
+PR #1294, in process with a spy on `scan`, posting a `tools/list` with and
+without a 70,000-byte `id`. At
 `26ec375c`, a branch commit of PR #1264, an authenticated body the scan refuses
 got 404 at `/a%0Ab` with no call to `scan`, and the scan's 400 at `/nope`,
 `/mcp%0A` and `/health%0A`. Called at the ASGI level with the token, at
@@ -1730,11 +1748,18 @@ implementer's `real_http.py` measured four of the five bodies (`F1_query`,
 run over uvicorn.
 
 **What bounds those rows is a mechanism, and no one ceiling is recorded over
-it.** No body reaches either parse past the token, nesting or envelope-string
-limits, or holding a NUL byte. What reaches it holds at most 201,024 opening
+it.** No body reaches either parse holding a NUL byte, or past the token,
+nesting or envelope-string limits within the scan's reach. Within that reach,
+what reaches it holds at most 201,024 opening
 braces and brackets, commas and strings (99,990 `{}` in
 `params.arguments.query` peak at 13.7 / 14.4 MiB), strings outside
-`params.arguments` of at most 65,536 bytes each, and strings inside it. A
+`params.arguments` of at most 65,536 bytes each, and strings inside it. Since no
+JSON text holds the close that ends the reach, both parsers stop there if not
+before, and neither builds a value past it. At `1b4e3536`, a branch commit of
+PR #1294, in process, an 8 MiB string after a stray `]` peaked at 0.00 MiB in
+`pydantic_core.from_json` and at 8.00 MiB in `json.loads`, which decodes the
+whole body first, against 8.00 and 16.00 MiB for the same string as `id`; each
+raised at that close. A
 string the parse builds is charged only if its request reaches `_unbounded`;
 one whose request never reaches it is built and never charged, at the cost of
 one `arguments` leaf, within the recorded rows. That includes a string the parse

@@ -941,6 +941,9 @@ path the request takes rather than on how big it is:
   strings: 99,990 `{}` in
   `params.arguments.query`, 300,096 wire bytes, peak at 13.7 MiB (47.9x) on
   CPython 3.13.18 and 14.4 MiB (50.3x) on 3.14.10.*
+  *Amended 2026-12-21 (#1289): that holds within the scan's reach (Amendment
+  2's note of this date). A body that passes 201,024 only after a stray close
+  reaches the parse, which builds no value past that close (T-6).*
   *Amended 2026-12-19 (#1042 c3): the heading's multiples and the one further
   buffer above the 1-byte kind are what the bodies first measured showed, not a
   rule. One large string leaf in `params.arguments.query` of ASCII filler then
@@ -1147,6 +1150,10 @@ strings inside `params.arguments` and how many capped strings fit outside it.
 The 24Δ above is the default path's one recorded rise; the 2026-07-28 path's
 11.00x row (Amendment 2) would rise 33Δ if its multiple held at another cap,
 which is not measured.*
+*Amended 2026-12-21 (#1289): both refusals hold within the scan's reach, and
+"outside" is as spelled on the wire (Amendment 2's note of this date). Past the
+reach neither is applied, but neither parser builds a value there (T-6), so
+the 78Δ still does not apply.*
 The *number* of concurrent arrivals is bounded
 nowhere in-process; that is T-6's recorded deferral, and the figures are on
 [#26](https://github.com/theurian/theurian/issues/26#issuecomment-5661638879).
@@ -1386,6 +1393,23 @@ leaf, the `query` argument of a `knowledge.search` call
 > check refuses after the parse. The answer is HTTP 400 with
 > JSON-RPC `id: null` and code −32600, and its message names the limit and
 > nothing of the body. The middleware keeps its bounds, behind the scan.
+> *Amended 2026-12-21 (#1289): three statements above are false at measured
+> rows; the decision stands. "A path the mount does not match … gets
+> `build_app`'s own router's 404 unscanned" fails at `/mcp%0A/`, which the
+> mount does not match and that router answers 307 to `/mcp%0A`, unscanned; it
+> holds at the paths T-6 names as measured, such as `/a%0Ab`. The refusal list
+> omits the scan's reach, which ends at the first close bracket or brace with
+> nothing open to close. Only the NUL check reads past it, so a body nesting
+> past 34 after a stray `]` is not refused, and the SDK answers it with its own
+> error. Within the reach, "outside `params.arguments`" is as spelled on the
+> wire: outside the `arguments` member of the root object's `params`, or
+> anywhere in a body whose root is not an object. So the scan refuses a long
+> string in a batch element's `params.arguments`, while a clean batch got
+> `-32602` from `mcp` 2.3.0, which `core-v0.6.0` also pins; not every body
+> refused where `_unbounded` never counts is "a body 0.6.0 served". Some
+> carried calls 0.6.0 served, the escaped spelling among them. Measured in
+> process at `1b4e3536`, a branch commit of PR #1294; T-6 states the scan as it
+> is now.*
 >
 > **Why this rather than the alternatives measured before it.** A count of
 > opening braces and brackets and commas that ignores position refuses #1256's
