@@ -15,17 +15,17 @@
     "snapshotId": {
       "type": ["string", "null"],
       "pattern": "^[0-9a-f]{64}$",
-      "description": "Optional pinned state hash. Pin one for the duration of a task so results stay reproducible even if the developer switches branches mid-run (ADR-0007)."
+      "description": "Optional pinned state hash. Admitted, but no handler reads it yet (#665): a call that sets it is answered as if it had not. Its intended use is reproducible results across branch switches (ADR-0007)."
     },
     "agentId": {
       "type": ["string", "null"],
       "maxLength": 200,
-      "description": "Provenance only. Theurian does not authenticate agents; this labels which run produced a proposal."
+      "description": "Provenance only. Theurian does not authenticate agents. A proposal's identity comes from `evidence.agentId`; knowledge.proposeChange, knowledge.generateMigrationDraft and review.generateKnowledgeCandidate use this value only to refuse one that disagrees with `evidence`, and every other tool ignores it."
     },
     "taskId": {
       "type": ["string", "null"],
       "maxLength": 200,
-      "description": "Provenance only. Groups calls belonging to one unit of agent work."
+      "description": "Provenance only. A proposal's identity comes from `evidence.taskId`; knowledge.proposeChange, knowledge.generateMigrationDraft and review.generateKnowledgeCandidate use this value only to refuse one that disagrees with `evidence`, and every other tool ignores it."
     }
   }
 }
