@@ -590,6 +590,15 @@ fails there. And `tool-context.schema.json` publishes `snapshotId`,
 `agentId` and `taskId`, which the enforced contract now *admits* and which no
 handler in this build reads, so a caller that pins one is answered as if it had
 not ([#665](https://github.com/theurian/theurian/issues/665)).
+**Amended 2026-12-21 ([#1303](https://github.com/theurian/theurian/issues/1303)):
+"no handler in this build reads" is false for `agentId` and `taskId`.**
+`knowledge.proposeChange`, `knowledge.generateMigrationDraft` and
+`review.generateKnowledgeCandidate` take both and pass them to `_wire_evidence`
+(`mcp/tools.py`), which refuses a top-level value that disagrees with
+`evidence` and builds the proposal's `Evidence` from `evidence` alone: on those
+three, a disagreeing value is refused and an agreeing one changes nothing. The
+sentence holds for `snapshotId` on every tool that admits it, and for all three
+keys on the other six project-scoped tools.
 
 The `AuthorizationProvider` port has an implementation since #119 —
 `application/authorization.StaticAuthorizationProvider`, resolved once at startup

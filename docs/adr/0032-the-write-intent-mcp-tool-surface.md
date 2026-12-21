@@ -1872,6 +1872,11 @@ labels which run produced a proposal." What the two `require_evidence` calls buy
 is that a proposal cannot be packaged with the provenance *missing*; an agent
 that lies about its identity is outside this control and outside this ADR.
 
+> **Amended 2026-12-21 ([#1303](https://github.com/theurian/theurian/issues/1303)).**
+> The quoted `agentId` description has been narrowed: "labels which run produced
+> a proposal" was false for the top-level field, since a proposal's identity is
+> `evidence.agentId`. The schema still says Theurian does not authenticate agents.
+
 **`agentId` and `taskId` have two wire addresses, and the precedence is decided
 here rather than left to collide.** `tool-context.schema.json` types optional
 top-level `agentId` and `taskId` on every project-scoped call, and the `evidence`

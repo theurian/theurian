@@ -16,10 +16,10 @@ from theurian.domain.values import ContentHash
 
 @dataclass(frozen=True, slots=True)
 class SnapshotId:
-    """A pinned canonical state, identified by its state hash (ADR-0007).
+    """A canonical state, identified by its state hash (ADR-0007).
 
-    Pinning one for the duration of a task means the knowledge base cannot shift
-    under an agent mid-run, even if the developer switches branches.
+    Pinning one is the type's intended use. No handler honours a pin: a request
+    carrying one is answered as if it had not (#665).
     """
 
     state_hash: ContentHash
