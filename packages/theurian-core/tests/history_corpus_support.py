@@ -266,7 +266,7 @@ class HistoryCorpus:
     registry: ProjectRegistry
     root: Path
     database: Path
-    #: ``index build``'s payload; under ``index_between``, the step-3 build's, before the purge.
+    #: ``index build``'s payload; under ``index_after``, that step's build's, before the purge.
     index_build: dict[str, Any]
     #: The last ``migrate apply``'s ``indexPurge``.
     index_purge: dict[str, Any]
@@ -306,13 +306,14 @@ def _session(base: Path) -> Iterator[Path]:
 
 
 def build_history_corpus(
-    base: Path, *, declare: bool, withheld: bool, index_between: bool = False
+    base: Path, *, declare: bool, withheld: bool, index_after: int | None = None
 ) -> HistoryCorpus:
     """Init, register, apply, build the index, export and land the review corpus, under ``base``.
 
-    ``index_between`` builds the index after step 3, while the withheld rows other than
-    :data:`BORN_WITHHELD` are ``approved``, and applies steps 4 to 6 after it with no
-    rebuild, so only the withdrawal purge can take those rows out of the index.
+    ``index_after`` builds the index after that step and applies the later steps after it
+    with no rebuild, so only the withdrawal purge can take the rows they withdraw out of
+    the index. After step 3 the withheld rows other than :data:`BORN_WITHHELD` are
+    ``approved``; step 4 is the last step E⁻ holds.
     """
     (base / PROJECT).mkdir(parents=True)
     script = _script(declare=declare, withheld=withheld)
@@ -333,13 +334,14 @@ def build_history_corpus(
         for revision, body in script.bodies.items():
             (knowledge / f"{revision}.md").write_text(body)
         migrations = root / ".theurian/migrations"
-        for name, text in script.documents(lambda step: step <= 3 or not index_between).items():
+        last = index_after or max(script.steps)
+        for name, text in script.documents(lambda step: step <= last).items():
             (migrations / name).write_text(text)
         _cli("project", "register", "--project-id", PROJECT)
         applied = _cli("migrate", "apply")
         index_build = _cli("index", "build")
-        if index_between:
-            for name, text in script.documents(lambda step: step > 3).items():
+        if index_after:
+            for name, text in script.documents(lambda step: step > last).items():
                 (migrations / name).write_text(text)
             applied = _cli("migrate", "apply")
         database = _database(root)

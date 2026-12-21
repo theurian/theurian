@@ -2,9 +2,10 @@
 
 Today's migration schema refuses ``historyDisclosure``, so corpora H and E cannot
 be built until D2c. The live pair is H⁻ against E⁻, each with every declaration
-removed, built with the index last and again with it built between steps 3 and 4
-(#1282 round 1, adversarial M-4); each default call below answers byte-identically
-on the two outside :data:`EXCLUDED`, under a fixed clock. The opt-in and declared
+removed, built with the index last, with it built between steps 3 and 4 (#1282
+round 1, adversarial M-4), and with it built after step 4 (#1287 round 1, F1); each
+default call below answers byte-identically on the two outside :data:`EXCLUDED` and
+:data:`AT_ACCEPTANCE`, under a fixed clock. The opt-in and declared
 legs are ``test_history_opt_in_battery.py``'s, but for the build of H, which stays here
 as a strict xfail; check 5 is not here.
 """
@@ -16,6 +17,7 @@ import json
 import re
 import sqlite3
 import sys
+from collections.abc import Callable
 from contextlib import closing
 from datetime import UTC, datetime
 from functools import partial
@@ -62,6 +64,7 @@ from theurian.domain.context import RequestContext
 from theurian.domain.identifiers import ItemId, ProjectId
 from theurian.infrastructure.sqlite.store import SqliteCanonicalStore
 from theurian.mcp import tools, trace
+from theurian.mcp.search import _NO_DRAFTS_INDEXED, _NOT_BUILT, _ranked_note
 
 sys.path.append(str(Path(__file__).parent))
 from test_input_schema_agreement import UNREAD_CONTEXT_KEYS, _derived, _effective_properties
@@ -102,6 +105,10 @@ EXCLUDED: Final[dict[str, tuple[str, ...]]] = {
         ),
     ),
 }
+#: The ADR's "Also excluded at acceptance": the second field only where it is one of
+#: :data:`RANKED_NOTES`, keyed as the ADR spells them; any other note stays compared.
+AT_ACCEPTANCE: Final = ("knowledge.search", "retrieval.stale", "retrieval.note")
+RANKED_NOTES: Final = {f"_ranked_note(stale={s})": _ranked_note(stale=s) for s in (True, False)}
 #: The ADR's `rootPath` sits on each record of `project.list`'s `projects`.
 _AT: Final = {"rootPath": "projects.rootPath"}
 _ADR_TEXT: Final = ADR.read_text(encoding="utf-8")
@@ -137,7 +144,13 @@ def _masked(node: Any, paths: frozenset[tuple[str, ...]]) -> Any:
 
 
 def _wire(tool: str, payload: dict[str, Any]) -> str:
-    paths = frozenset(tuple(_AT.get(f, f).split(".")) for f in EXCLUDED.get(tool, ()))
+    fields = EXCLUDED.get(tool, ())
+    searched, stale, note = AT_ACCEPTANCE
+    if tool == searched:
+        head, _, leaf = note.partition(".")
+        ranked = payload.get(head, {}).get(leaf) in RANKED_NOTES.values()
+        fields = (*fields, stale, *([note] if ranked else []))
+    paths = frozenset(tuple(_AT.get(f, f).split(".")) for f in fields)
     return json.dumps(_masked(payload, paths))
 
 
@@ -148,7 +161,9 @@ def _shaped(path: str, value: object) -> Any:
     return {head[:-2]: [inner]} if head.endswith("[]") else {head: inner}
 
 
-def _answers(corpus: HistoryCorpus, calls: list[Call]) -> dict[str, str]:
+def _answers(
+    corpus: HistoryCorpus, calls: list[Call], wire: Callable[[str, dict[str, Any]], str] = _wire
+) -> dict[str, str]:
     async def run() -> dict[str, str]:
         server = build_server(corpus.registry, search_clock=FrozenClock(NOW))
         answers: dict[str, str] = {}
@@ -159,7 +174,7 @@ def _answers(corpus: HistoryCorpus, calls: list[Call]) -> dict[str, str]:
             except SdkToolError as refused:
                 answers[key] = f"refused: {refused}"
             else:
-                answers[key] = _wire(tool, structured_payload(result))
+                answers[key] = wire(tool, structured_payload(result))
         return answers
 
     return asyncio.run(run())
@@ -180,23 +195,31 @@ def _refused(answers: dict[str, str], argument: str) -> set[str]:
     }
 
 
-def _pair(base: Path, *, index_between: bool) -> tuple[HistoryCorpus, HistoryCorpus]:
+def _pair(base: Path, *, index_after: int | None) -> tuple[HistoryCorpus, HistoryCorpus]:
     """(H⁻, E⁻)."""
-    build = partial(build_history_corpus, declare=False, index_between=index_between)
+    build = partial(build_history_corpus, declare=False, index_after=index_after)
     return build(base / "h-minus", withheld=True), build(base / "e-minus", withheld=False)
 
 
 @pytest.fixture(scope="module")
 def built_last(tmp_path_factory: pytest.TempPathFactory) -> tuple[HistoryCorpus, HistoryCorpus]:
-    return _pair(tmp_path_factory.mktemp("built-last"), index_between=False)
+    return _pair(tmp_path_factory.mktemp("built-last"), index_after=None)
 
 
 @pytest.fixture(scope="module")
 def built_between(tmp_path_factory: pytest.TempPathFactory) -> tuple[HistoryCorpus, HistoryCorpus]:
-    return _pair(tmp_path_factory.mktemp("built-between"), index_between=True)
+    return _pair(tmp_path_factory.mktemp("built-between"), index_after=3)
 
 
-@pytest.fixture(scope="module", params=["built_last", "built_between"])
+@pytest.fixture(scope="module")
+def built_after_shared(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> tuple[HistoryCorpus, HistoryCorpus]:
+    """#1287 round 1's F1 order: the index is built after step 4, E⁻'s last."""
+    return _pair(tmp_path_factory.mktemp("built-after-shared"), index_after=4)
+
+
+@pytest.fixture(scope="module", params=["built_last", "built_between", "built_after_shared"])
 def pair(request: pytest.FixtureRequest) -> tuple[HistoryCorpus, HistoryCorpus]:
     chosen: tuple[HistoryCorpus, HistoryCorpus] = request.getfixturevalue(request.param)
     return chosen
@@ -241,11 +264,38 @@ def test_the_excluded_fields_and_drafting_tools_are_the_ones_adr_0042_names(
     assert "the other six `recordedEdges*` fields" in text
 
 
+def test_the_fields_excluded_at_acceptance_are_the_ones_adr_0042_names() -> None:
+    passage = _ADR_TEXT[
+        _ADR_TEXT.index("Also excluded at acceptance:") : _ADR_TEXT.index("Derivation, at")
+    ]
+    named = [token for token in re.findall(r"`([^`]+)`", passage) if not token.startswith("mcp/")]
+
+    assert named == [*AT_ACCEPTANCE, *RANKED_NOTES]
+
+
+@pytest.mark.parametrize(
+    ("notes", "alike"),
+    [
+        (tuple(RANKED_NOTES.values()), True),
+        ((_NOT_BUILT.note, _NO_DRAFTS_INDEXED.note), False),
+        ((_ranked_note(stale=False), _NOT_BUILT.note), False),
+    ],
+    ids=["ranked", "fallback", "ranked-and-fallback"],
+)
+def test_the_comparator_masks_a_search_note_only_where_it_is_a_ranked_one(
+    notes: tuple[str, str], alike: bool
+) -> None:
+    one, other = (_wire("knowledge.search", _shaped("retrieval.note", note)) for note in notes)
+
+    assert (one == other) is alike
+
+
 @pytest.mark.parametrize(
     ("tool", "path", "alike"),
     [
         ("knowledge.search", "retrieval.snapshotId", True),
-        ("knowledge.search", "retrieval.stale", False),
+        ("knowledge.search", "retrieval.stale", True),
+        ("knowledge.search", "retrieval.staleAgainst", False),
         ("knowledge.search", "results[].revisionId", False),
         ("knowledge.search", "results[].retrieval.snapshotId", False),
         ("project.list", "projects[].rootPath", True),
@@ -536,6 +586,21 @@ def test_knowledge_search_answers_alike_under_every_flag(
     assert "integrity" not in served
 
 
+def test_after_the_last_shared_write_unmasked_search_differs_in_stale_and_its_note(
+    built_after_shared: tuple[HistoryCorpus, HistoryCorpus],
+) -> None:
+    """The order reaches the exclusion: the leg above is alike only through it."""
+    unmasked = [
+        json.loads(answer)["retrieval"]
+        for corpus in built_after_shared
+        for answer in _answers(corpus, SEARCH_CALLS[:1], lambda _, p: json.dumps(p)).values()
+    ]
+
+    assert [(r["stale"], r["note"]) for r in unmasked] == [
+        (stale, _ranked_note(stale=stale)) for stale in (True, False)
+    ]
+
+
 def test_knowledge_status_answers_alike(pair: tuple[HistoryCorpus, HistoryCorpus]) -> None:
     """Equal ``integrity`` on both would also hold with both reporting damage."""
     [answer] = _alike(pair, [("knowledge.status", {"projectId": PROJECT})]).values()
@@ -614,7 +679,7 @@ def test_a_build_between_withdrawals_indexes_the_rows_steps_4_to_6_withdraw(
 def test_a_build_between_withdrawals_publishes_the_purge_and_no_rebuild(
     built_between: tuple[HistoryCorpus, HistoryCorpus],
 ) -> None:
-    """The final index rows' equality, which ``pair`` runs under both orders, is the
+    """The final index rows' equality, which ``pair`` runs under every order, is the
     purge's only while the purge published the final index: a rebuild after the second
     apply hid a purge that kept ``deprecated`` rows (#1287 round 1)."""
     assert [(c.index_purge["published"], c.index_purge["indexBuildId"]) for c in built_between] == [
