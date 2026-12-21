@@ -28,16 +28,20 @@ hand-written-migration asides -- is out of scope here. Within the bullet it hold
 faithful: that the T-17 argument for the first part is sound, or that the
 supersede-then-rotate remedy is the right one, is a reading no key reaches.
 
+The two enumeration tests also hold SECURITY.md's paragraph stating the same two sets.
+
 Pure: one document read as text, two enums imported. No I/O of any other kind.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from typing import Final
 
 import pytest
 from threat_model_claims import THREAT_MODEL, entry_in, prose
+from write_lock_claims import REPO_ROOT
 
 from theurian.domain.enums import SURFACEABLE_STATUSES, KnowledgeStatus
 
@@ -69,10 +73,14 @@ _ANCHOR: Final = "Two parts of the store sit outside that population"
 #: both sides of the gate, so a key that matched any mention of it would report
 #: the corrected text and the drifted text alike.
 _REACHED_WITH_THE_FLAG_CLAUSE: Final = re.compile(
-    r"\ba ([a-z, ]+?) body is reachable by a caller who passes includeunapproved"
+    r"\ba ([a-z, ]+?) body,? (?:is )?reachable by a caller who passes includeunapproved"
 )
 _REACHED_BY_NO_FLAG_CLAUSE: Final = re.compile(
     r"no value of includeunapproved reaches a ([a-z, ]+?) body"
+)
+#: SECURITY.md words the no-flag half as "a rejected body is reachable under no flag".
+_REACHED_BY_NO_FLAG_CLAUSE_SECURITY_MD: Final = re.compile(
+    r"\ba ([a-z, ]+?) body is reachable under no flag"
 )
 _THE_SET_ITSELF: Final = re.compile(r"surfaceable_statuses is \{([a-z, ]+?)\}")
 
@@ -96,6 +104,21 @@ def _bullet() -> str:
         f"this module never chose"
     )
     return bullets[0]
+
+
+def _security_md_paragraph() -> str:
+    """The one SECURITY.md paragraph that states the same two enumerations (#657)."""
+    paragraphs = [
+        paragraph
+        for paragraph in re.split(r"\n\s*\n", (REPO_ROOT / "SECURITY.md").read_text("utf-8"))
+        if "stated rather than implied" in paragraph
+    ]
+
+    assert len(paragraphs) == 1, (
+        f"`stated rather than implied` identifies {len(paragraphs)} SECURITY.md "
+        f"paragraphs, expected 1"
+    )
+    return paragraphs[0]
 
 
 def _statuses_named(clause: re.Pattern[str], passage: str) -> frozenset[str]:
@@ -129,7 +152,10 @@ def _statuses_named(clause: re.Pattern[str], passage: str) -> frozenset[str]:
     return named
 
 
-def test_the_bullet_enumerates_exactly_the_statuses_the_flag_reaches() -> None:
+@pytest.mark.parametrize("passage", [_bullet, _security_md_paragraph])
+def test_the_bullet_enumerates_exactly_the_statuses_the_flag_reaches(
+    passage: Callable[[], str],
+) -> None:
     """RED when the flag-reachable sentence and ``SURFACEABLE_STATUSES`` disagree.
 
     This is the sentence that said ``rejected`` (#657): it tells an operator which
@@ -139,7 +165,7 @@ def test_the_bullet_enumerates_exactly_the_statuses_the_flag_reaches() -> None:
     other way -- a status added to or removed from the live set leaves the bullet
     enumerating a population that no longer exists.
     """
-    named = _statuses_named(_REACHED_WITH_THE_FLAG_CLAUSE, _bullet())
+    named = _statuses_named(_REACHED_WITH_THE_FLAG_CLAUSE, passage())
 
     assert named == _REACHED_WITH_THE_FLAG, (
         f"the bullet says a {' or '.join(sorted(named))} body is reachable by passing "
@@ -152,7 +178,18 @@ def test_the_bullet_enumerates_exactly_the_statuses_the_flag_reaches() -> None:
     )
 
 
-def test_the_bullet_enumerates_exactly_the_statuses_no_flag_reaches() -> None:
+@pytest.mark.parametrize(
+    ("passage", "clause", "exact"),
+    [
+        (_bullet, _REACHED_BY_NO_FLAG_CLAUSE, True),
+        # SECURITY.md names only ``rejected`` here (the status #657 misplaced); the
+        # other retired statuses are not claimed, so it is held to a non-empty subset.
+        (_security_md_paragraph, _REACHED_BY_NO_FLAG_CLAUSE_SECURITY_MD, False),
+    ],
+)
+def test_the_bullet_enumerates_exactly_the_statuses_no_flag_reaches(
+    passage: Callable[[], str], clause: re.Pattern[str], exact: bool
+) -> None:
     """RED when the withheld-side sentence and the live enum disagree.
 
     The other half of the same correction, and the one a reversion would empty:
@@ -161,9 +198,9 @@ def test_the_bullet_enumerates_exactly_the_statuses_no_flag_reaches() -> None:
     :class:`KnowledgeStatus`, so a newly retired status has to be named here too
     rather than quietly reading as reachable.
     """
-    named = _statuses_named(_REACHED_BY_NO_FLAG_CLAUSE, _bullet())
+    named = _statuses_named(clause, passage())
 
-    assert named == _REACHED_BY_NO_FLAG, (
+    assert named == _REACHED_BY_NO_FLAG if exact else named <= _REACHED_BY_NO_FLAG, (
         f"the bullet says no value of includeUnapproved reaches a "
         f"{' or '.join(sorted(named))} body; the statuses outside SURFACEABLE_STATUSES "
         f"are {sorted(_REACHED_BY_NO_FLAG)}. A status missing here is one the document "
