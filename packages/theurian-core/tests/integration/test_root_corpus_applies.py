@@ -433,7 +433,12 @@ _RESEED_PAYLOAD_MARKERS: Final[tuple[_PayloadMarker, ...]] = (
     # earlier corpus bodies and at each of the eight source commits before 5aa92f55;
     # it is the issue reference of the point-8 amendment and the compliance entry the
     # revision added.
-    _PayloadMarker(ItemId("architecture.local-mcp-authentication"), "#1042", 3),
+    # Re-measured 2026-12-21 for the ADR-0011 re-seed, after #1265 (c8a4073c) moved
+    # ADR-0011 again: `#1042` counts 3 in both the new body and the revision it
+    # replaced, so it stopped discriminating. `#1169` counts 2 in the new body and 0 in
+    # all four earlier corpus bodies and at each of the nine source commits before
+    # c8a4073c; it is the issue reference of the compliance group the revision added.
+    _PayloadMarker(ItemId("architecture.local-mcp-authentication"), "#1169", 2),
     # Re-measured 2026-12-15 for the #1034 re-seed: "#962" counts 1 in both the new
     # body and the revision it replaced, so it stopped discriminating. "#1034" counts
     # 1 in the new body and 0 in all four earlier corpus bodies and at each of the 12
