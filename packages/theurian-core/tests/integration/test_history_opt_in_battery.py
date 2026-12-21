@@ -2,7 +2,8 @@
 
 Each leg builds H, E or both with their declarations, which today's migration schema
 refuses, so each xfails on that refusal; :func:`build_declared_corpus` fails a leg whose
-build is refused for anything else. H⁻ is H with every declaration removed. If D2c
+refusal names no ``historyDisclosure`` at an operation. H⁻ is H with every declaration
+removed. If D2c
 lands ``historyDisclosure`` before the opt-in, D2c's first PR re-keys these legs'
 marker to ``includeSuperseded`` in the ``knowledge.get`` and ``knowledge.trace`` input
 schemas. :data:`WALK_LIMIT` is the seam these legs lower decision 2.4's walk limit

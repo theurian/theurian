@@ -380,7 +380,12 @@ UNTIL_THE_FIELD: Final = pytest.mark.xfail(
 
 
 def build_declared_corpus(base: Path, *, withheld: bool) -> HistoryCorpus:
-    """H, or E with ``withheld=False``, failing any refusal but the loader's of the field."""
+    """H, or E with ``withheld=False``, failing a refusal that names no ``historyDisclosure``
+    at an operation.
+
+    The refusal echoes the whole operation (measured), so a declaring one refused for
+    another reason names the field too and passes, as it did under #1282's guard.
+    """
     try:
         return build_history_corpus(base, declare=True, withheld=withheld)
     except CorpusRefusedError as refused:
