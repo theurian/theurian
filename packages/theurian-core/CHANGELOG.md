@@ -566,8 +566,8 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   The remedy names the path in the error. For EACCES or EPERM it then names,
   from that path's own components and never from where a link points: the
   first component on the way down to it that is an existing directory you
-  cannot search, or whose type the OS refuses to report while `lstat` still
-  reads it, the latter named as a link when it is one; else, if the path is a
+  cannot search, or whose type the OS refuses to report, the latter named as a
+  link when `lstat` shows one; else, if the path is a
   link, that link, adding that the target, or a directory on the way to it,
   may be the one refused; else, if the path exists but cannot be read, the
   path; else its directory. Any other errno, a loop included, is named with no
