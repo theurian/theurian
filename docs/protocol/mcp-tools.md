@@ -1481,16 +1481,10 @@ Those figures are recorded on `_ENVELOPE_TOKENS`, `MAX_BODY_DEPTH` and
 `MAX_ENVELOPE_STRING_BYTES`, and in the changelog entry. The MCP transports
 require UTF-8, as RFC 8259 §8.1 does of JSON exchanged between systems; RFC 8259
 §4 makes an object that repeats a name non-interoperable; and the refusal fails
-closed, as above. **Scoped to the shapes refused before the parse.** At a path
-the mount matches but the SDK app's router neither serves nor redirects, such
-as `/nope`, a refused body gets the same 400 where 0.6.0 answered 404, refusal
-to refusal; a path the mount does not match, such as `/a%0Ab`, gets the outer
-router's 404 unscanned, as in 0.6.0. At one it
-redirects with a 307 to a path it serves, such as `/mcp/` to `/mcp` (0.6.0 too,
-under the same pins, `mcp` 2.3.0 and `starlette` 1.10.0), a refused body now
-gets the 400 where 0.6.0's redirect led to the served path, which the SDK's own
-transports follow with the method and body: the served-to-refused change this
-exemption covers. It says nothing about `_unbounded`'s post-parse limits,
+closed, as above. **Scoped to the shapes refused before the parse.** For
+example, a refused body posted to `/nope` gets the 400 where 0.6.0 answered 404, and one posted to `/mcp/`, which the SDK app's router redirects
+with a 307 to `/mcp`, gets the 400 where 0.6.0's redirect led to the served
+path. It says nothing about `_unbounded`'s post-parse limits,
 nothing about the bearer check's `/health` 401 the same release changed, and
 nothing about a limit added later.
 The changelog entries are what tell an integrator. `protocolVersion` stays
