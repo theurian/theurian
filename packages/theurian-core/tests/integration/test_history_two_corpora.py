@@ -684,7 +684,8 @@ def _drafts(item: str, fix_commit: str) -> list[Call]:
 def test_the_drafting_tools_answer_alike_naming_every_id(
     pair: tuple[HistoryCorpus, HistoryCorpus],
 ) -> None:
-    """Last in the module: a drafted proposal is written into the corpus it drafts against.
+    """Defined last, so it runs last of each order's ``pair`` legs: a drafted proposal is
+    written into the corpus it drafts against.
 
     An id the caller may not read drafts as a first revision, as an absent one does
     (ADR-0032 decision 6); an id it may read is refused as an unguarded update.
