@@ -2,7 +2,9 @@
 
 Today's migration schema refuses ``historyDisclosure``, so corpora H and E cannot
 be built until D2c. The live pair is H⁻ against E⁻, each with every declaration
-removed.
+removed; each default call below answers byte-identically on the two outside
+:data:`EXCLUDED`, under a fixed clock. The opt-in and declared legs are D2b-3's;
+check 5 is not here.
 """
 
 from __future__ import annotations
@@ -17,13 +19,17 @@ from pathlib import Path
 from typing import Any, Final, override
 
 import pytest
+import review_candidate_fixtures as review
 from fakes.clock import FrozenClock
 from history_corpus_support import (
+    ABSENT,
     ADMITTED_K,
     ALIAS,
     HUB,
+    ITEMS,
     PROJECT,
     ROWS,
+    SECRET,
     SIDEWAYS,
     WITHHELD,
     A,
@@ -35,6 +41,7 @@ from history_corpus_support import (
     build_history_corpus,
     rid,
 )
+from label_inheritance_support import EVIDENCE
 from mcp.server.mcpserver.exceptions import ToolError as SdkToolError
 from tool_result import structured_payload
 
@@ -42,13 +49,16 @@ from theurian.daemon.runner import build_server
 from theurian.domain.context import RequestContext
 from theurian.domain.identifiers import ItemId, ProjectId
 from theurian.infrastructure.sqlite.store import SqliteCanonicalStore
-from theurian.mcp import tools
+from theurian.mcp import tools, trace
 
 pytestmark = pytest.mark.integration
 
 REPO: Final = Path(__file__).resolve().parents[4]
 ADR: Final = REPO / "docs/adr/0042-opt-in-historical-access-along-the-supersedes-chain.md"
 NOW: Final = datetime(2026, 11, 1, tzinfo=UTC)
+IDS: Final = (*ITEMS, ALIAS, ABSENT)
+#: The ids ``knowledge.get`` and ``knowledge.trace`` refuse, on both corpora.
+REFUSED: Final = {A, B, *WITHHELD, ALIAS, ABSENT}
 S: Final = "supersedes"
 
 DRAFTING: Final = (
@@ -335,3 +345,209 @@ def test_corpus_h_builds_with_its_declarations(tmp_path: Path) -> None:
     assert {row[:2] for row in _rows(corpus.database, ITEM_ROWS) if row[0] in WITHHELD} == set(
         WITHHELD.items()
     )
+
+
+# -- checks 1 and 7, default path -------------------------------------------------
+
+
+def test_knowledge_get_answers_alike_on_every_id_under_either_flag(
+    pair: tuple[HistoryCorpus, HistoryCorpus],
+) -> None:
+    calls = [
+        ("knowledge.get", {"projectId": PROJECT, "itemId": item, "includeUnapproved": flag})
+        for item in IDS
+        for flag in (False, True)
+    ]
+
+    answers = _alike(pair, calls)
+
+    assert _refused(answers, "itemId") == REFUSED
+
+
+EDGE_TYPES: Final[tuple[dict[str, str], ...]] = (
+    {},
+    {"edgeType": "supersedes"},
+    {"edgeType": "superseded_by"},
+)
+
+
+def test_knowledge_trace_answers_alike_from_every_id(
+    pair: tuple[HistoryCorpus, HistoryCorpus],
+) -> None:
+    calls = [
+        ("knowledge.trace", {"projectId": PROJECT, "startId": item, "depth": depth, **edge})
+        for item in IDS
+        for depth in range(1, 5)
+        for edge in EDGE_TYPES
+    ]
+
+    answers = _alike(pair, calls)
+
+    from_c = json.loads(
+        answers[f"knowledge.trace {json.dumps({'projectId': PROJECT, 'startId': C, 'depth': 2})}"]
+    )
+    assert _refused(answers, "startId") == REFUSED
+    assert [edge["source"]["nodeId"] for edge in from_c["edges"]] == ["src/history.py"]
+    assert {"nodeType": "code", "nodeId": "src/history.py"} in from_c["nodes"]
+
+
+@pytest.mark.parametrize("limit", ["MAX_NODES", "MAX_EDGES"])
+@pytest.mark.parametrize("value", range(1, len(ADMITTED_K) + 2))
+def test_row_k_fills_a_lowered_trace_limit_alike(
+    pair: tuple[HistoryCorpus, HistoryCorpus],
+    monkeypatch: pytest.MonkeyPatch,
+    limit: str,
+    value: int,
+) -> None:
+    monkeypatch.setattr(trace, limit, value)
+    calls = [
+        ("knowledge.trace", {"projectId": PROJECT, "startId": HUB, "depth": depth, **edge})
+        for depth in (1, 4)
+        for edge in EDGE_TYPES
+    ]
+
+    _alike(pair, calls)
+
+
+def test_a_lowered_node_limit_stops_row_k_past_a_withheld_row(
+    pair: tuple[HistoryCorpus, HistoryCorpus], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The fixture reaches the branch: H⁻'s ``history.k-02`` is listed before the limit."""
+    monkeypatch.setattr(trace, "MAX_NODES", 3)
+
+    [answer] = _answers(
+        pair[0], [("knowledge.trace", {"projectId": PROJECT, "startId": HUB, "depth": 1})]
+    ).values()
+    response = json.loads(answer)
+
+    assert ([node["nodeId"] for node in response["nodes"]], response["truncated"]) == (
+        [HUB, "history.k-01", "history.k-03"],
+        True,
+    )
+
+
+SEARCH_QUERIES: Final = ("history", SECRET, "history.g-restore", "revision 2")
+SEARCH_FLAGS: Final[tuple[dict[str, Any], ...]] = (
+    {},
+    {"includeUnapproved": True},
+    {"useDense": True},
+    {"includeUnapproved": True, "useDense": True},
+    {"limit": 50, "maxTokens": 32000},
+    {"limit": 1, "maxTokens": 1},
+    {"asOf": "2026-08-15T00:00:00Z"},
+    {"asOf": "2026-10-01T00:00:00Z"},
+)
+
+
+def test_the_search_battery_sends_every_flag_its_input_schema_offers() -> None:
+    schema = json.loads(
+        (REPO / "schemas/mcp/knowledge-search-input.schema.json").read_text(encoding="utf-8")
+    )
+
+    assert {flag for flags in SEARCH_FLAGS for flag in flags} == set(schema["properties"]) - {
+        "query"
+    }
+
+
+def test_knowledge_search_answers_alike_under_every_flag(
+    pair: tuple[HistoryCorpus, HistoryCorpus],
+) -> None:
+    calls = [
+        ("knowledge.search", {"projectId": PROJECT, "query": query, **flags})
+        for query in SEARCH_QUERIES
+        for flags in SEARCH_FLAGS
+    ]
+
+    answers = _alike(pair, calls)
+
+    served = json.loads(answers[f"knowledge.search {json.dumps(calls[0][1])}"])
+    assert {result["itemId"] for result in served["results"]} == {C, HUB, *ADMITTED_K}
+
+
+def test_knowledge_status_answers_alike(pair: tuple[HistoryCorpus, HistoryCorpus]) -> None:
+    [answer] = _alike(pair, [("knowledge.status", {"projectId": PROJECT})]).values()
+
+    assert json.loads(answer)["itemsByStatus"] == {"approved": 2 + len(ADMITTED_K)}
+
+
+def test_the_tools_that_name_no_item_answer_alike(
+    pair: tuple[HistoryCorpus, HistoryCorpus],
+) -> None:
+    _alike(
+        pair,
+        [
+            ("project.list", {}),
+            ("system.capabilities", {}),
+            ("review.findings", {"projectId": PROJECT}),
+            ("review.search", {"projectId": PROJECT}),
+        ],
+    )
+
+
+def _drafts(item: str, fix_commit: str) -> list[Call]:
+    named = {
+        "projectId": PROJECT,
+        "itemId": item,
+        "title": "Drafted",
+        "kind": "architecture",
+        "owner": "platform-team",
+        "author": "engineer@example.com",
+        "description": "A draft naming a history row.",
+        "body": "# Drafted\n\nA body.\n",
+        "evidence": EVIDENCE,
+        "sourceAnchors": [
+            {
+                "provider": "github",
+                "sourceUri": f"https://github.com/{review.REPOSITORY}/pull/1#discussion_r1",
+                "repository": review.REPOSITORY,
+                "filePath": review.FILE_PATH,
+            }
+        ],
+    }
+    return [
+        ("knowledge.proposeChange", {**named, "contentType": "text/markdown"}),
+        (
+            "knowledge.generateMigrationDraft",
+            {
+                "projectId": PROJECT,
+                "document": {
+                    "author": "engineer@example.com",
+                    "description": "Retire it.",
+                    "operations": [{"op": "deprecateItem", "itemId": item}],
+                },
+                "evidence": EVIDENCE,
+            },
+        ),
+        (
+            "review.generateKnowledgeCandidate",
+            {
+                **named,
+                "repository": review.REPOSITORY,
+                "recordKey": review.THREAD_SATISFYING,
+                "fixCommit": fix_commit,
+                "category": "reliability-rule",
+            },
+        ),
+    ]
+
+
+def test_the_drafting_tools_answer_alike_naming_every_id(
+    pair: tuple[HistoryCorpus, HistoryCorpus],
+) -> None:
+    """Last in the module: a drafted proposal is written into the corpus it drafts against.
+
+    An id the caller may not read drafts as a first revision, as an absent one does
+    (ADR-0032 decision 6); an id it may read is refused as an unguarded update.
+    """
+    h, e = pair
+    assert h.fix_commit == e.fix_commit
+
+    answers = _alike(pair, [call for item in IDS for call in _drafts(item, h.fix_commit)])
+
+    for tool, refused in (
+        ("knowledge.proposeChange", {C, HUB, *ADMITTED_K}),
+        ("knowledge.generateMigrationDraft", set()),
+        ("review.generateKnowledgeCandidate", {C, HUB, *ADMITTED_K}),
+    ):
+        drafted = {key: answer for key, answer in answers.items() if key.startswith(f"{tool} ")}
+        assert _refused(drafted, "itemId") == refused, tool
