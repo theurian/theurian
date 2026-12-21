@@ -107,11 +107,15 @@ build supports it does not work, and is not meant to: a server that quietly
 discards a parameter leaves a client believing it asked for something it did not
 get. `system.capabilities` is where a client learns what this build supports.
 
-A refusal arrives in the same shape as a refusal raised inside a tool body —
-`content` plus `isError: true`, and the same key set — so a caller cannot tell
-which tier answered from the shape, only from what it says. It names the offending
-key path and the constraint that rejected it, and it never reproduces the value
-the key carried. It carries no code from the [Errors](#errors) table.
+The middleware's refusal arrives in the same shape as a refusal raised inside a
+tool body — `content` plus `isError: true`, and the same key set — so a caller
+cannot tell which of the two answered from the shape, only from what it says. It
+names the offending key path and the constraint that rejected it, and it never
+reproduces the value the key carried. It carries no code from the
+[Errors](#errors) table. A body the daemon's pre-parse scan refuses never reaches
+the middleware: it gets an HTTP 400 JSON-RPC error instead, described under
+[Errors](#errors). So arguments past one of the middleware's limits get that 400
+when the scan also refuses the body, and the `isError` refusal when it does not.
 
 A tool this daemon publishes no input schema for is refused at dispatch rather
 than served, so the control covers whatever set is registered rather than the set
@@ -1149,6 +1153,17 @@ is distinguishable only by its message text, not by a machine-readable field.
 A coded, `retryAfter`-carrying envelope for it is tracked in
 [#419](https://github.com/theurian/theurian/issues/419).
 
+The daemon publishes one more refusal the table does not cover, before the SDK
+parses the request: a body the pre-parse scan (`daemon/body_scan.py`) refuses
+gets HTTP 400 and a JSON-RPC error whose `code` is `-32600`, whose `id` is
+`null`, and whose `message` begins "Request refused before parsing:". It carries
+no code from the table above and no `details`. The message is one of four
+constants: `VALUES_REFUSAL` for too many tokens, `NESTING_REFUSAL` for nesting
+too deep, `STRING_REFUSAL` for a long string outside the `arguments` member of
+`params`, and `ENCODING_REFUSAL` for a NUL byte. What each limit is, and why it
+did not bump `protocolVersion`, is the tenth exemption under
+[Changing this contract](#changing-this-contract).
+
 ## Safety contract
 
 Every knowledge-bearing result carries the same three fields, always:
@@ -1386,3 +1401,67 @@ for t in $(git tag -l 'core-v*'); do
   echo "$t $(git grep -h -o -E '"traceability": *[A-Za-z]+' "$t" -- packages/theurian-core/src)"
 done
 ```
+
+**The daemon's pre-parse refusals are the tenth**
+([#1256](https://github.com/theurian/theurian/issues/1256),
+[#1257](https://github.com/theurian/theurian/issues/1257); ADR-0031 Amendment 2).
+Since 0.7.0, `daemon/body_scan.py` reads the raw bytes of each authenticated
+POST body the router hands to the MCP mount, within `MAX_REQUEST_BODY_BYTES`, and
+refuses, before the SDK parses it, one that holds any of the shapes below; some
+such bodies carried calls 0.6.0 served:
+
+- a string, key or value, longer than `MAX_ENVELOPE_STRING_BYTES` (65,536) bytes
+  on the wire outside the `arguments` member of `params`, such as `id`,
+  `method`, the tool `name`, `params._meta` or an unknown top-level member. That
+  includes a string under an escaped spelling of `params` or `arguments`: the
+  scan compares key bytes raw, so it reads that spelling as outside, where the
+  parse decodes it to the same key;
+- more than `MAX_BODY_TOKENS` (201,024, which is
+  `2 × MAX_PARAMS_NODES + _ENVELOPE_TOKENS`) opening braces and brackets, commas
+  and strings together;
+- nesting deeper than `MAX_BODY_DEPTH` (34, which is `MAX_PARAMS_NESTING + 2`)
+  levels;
+- any of those limits passed inside a member the parse later drops, because a
+  later duplicate key replaces it or a member that holds it;
+- a NUL byte. Every UTF-16 or UTF-32 JSON text holds one, and the SDK's
+  2026-07-28 transport path parsed such a body.
+
+The escaped spelling is the one face the published input schemas allow. A body
+0.6.0 served stays within the other limits unless it repeats a key, is not
+UTF-8, or carries more than the measured client below in what no input schema
+governs, which is everything but a `tools/call`'s arguments: arguments within
+`_unbounded`'s limits stay within the token and nesting limits beside that
+client's envelope (`test_body_scan.py`). Under the escaped spelling, though, a
+string is an argument once parsed, and an argument may pass
+`MAX_ENVELOPE_STRING_BYTES`: `knowledge.proposeChange`'s `body`, for one, has a
+`maxLength` of `MAX_REQUEST_BODY_BYTES` (26,214,400). The Core changelog's
+`[0.7.0]` labels that face BREAKING.
+
+A refused body gets HTTP 400 and
+`{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Request refused before parsing: …"}}`
+(`daemon/server.py`'s `_refused`). The message names the limit, and its value
+for the three counted ones; it carries no byte of the body and is the same
+wherever the limit was passed
+(`test_pre_parse_scan_wire.py::test_a_refusal_is_byte_identical_across_positions_and_echoes_nothing`).
+It opens no session (`test_a_refused_initialize_opens_no_session`, in the same
+file).
+
+This exemption rests on the two shared legs above and on a ground of its own.
+Re-run at this change, the census finds two construction sites,
+`test_daemon_single_instance.py`'s helper and `tools/eval/wire.py`, and the
+end-to-end tests also call through `daemon_session.McpClient` from Core's tests;
+all three serialize a dict whose envelope is a few short members, so none sends
+any of these shapes. No measured client does either. The largest envelope
+measured, a 2026-07-28 `tools/call` from the SDK's own client with every
+capability and a trace context, holds 54 tokens and nests 6 deep; outside
+`arguments`, the longest string that client sends is `_meta.tracestate`, 16,447
+characters and up to 24,639 wire bytes against `MAX_ENVELOPE_STRING_BYTES`.
+Those figures are recorded on `_ENVELOPE_TOKENS`, `MAX_BODY_DEPTH` and
+`MAX_ENVELOPE_STRING_BYTES`, and in the changelog entry. The MCP transports
+require UTF-8, as RFC 8259 §8.1 does of JSON exchanged between systems; RFC 8259
+§4 makes an object that repeats a name non-interoperable; and the refusal fails
+closed, as above. **Scoped to the shapes refused before the parse**: it says
+nothing about `_unbounded`'s post-parse limits, nothing about the `/health` 401
+or the `/nope` 400 the same release changed, and nothing about a limit added
+later. The changelog entries are what tell an integrator. `protocolVersion`
+stays `theurian/v1`, which takes the breaking-but-unbumped series to ten.

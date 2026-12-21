@@ -11,7 +11,7 @@
   "properties": {
     "document": {
       "type": "object",
-      "description": "The migration document to land as a proposal. Its internal shape is validated against the published migration schema, and its operations against the v1 set, inside the service — this boundary constrains only that an object arrives. It is bounded by the middleware's structural limits (nesting, node count) and the transport body cap; a document larger or deeper than those is refused before it reaches the service."
+      "description": "The migration document to land as a proposal. Its internal shape is validated against the published migration schema, and its operations against the v1 set, inside the service — this boundary constrains only that an object arrives. Before the parse, the transport refuses a request past its body cap, and its pre-parse scan one past its token or nesting limit (#1256, #1257; `mcp-tools.md` § *Errors*); the middleware's structural limits (nesting, node count) still bound what the scan admits. A document past any of these limits is refused before it reaches the service."
     },
     "evidence": {
       "type": "object",

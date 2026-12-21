@@ -47,7 +47,7 @@
     "body": {
       "type": "string",
       "maxLength": 26214400,
-      "description": "The revision body, as inline text (ADR-0032 decision 2 — never a path, URI, or reference). At most `MAX_REQUEST_BODY_BYTES` code points; the transport rejects a larger request in bytes first (#669), and the code-point/byte unit is #691."
+      "description": "The revision body, as inline text (ADR-0032 decision 2 — never a path, URI, or reference). At most `MAX_REQUEST_BODY_BYTES` code points; the transport rejects a larger request in bytes first (#669), and also refuses, before the parse, a request past its token, nesting or string limits or holding a NUL byte (#1256, #1257; `mcp-tools.md` § *Errors*). The code-point/byte unit is #691."
     },
     "contentType": {
       "type": "string",
