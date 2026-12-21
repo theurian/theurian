@@ -646,14 +646,14 @@ Nothing yet.
   sends UTF-8.
 
 - **A stale index now reserves the fresh-index envelope in ranked
-  `knowledge.search`, so a boundary `maxTokens` can serve one fewer result**
+  `knowledge.search`**
   ([#1296](https://github.com/theurian/theurian/pull/1296); ADR-0042). The
   envelope was priced on the note actually sent, 95 characters when the index is
   stale and 304 when fresh, so the `stale` bit moved which results fit. It now
   reserves the dearer of the two envelopes `_index_report` can produce, so the
   reservation never varies with `stale`. On a stale index that is about 52 more
-  tokens than before: on the history battery corpus, `maxTokens` 500 to 550
-  served 1 result where the previous pricing served 2.
+  tokens than before, so at a boundary `maxTokens` it can serve one fewer
+  result; a fresh index is unchanged.
 
 ### Fixed
 
