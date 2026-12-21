@@ -94,13 +94,14 @@ def test_the_default_channel_admits_approved_alone_out_of_the_surfaceable_set() 
     **reserved** rather than live, because neither status is in
     ``SURFACEABLE_STATUSES`` at all.
 
-    **What should redden this is roadmap §9 ADR candidate 2** -- historical
-    disclosure, a Phase D decision, which is the change that puts ``DEPRECATED``
-    and ``SUPERSEDED`` into this set. When it lands, decision 7's reserved
-    status-mapping paragraph goes live with it and the ADR's *"An export that
-    emitted a ``deprecated`` concept today would be a disclosure defect, not a
-    mapping gap"* stops being true. That is a coordinated change, not a
-    constant edit, and this pin is what forces the two to move together.
+    **Roadmap §9 ADR candidate 2 does not redden this.** Its ADR, ADR-0042, leaves
+    ``SURFACEABLE_STATUSES`` unchanged and decides a separate history predicate
+    instead (its decision 1). A change to this set does, and takes its own ADR
+    first (ADR-0039 decision 8): decision 7's reserved status-mapping paragraph
+    goes live with it, and the ADR's *"An export that emitted a ``deprecated``
+    concept today would be a disclosure defect, not a mapping gap"* stops being
+    true. That is a coordinated change, not a constant edit, and this pin is what
+    forces the two to move together.
 
     Driven over **every** ``KnowledgeStatus`` member rather than over ``APPROVED``
     and one neighbour: a hand-picked pair cannot reach the counterexample that
