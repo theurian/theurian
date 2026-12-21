@@ -1162,9 +1162,10 @@ no code from the table above and no `details`. The message is one of four
 constants: `VALUES_REFUSAL` for too many tokens, `NESTING_REFUSAL` for nesting
 too deep, `STRING_REFUSAL` for a long string outside the `arguments` member of
 the root object's `params`, which includes one under an escaped spelling of
-either key because the scan reads key bytes raw, and `ENCODING_REFUSAL` for a
-NUL byte. What each limit is, and why it did not bump `protocolVersion`, is the
-tenth exemption under [Changing this contract](#changing-this-contract).
+either key because the scan reads key bytes raw, or for any long string in a
+body whose root is not an object, and `ENCODING_REFUSAL` for a NUL byte. What
+each limit is, and why it did not bump `protocolVersion`, is the tenth exemption
+under [Changing this contract](#changing-this-contract).
 
 ## Safety contract
 
@@ -1467,7 +1468,11 @@ uses the SDK's own client; other end-to-end tests build theirs through
 `daemon_session.McpClient`, and `tools/measure/` scripts through
 `mcp_wire_session.mcp_session`, both from Core's tests. All but the SDK's client
 serialize a dict, or send a literal, whose envelope is a few short members, so
-none sends any of these shapes. No measured client does either. The largest
+none sends any of these shapes, and the SDK's own client, the one client
+measured, does not either. The clients the plugins configure, Claude Code and
+Codex (`git grep -l -E '127\.0\.0\.1:7419|/mcp"' -- plugins`), build their own
+bodies outside this repository and are not measured here; for them this
+exemption rests on the pre-1.0 leg above. The largest
 envelope measured, a 2026-07-28 `tools/call` from the SDK's own client with every
 capability and a trace context, holds 54 tokens and nests 6 deep; outside
 `arguments`, the longest string that client sends is `_meta.tracestate`, 16,447
@@ -1476,10 +1481,15 @@ Those figures are recorded on `_ENVELOPE_TOKENS`, `MAX_BODY_DEPTH` and
 `MAX_ENVELOPE_STRING_BYTES`, and in the changelog entry. The MCP transports
 require UTF-8, as RFC 8259 §8.1 does of JSON exchanged between systems; RFC 8259
 §4 makes an object that repeats a name non-interoperable; and the refusal fails
-closed, as above. **Scoped to the shapes refused before the parse**, on every
-path the mount matches: a refused body sent to one no route serves, such as
-`/nope`, gets the same 400 where 0.6.0 answered 404, refusal to refusal. It says
-nothing about `_unbounded`'s post-parse limits, nothing about the bearer check's
-`/health` 401 the same release changed, and nothing about a limit added later.
+closed, as above. **Scoped to the shapes refused before the parse.** At a path
+the SDK app's router neither serves nor redirects, such as `/nope`, a refused
+body gets the same 400 where 0.6.0 answered 404, refusal to refusal. At one it
+redirects with a 307 to a path it serves, such as `/mcp/` to `/mcp` (0.6.0 too,
+under the same pins, `mcp` 2.3.0 and `starlette` 1.10.0), a refused body now
+gets the 400 where 0.6.0's redirect led to the served path, which the SDK's own
+transports follow with the method and body: the served-to-refused change this
+exemption covers. It says nothing about `_unbounded`'s post-parse limits,
+nothing about the bearer check's `/health` 401 the same release changed, and
+nothing about a limit added later.
 The changelog entries are what tell an integrator. `protocolVersion` stays
 `theurian/v1`, which takes the breaking-but-unbumped series to ten.
