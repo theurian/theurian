@@ -115,7 +115,8 @@ reproduces the value the key carried. It carries no code from the
 [Errors](#errors) table. A body the daemon's pre-parse scan refuses never reaches
 the middleware: it gets an HTTP 400 JSON-RPC error instead, described under
 [Errors](#errors). So arguments past one of the middleware's limits get that 400
-when the scan also refuses the body, and the `isError` refusal when it does not.
+when the scan also refuses the body, and the `isError` refusal when the body
+reaches the middleware.
 
 A tool this daemon publishes no input schema for is refused at dispatch rather
 than served, so the control covers whatever set is registered rather than the set
@@ -1153,16 +1154,17 @@ is distinguishable only by its message text, not by a machine-readable field.
 A coded, `retryAfter`-carrying envelope for it is tracked in
 [#419](https://github.com/theurian/theurian/issues/419).
 
-The daemon publishes one more refusal the table does not cover, before the SDK
-parses the request: a body the pre-parse scan (`daemon/body_scan.py`) refuses
+Another refusal the table does not cover comes before the SDK parses the
+request: a body the pre-parse scan (`daemon/body_scan.py`) refuses
 gets HTTP 400 and a JSON-RPC error whose `code` is `-32600`, whose `id` is
 `null`, and whose `message` begins "Request refused before parsing:". It carries
 no code from the table above and no `details`. The message is one of four
 constants: `VALUES_REFUSAL` for too many tokens, `NESTING_REFUSAL` for nesting
 too deep, `STRING_REFUSAL` for a long string outside the `arguments` member of
-`params`, and `ENCODING_REFUSAL` for a NUL byte. What each limit is, and why it
-did not bump `protocolVersion`, is the tenth exemption under
-[Changing this contract](#changing-this-contract).
+the root object's `params`, which includes one under an escaped spelling of
+either key because the scan reads key bytes raw, and `ENCODING_REFUSAL` for a
+NUL byte. What each limit is, and why it did not bump `protocolVersion`, is the
+tenth exemption under [Changing this contract](#changing-this-contract).
 
 ## Safety contract
 
@@ -1405,17 +1407,19 @@ done
 **The daemon's pre-parse refusals are the tenth**
 ([#1256](https://github.com/theurian/theurian/issues/1256),
 [#1257](https://github.com/theurian/theurian/issues/1257); ADR-0031 Amendment 2).
-Since 0.7.0, `daemon/body_scan.py` reads the raw bytes of each authenticated
-POST body the router hands to the MCP mount, within `MAX_REQUEST_BODY_BYTES`, and
-refuses, before the SDK parses it, one that holds any of the shapes below; some
-such bodies carried calls 0.6.0 served:
+Since 0.7.0, `PreParseScan` in `daemon/server.py` reads the raw bytes of each
+authenticated POST body the router hands to the MCP mount, within
+`MAX_REQUEST_BODY_BYTES`, and refuses, before the SDK parses it, one that holds
+any of the shapes below within the scan's reach; some such bodies carried calls
+0.6.0 served:
 
 - a string, key or value, longer than `MAX_ENVELOPE_STRING_BYTES` (65,536) bytes
-  on the wire outside the `arguments` member of `params`, such as `id`,
-  `method`, the tool `name`, `params._meta` or an unknown top-level member. That
-  includes a string under an escaped spelling of `params` or `arguments`: the
-  scan compares key bytes raw, so it reads that spelling as outside, where the
-  parse decodes it to the same key;
+  on the wire outside the `arguments` member of the root object's `params`, or
+  anywhere in a body whose root is not an object, such as `id`, `method`, the
+  tool `name`, `params._meta`, an unknown top-level member or any string of a
+  batch. That includes a string under an escaped spelling of `params` or
+  `arguments`: the scan compares key bytes raw, so it reads that spelling as
+  outside, where the parse decodes it to the same key;
 - more than `MAX_BODY_TOKENS` (201,024, which is
   `2 × MAX_PARAMS_NODES + _ENVELOPE_TOKENS`) opening braces and brackets, commas
   and strings together;
@@ -1425,6 +1429,11 @@ such bodies carried calls 0.6.0 served:
   later duplicate key replaces it or a member that holds it;
 - a NUL byte. Every UTF-16 or UTF-32 JSON text holds one, and the SDK's
   2026-07-28 transport path parsed such a body.
+
+The scan's reach ends at the first close bracket or brace with nothing open to
+close, which no JSON text holds. Only the NUL check reads past it: a body that
+passes another limit only after that close is not refused here, and the SDK,
+which cannot parse it, answers it with its own error.
 
 The escaped spelling is the one face the published input schemas allow. A body
 0.6.0 served stays within the other limits unless it repeats a key, is not
@@ -1441,18 +1450,25 @@ A refused body gets HTTP 400 and
 `{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Request refused before parsing: …"}}`
 (`daemon/server.py`'s `_refused`). The message names the limit, and its value
 for the three counted ones; it carries no byte of the body and is the same
-wherever the limit was passed
+wherever in the scan's reach the limit was passed
 (`test_pre_parse_scan_wire.py::test_a_refusal_is_byte_identical_across_positions_and_echoes_nothing`).
 It opens no session (`test_a_refused_initialize_opens_no_session`, in the same
 file).
 
 This exemption rests on the two shared legs above and on a ground of its own.
-Re-run at this change, the census finds two construction sites,
-`test_daemon_single_instance.py`'s helper and `tools/eval/wire.py`, and the
-end-to-end tests also call through `daemon_session.McpClient` from Core's tests;
-all three serialize a dict whose envelope is a few short members, so none sends
-any of these shapes. No measured client does either. The largest envelope
-measured, a 2026-07-28 `tools/call` from the SDK's own client with every
+The scan reads every POST body, not only a `tools/call`, so here the census
+counts every request body that code outside Core builds, the SDK's own client
+included, keyed on
+`git grep -l -E "jsonrpc|tools/call|ClientSession|streamable_http_client" -- . ':!docs' ':!*.md'`
+and read hit by hit. Re-run at this change, it finds
+`test_daemon_single_instance.py`'s helper and its unauthenticated `initialize`
+literal, `tools/eval/wire.py`, and `examples/sample-project/query.py`, which
+uses the SDK's own client; other end-to-end tests build theirs through
+`daemon_session.McpClient`, and `tools/measure/` scripts through
+`mcp_wire_session.mcp_session`, both from Core's tests. All but the SDK's client
+serialize a dict, or send a literal, whose envelope is a few short members, so
+none sends any of these shapes. No measured client does either. The largest
+envelope measured, a 2026-07-28 `tools/call` from the SDK's own client with every
 capability and a trace context, holds 54 tokens and nests 6 deep; outside
 `arguments`, the longest string that client sends is `_meta.tracestate`, 16,447
 characters and up to 24,639 wire bytes against `MAX_ENVELOPE_STRING_BYTES`.
@@ -1460,8 +1476,10 @@ Those figures are recorded on `_ENVELOPE_TOKENS`, `MAX_BODY_DEPTH` and
 `MAX_ENVELOPE_STRING_BYTES`, and in the changelog entry. The MCP transports
 require UTF-8, as RFC 8259 §8.1 does of JSON exchanged between systems; RFC 8259
 §4 makes an object that repeats a name non-interoperable; and the refusal fails
-closed, as above. **Scoped to the shapes refused before the parse**: it says
-nothing about `_unbounded`'s post-parse limits, nothing about the `/health` 401
-or the `/nope` 400 the same release changed, and nothing about a limit added
-later. The changelog entries are what tell an integrator. `protocolVersion`
-stays `theurian/v1`, which takes the breaking-but-unbumped series to ten.
+closed, as above. **Scoped to the shapes refused before the parse**, on every
+path the mount matches: a refused body sent to one no route serves, such as
+`/nope`, gets the same 400 where 0.6.0 answered 404, refusal to refusal. It says
+nothing about `_unbounded`'s post-parse limits, nothing about the bearer check's
+`/health` 401 the same release changed, and nothing about a limit added later.
+The changelog entries are what tell an integrator. `protocolVersion` stays
+`theurian/v1`, which takes the breaking-but-unbumped series to ten.

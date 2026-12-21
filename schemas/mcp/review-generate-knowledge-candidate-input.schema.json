@@ -49,7 +49,7 @@
     "body": {
       "type": "string",
       "maxLength": 26214400,
-      "description": "The generalization itself, as inline text authored by the caller — never a path, URI, or reference (ADR-0032 decision 2). Theurian does not write it and does not check whether it is a fair reading of the thread. At most `MAX_REQUEST_BODY_BYTES` code points; the transport rejects a larger request in bytes first (#669), and also refuses, before the parse, a request past its token, nesting or string limits or holding a NUL byte (#1256, #1257; `mcp-tools.md` § *Errors*). The code-point/byte unit is #691."
+      "description": "The generalization itself, as inline text authored by the caller — never a path, URI, or reference (ADR-0032 decision 2). Theurian does not write it and does not check whether it is a fair reading of the thread. At most `MAX_REQUEST_BODY_BYTES` code points; the transport rejects a larger request in bytes first (#669), and also refuses, before the parse, a request past its token or nesting limit, with a string outside `arguments` past 65,536 bytes, or holding a NUL byte (#1256, #1257; `mcp-tools.md` § *Errors*). The code-point/byte unit is #691."
     },
     "kind": {
       "type": "string",
