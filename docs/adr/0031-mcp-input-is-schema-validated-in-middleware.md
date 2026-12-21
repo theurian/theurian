@@ -1396,8 +1396,10 @@ leaf, the `query` argument of a `knowledge.search` call
 > *Amended 2026-12-21 (#1289): three statements above are false at measured
 > rows; the decision stands. "A path the mount does not match … gets
 > `build_app`'s own router's 404 unscanned" fails at `/mcp%0A/`, which the
-> mount does not match and that router answers 307 to `/mcp%0A`, unscanned; it
-> holds at the paths T-6 names as measured, such as `/a%0Ab`. The refusal list
+> mount does not match and that router answers 307 to `/mcp%0A`, unscanned. It
+> holds at `/a%0Ab`, which got that router's 404 with no call to `scan`, and at
+> `foo`, `*` and `/a\nb`, which got 404 with no call to `PreParseScan` at the
+> ASGI level (T-6 records each). The refusal list
 > omits the scan's reach, which ends at the first close bracket or brace with
 > nothing open to close. Only the NUL check reads past it, so a body nesting
 > past 34 after a stray `]` is not refused, and the SDK answers it with its own
