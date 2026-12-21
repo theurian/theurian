@@ -603,21 +603,27 @@ Still owed, with the slice that will satisfy it:
    > (`schemas/mcp/retrieval-metadata.schema.json`), so it is alike on both
    > corpora and stays compared.
    >
-   > **The stale bit's readers.** On `mcp/search.py`'s ranked path `stale` has
+   > **The stale bit's readers.** On `mcp/search.py`'s ranked path `stale` had
    > three readers: `retrieval.stale` and the ranked note, both set by
    > `_index_report`, and the envelope price `hybrid_answer` reserves from
    > `maxTokens` through `_envelope_tokens`. That price read the note as sent,
    > 95 characters when stale and 304 when fresh, so at a boundary budget a
    > stale index fitted different `results`, `count`, `usedTokens` and
-   > `droppedForBudget`, which the exclusion leaves compared. The price is now
-   > taken on the fresh envelope, `stale` false and `_ranked_note(stale=False)`,
-   > so only the two excluded fields carry the bit to the response. The check
-   > for that closure is
-   > `packages/theurian-core/tests/integration/test_history_two_corpora.py::test_knowledge_search_answers_alike_at_every_budget_across_the_result_boundary`:
-   > under the build order where `stale` differs, both corpora answer alike at
-   > every `maxTokens` from 100 to 2,400 in steps of 20, and it goes RED when
-   > the price is taken on the note as sent. The check for the operand
-   > condition is the same module's
+   > `droppedForBudget`, which the exclusion leaves compared. The third reader
+   > now prices both envelopes `stale` can produce and reserves the dearer:
+   > `hybrid_answer` builds them and the report it sends from one `partial`
+   > of `_index_report`, whose one `stale` argument sets both the field and
+   > the note. So the reservation never varies with `stale` and is never under
+   > the price of the envelope either value produces, and only the two
+   > excluded fields carry the bit to the response. That holds by
+   > construction, for every query and budget.
+   > `packages/theurian-core/tests/integration/test_history_two_corpora.py::test_knowledge_search_answers_alike_at_every_budget_across_the_result_boundary`
+   > checks it for one query: under the battery's `built_after_shared` order,
+   > where `stale` differs, both corpora answer alike at every `maxTokens`
+   > from 100 to 2,400 in steps of 20, the sweep reaches every result count
+   > from one to six and no other, and it goes RED when the price is taken on
+   > the envelope as sent. The check for the operand condition is the same
+   > module's
    > `test_stale_compares_the_published_build_state_with_the_canonical_state`:
    > on both corpora, under all three build orders, `retrieval.stale` equals
    > whether the active index pointer's `stateHash` differs from
