@@ -190,7 +190,8 @@ def _document(path: Path) -> Mapping[str, object]:
 def _upsert(path: Path) -> Mapping[str, object]:
     operations = _document(path)["operations"]
     assert isinstance(operations, list)
-    return next(op for op in operations if op["op"] == "upsertRevision")
+    upsert: Mapping[str, object] = next(op for op in operations if op["op"] == "upsertRevision")
+    return upsert
 
 
 def _tree(root: Path) -> set[str]:

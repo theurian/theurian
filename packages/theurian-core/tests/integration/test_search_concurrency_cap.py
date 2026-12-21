@@ -432,9 +432,10 @@ async def _drain(gate: _SaturationGate, tasks: list[asyncio.Task[dict[str, Any]]
     in flight when this runs from a ``finally``.
     """
     gate.release.set()
-    return await asyncio.wait_for(
+    outcomes: list[Any] = await asyncio.wait_for(
         asyncio.gather(*tasks, return_exceptions=True), timeout=_WAIT_BOUND_SECONDS
     )
+    return outcomes
 
 
 def _assert_all_succeeded(drained: list[Any], expected_count: int) -> None:

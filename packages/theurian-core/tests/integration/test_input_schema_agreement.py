@@ -54,17 +54,19 @@ signature. Those bounds are pinned against their live constants in
 there is nothing on the derived side to compare them to.
 
 **``snapshotId``, ``agentId`` and ``taskId``.** The tool-context ``$ref``
-publishes all three on every project-scoped tool, and **no handler in this build
-reads any of them**, so each is a published key with no derived counterpart --
-exactly the shape rule 1 exists to catch. It is excluded as a *recorded
-deferral*, not because it is harmless: a caller that pins ``snapshotId`` is
+publishes all three on every project-scoped tool, and each is left unread by at
+least one handler, so on those tools it is a published key with no derived
+counterpart -- exactly the shape rule 1 exists to catch. The three drafting tools
+read ``agentId`` and ``taskId`` (only to check them against ``evidence``); no
+handler reads ``snapshotId``. It is excluded as a
+*recorded deferral*, not because it is harmless: a caller that pins ``snapshotId`` is
 answered as though it had not, which is the silence SEC-12 exists to end.
 [#665](https://github.com/theurian/theurian/issues/665) is where that is
 decided, and :func:`test_the_excluded_context_keys_are_still_the_unread_three`
 is the pin that makes this exclusion shrink or disappear when it is: the
 exclusion is asserted to be *exactly* the set that is published-and-underived,
-so a fourth such key does not join it silently and a key that starts being read
-takes this file RED.
+so a fourth such key does not join it silently, and a key the last handler
+leaving it unread starts reading takes this file RED.
 """
 
 from __future__ import annotations
@@ -84,7 +86,7 @@ from mcp_wire_session import headers, open_client, payload  # isort: skip
 
 pytestmark = pytest.mark.integration
 
-#: Published by the tool-context ``$ref`` and read by no handler in this build.
+#: Published by the tool-context ``$ref`` and left unread by at least one handler.
 #: A recorded deferral, tracked at #665 -- see the module docstring, and
 #: :func:`test_the_excluded_context_keys_are_still_the_unread_three`, which holds
 #: this set equal to the population it claims to describe.
@@ -411,10 +413,10 @@ def test_the_excluded_context_keys_are_still_the_unread_three(server: MCPServer)
     otherwise join the exclusion by being excluded, and the exclusion is the one
     place in this file where a real disagreement is deliberately not reported.
 
-    So this goes RED in both directions #665 could move it: a handler that starts
-    reading one of the three shrinks the population, and a new unread context key
-    grows it. Either way the docstring above stops being true and has to be
-    rewritten with it.
+    So this goes RED in both directions #665 could move it: the last handler
+    leaving a key unread starts reading it, which shrinks the population, and a
+    new unread context key grows it. Either way the docstring above stops being
+    true and has to be rewritten with it.
     """
     by_id = _by_id(server)
     published_documents = _published(server)
