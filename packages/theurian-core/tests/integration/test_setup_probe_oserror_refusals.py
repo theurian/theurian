@@ -310,3 +310,54 @@ def test_a_service_probe_that_stats_a_linked_plist_is_refused_as_a_link(
     assert "is a link" in document["remedy"]
     assert _ls_arguments(document["remedy"]) == [[str(plist)]]
     assert "TARGETMARK" not in json.dumps(document)
+
+
+@pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="root is never refused by a mode")
+def test_uninstall_names_a_refusing_ancestor_link_as_spelled_never_its_target(
+    sandbox: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A home below a link into a sealed directory: the link is the component the user can fix.
+
+    Before #1263 round two the walk stopped at the link's parent and named
+    ``lnk/home``, or raised; the target is text the link's author chose.
+    """
+    locked = sandbox / "sealed-ZQ"
+    (locked / "TARGETMARK" / "home").mkdir(parents=True)
+    (locked / "TARGETMARK" / "home" / ".claude.json").write_text("{}")
+    link = sandbox / "lnk"
+    link.symlink_to(locked / "TARGETMARK")
+    monkeypatch.setenv("HOME", str(link / "home"))
+
+    with _unsearchable(locked):
+        document = _refused("uninstall")
+
+    assert "is a link" in document["remedy"]
+    assert _ls_arguments(document["remedy"]) == [[str(link)]]
+    assert "sealed-ZQ" not in json.dumps(document)
+    assert "TARGETMARK" not in json.dumps(document)
+
+
+def test_uninstall_gives_the_doctor_cure_for_a_config_read_error_that_names_no_file(
+    sandbox: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """EIO carries no filename; blaming the working directory sends the user to `cd` for nothing.
+
+    ``installed_entry()`` sits outside the ``build_context`` handler that owns the
+    `cd` cure, and the refusal precedes any service call (the fake refuses all).
+    """
+    config = sandbox / "home" / ".claude.json"
+    config.write_text("{}")
+    real_read_text = Path.read_text
+
+    def read_text(self: Path, *args: Any, **kwargs: Any) -> str:
+        if self == config:
+            raise OSError(errno.EIO, "Input/output error")
+        return real_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+
+    document = _refused("uninstall")
+
+    assert "theurian doctor" in document["remedy"]
+    assert "directory you ran it in" not in document["remedy"]
+    assert "`cd`" not in document["remedy"]
