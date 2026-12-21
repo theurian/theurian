@@ -148,14 +148,16 @@ OUTSIDE_ARGUMENTS: Final[dict[str, Any]] = {
     "under a top-level arguments": {**_call(), "arguments": {"q": PAST_THE_CAP}},
     "under a non-params root key's arguments": {"x": {"arguments": PAST_THE_CAP}},
     "under a root array holding params and arguments": ["z", "params", {"arguments": PAST_THE_CAP}],
+    "in a batch element's params.arguments": [_call({"q": PAST_THE_CAP})],
 }
 
 
 @pytest.mark.parametrize("position", sorted(OUTSIDE_ARGUMENTS))
 def test_a_string_outside_arguments_past_the_cap_is_refused(position: str) -> None:
-    """The last two bodies put a long string under an ``arguments`` key that is
-    not ``params.arguments``: one beneath a root key other than ``params``, one
-    beneath a root array whose ``"params"`` element is not a key."""
+    """The last three bodies put a long string under an ``arguments`` key that is
+    not ``params.arguments`` of the root: one beneath a root key other than
+    ``params``, one beneath a root array whose ``"params"`` element is not a key,
+    one inside a batch element (a root that is not an object counts as outside)."""
     assert scan(_encoded(OUTSIDE_ARGUMENTS[position])) == STRING_REFUSAL
 
 
