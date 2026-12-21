@@ -53,12 +53,15 @@ def test_opdeprecateitem_has_the_shape_context_states() -> None:
     assert isinstance(shape["properties"], dict)
     assert set(shape["properties"]) == {"op", "itemId", "reason", "supersededBy"}, MOVED
     assert shape["required"] == ["op", "itemId"], MOVED
-    assert shape["additionalProperties"] is False, MOVED
+    assert shape.get("additionalProperties") is False, MOVED
 
 
 def test_opupsertrevision_refuses_an_unknown_property() -> None:
     """Decision 3.9: the fail-closed ground for no `apiVersion` bump."""
-    assert _defs("opUpsertRevision")["additionalProperties"] is False, MOVED
+    assert _defs("opUpsertRevision").get("additionalProperties") is False, (
+        "ADR-0042 decision 3.9's fail-closed ground moved: an older Core must refuse a document "
+        "using the new field, so a change here moves decision 3.9 in the same change."
+    )
 
 
 MOVED: Final = (
