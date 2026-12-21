@@ -14,6 +14,7 @@ import asyncio
 import json
 import re
 import sqlite3
+import sys
 from contextlib import closing
 from datetime import UTC, datetime
 from functools import partial
@@ -59,6 +60,9 @@ from theurian.domain.context import RequestContext
 from theurian.domain.identifiers import ItemId, ProjectId
 from theurian.infrastructure.sqlite.store import SqliteCanonicalStore
 from theurian.mcp import tools, trace
+
+sys.path.append(str(Path(__file__).parent))
+from test_input_schema_agreement import UNREAD_CONTEXT_KEYS, _effective_properties
 
 pytestmark = pytest.mark.integration
 
@@ -523,15 +527,17 @@ SEARCH_CALLS: Final[list[Call]] = [
 )
 def test_the_battery_sends_every_input_its_schema_offers(calls: list[Call]) -> None:
     [tool] = {tool for tool, _ in calls}
-    schema = json.loads(
-        (REPO / f"schemas/mcp/{tool.replace('.', '-')}-input.schema.json").read_text(
-            encoding="utf-8"
+    by_id = {
+        document["$id"]: document
+        for document in (
+            json.loads(path.read_text(encoding="utf-8"))
+            for path in (REPO / "schemas/mcp").glob("*.json")
         )
-    )
+    }
+    schema = by_id[f"https://theurian.dev/schemas/mcp/{tool.replace('.', '-')}-input.schema.json"]
+    offered = set(_effective_properties(schema, by_id)) - {"projectId", *UNREAD_CONTEXT_KEYS}
 
-    assert {key for _, arguments in calls for key in arguments} - {"projectId"} == set(
-        schema["properties"]
-    )
+    assert {key for _, arguments in calls for key in arguments} - {"projectId"} == offered
 
 
 def test_knowledge_search_answers_alike_under_every_flag(
@@ -553,11 +559,15 @@ def test_knowledge_status_answers_alike(pair: tuple[HistoryCorpus, HistoryCorpus
     assert "integrity" not in status
 
 
-def _indexed(corpus: HistoryCorpus) -> list[tuple[Any, ...]]:
-    paths = ProjectPaths.of(corpus.root)
-    build = read_active_index_pointer(paths).payload
+def _published(corpus: HistoryCorpus) -> str:
+    build = read_active_index_pointer(ProjectPaths.of(corpus.root)).payload
     assert build is not None, "the corpus published no index"
-    with closing(sqlite3.connect(paths.index_for(str(build["indexBuildId"])))) as connection:
+    return str(build["indexBuildId"])
+
+
+def _indexed(corpus: HistoryCorpus, build: str | None = None) -> list[tuple[Any, ...]]:
+    index = ProjectPaths.of(corpus.root).index_for(build or _published(corpus))
+    with closing(sqlite3.connect(index)) as connection:
         return connection.execute(
             "SELECT item_id, revision_id, ordinal, text FROM chunks ORDER BY 1, 2, 3"
         ).fetchall()
@@ -604,13 +614,25 @@ def test_a_build_between_withdrawals_indexes_the_rows_steps_4_to_6_withdraw(
     """The fixture reaches the purge: the step-3 build indexed each withheld row then
     ``approved``, except ``confidential`` F.
 
-    Counted in chunks, because the build's findings stop at ``MAX_FINDINGS`` short of
-    the last plant; check 9's findings differ under this order by construction. The
-    final index rows' equality, which ``pair`` runs under both orders, is the purge's.
+    Read from the step-3 build's own file, which the purge copies forward rather than
+    edits. Its findings stop at ``MAX_FINDINGS`` short of the last plant, so check 9's
+    findings differ under this order by construction.
     """
-    h, e = (corpus.index_build["chunks"] for corpus in built_between)
+    h, e = ({row[0] for row in _indexed(c, c.index_build["indexBuildId"])} for c in built_between)
+    shared = {A, B, C, HUB, *ADMITTED_K}
 
-    assert h - e == len(set(WITHHELD) - BORN_WITHHELD - {F})
+    assert (h, e) == (shared | (set(WITHHELD) - BORN_WITHHELD - {F}), shared)
+
+
+def test_a_build_between_withdrawals_publishes_the_purge_and_no_rebuild(
+    built_between: tuple[HistoryCorpus, HistoryCorpus],
+) -> None:
+    """The final index rows' equality, which ``pair`` runs under both orders, is the
+    purge's only while the purge published the final index: a rebuild after the second
+    apply hid a purge that kept ``deprecated`` rows (#1287 round 1)."""
+    assert [(c.index_purge["published"], c.index_purge["indexBuildId"]) for c in built_between] == [
+        (True, _published(c)) for c in built_between
+    ]
 
 
 def test_the_tools_that_name_no_item_answer_alike(

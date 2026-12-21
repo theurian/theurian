@@ -11,6 +11,7 @@ so the corpus does too, through the CLI.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -166,7 +167,7 @@ class _Script:
     def alias(self, alias: str, item: str) -> None:
         self._add(f"  - op: addAlias\n    alias: {alias}\n    itemId: {item}\n")
 
-    def documents(self, steps: range) -> dict[str, str]:
+    def documents(self, keep: Callable[[int], bool]) -> dict[str, str]:
         return {
             f"01KH{step:022d}-step-{step}.yaml": (
                 f"apiVersion: theurian.dev/v1\nid: 01KH{step:022d}\n"
@@ -174,7 +175,7 @@ class _Script:
                 f"operations:\n{''.join(ops)}"
             )
             for step, ops in self.steps.items()
-            if step in steps
+            if keep(step)
         }
 
 
@@ -255,7 +256,10 @@ class HistoryCorpus:
     registry: ProjectRegistry
     root: Path
     database: Path
+    #: ``index build``'s payload; under ``index_between``, the step-3 build's, before the purge.
     index_build: dict[str, Any]
+    #: The last ``migrate apply``'s ``indexPurge``.
+    index_purge: dict[str, Any]
     export: Path
     #: Touches the review corpus's ``FILE_PATH``; parentless, so one sha in every corpus.
     fix_commit: str
@@ -312,15 +316,15 @@ def build_history_corpus(
         for revision, body in script.bodies.items():
             (knowledge / f"{revision}.md").write_text(body)
         migrations = root / ".theurian/migrations"
-        for name, text in script.documents(range(1, 4 if index_between else 7)).items():
+        for name, text in script.documents(lambda step: step <= 3 or not index_between).items():
             (migrations / name).write_text(text)
         _cli("project", "register", "--project-id", PROJECT)
-        _cli("migrate", "apply")
+        applied = _cli("migrate", "apply")
         index_build = _cli("index", "build")
         if index_between:
-            for name, text in script.documents(range(4, 7)).items():
+            for name, text in script.documents(lambda step: step > 3).items():
                 (migrations / name).write_text(text)
-            _cli("migrate", "apply")
+            applied = _cli("migrate", "apply")
         database = _database(root)
         _cli("okf", "export", str(base / "okf"))
         fix = base / "fix"
@@ -335,6 +339,7 @@ def build_history_corpus(
         root=root,
         database=database,
         index_build=index_build,
+        index_purge=applied["indexPurge"],
         export=base / "okf",
         fix_commit=fix_commit,
     )
