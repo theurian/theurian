@@ -21,6 +21,7 @@ from typing import Any, Final
 import pytest
 from adr_0037_support import collapsed
 from adr_0039_support import ADR_DIR, MIGRATION_SCHEMA, _schema
+from record_sentences import flat
 
 from theurian.domain.enums import SURFACEABLE_STATUSES, KnowledgeStatus
 
@@ -129,12 +130,22 @@ ADR_STATES: Final[dict[str, str]] = {
     "alt-widen": "**(a) Widen `SURFACEABLE_STATUSES`**, as `docs/roadmap.md:886` worded it",
     "compliance-no-behaviour": "**This ADR ships no behaviour.**",
     "compliance-pin": "**D2b, a claims pin for this record**, both directions",
+    "context-replay-order": """The bullet above is false, and a measurement refuted it: replay
+        order does not differ between clones.""",
+    "context-new-database": """So a set changed at any migration id names a different database,
+        one only that set is applied into, and a new one receives the whole set in the set's
+        one application order""",
+    "d3.2-ordering-shape": """The requirement stands; its reason is the ordering shape alone.
+        Absent a `dependsOn` between them, a revision write whose migration id sorts before the
+        declaration's, but which merges after it, replays before the declaration on every
+        clone.""",
 }
+_TEXT: Final = collapsed(flat(ADR_0042.read_text(encoding="utf-8")))
 
 
 @pytest.mark.parametrize(("name", "fragment"), ADR_STATES.items(), ids=list(ADR_STATES))
 def test_the_adr_still_states(name: str, fragment: str) -> None:
-    assert collapsed(fragment) in collapsed(ADR_0042.read_text(encoding="utf-8")), (
+    assert collapsed(fragment) in _TEXT, (
         f"ADR-0042 no longer states ({name}):\n\n  {collapsed(fragment)}\n\nIf ADR-0042 changed "
         f"deliberately, or the tree moved with it, update ADR_STATES[{name!r}] in the same "
         f"change; otherwise restore the sentence."

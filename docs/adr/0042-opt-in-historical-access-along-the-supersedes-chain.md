@@ -1,6 +1,6 @@
 # ADR-0042: Opt-in historical access along the supersedes chain, declared by an explicit, reviewed write
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-20
 - Deciders: Theurian maintainers
 - Requirements: FR-K3, FR-K10, SEC-11, SEC-13, SEC-15
@@ -97,6 +97,44 @@ ways out: a new `upsertRevision` for a finding in a body, a title or an anchor;
   clone has not recorded after the ones it has (`migration_engine.py:407-422`),
   while a fresh clone, which has recorded nothing, applies the whole set in
   replay order.
+
+  > **Amended at acceptance, 2026-12-21
+  > ([#273](https://github.com/theurian/theurian/issues/273)).** The bullet
+  > above is false, and a measurement refuted it: replay order does not differ
+  > between clones. Source read at `ef0b9102`:
+  >
+  > - The state database is keyed on the set's hash. `compute_state_hash`
+  >   (`domain/state.py:89`) is a sha256 over the set's sorted migration ids
+  >   and checksums, its content checksums, and the schema and engine
+  >   versions; `resolve_state_hash` (`application/project_service.py:2584`)
+  >   computes it for the loaded set, and `database_for` (`:2111`) names the
+  >   database file after it.
+  > - `engine.apply` has one caller, `cli/migration_pipeline.py:188`:
+  >   `git grep -n -P '\.apply\(' ef0b9102 -- packages/theurian-core/src`
+  >   prints that line alone, and the same key prints `engine.apply(`,
+  >   `plant.apply(` and bare `.apply(` calls under
+  >   `packages/theurian-core/tests`.
+  > - So a set changed at any migration id names a different database, one
+  >   only that set is applied into, and a new one receives the whole set in
+  >   the set's one application order: `dependsOn` first, the migration id as
+  >   the tie-break (`domain/migration.py:426`). `plan`'s branch that applies
+  >   unrecorded migrations after recorded ones meets only a same-set resume,
+  >   a re-apply into the database that set already built.
+  >
+  > Measured by a scratch probe kept outside this repository, first run on the
+  > branch of [PR #1287](https://github.com/theurian/theurian/pull/1287) and
+  > re-run at `ef0b9102`. Migration 1 approves an item, migration 3 deprecates
+  > it and migration 2 restores it; an existing clone applies 1 and 3, then
+  > receives 2. Its second `migrate apply` reported `databaseCreated: true`
+  > and applied all three in id order. A fresh clone given all three reported
+  > the same `stateHash` as that apply, and both clones ended with the item
+  > `deprecated`. Decision 3.2 gave this bullet as its reason, and its
+  > amendment re-grounds the requirement.
+  >
+  > The probe itself stays outside this repository, but its recipe is in it as
+  > `packages/theurian-core/tests/integration/test_history_replay_order.py::test_an_existing_clone_given_an_earlier_id_replays_the_set_as_a_fresh_clone_does`,
+  > which asserts each of those results.
+
 - **No opt-in exists.** `git grep -n includeSuperseded 724c2e7a` prints three
   lines, `docs/roadmap.md:513`, `:517` and `:887`, and none under
   `packages/theurian-core/src` or `schemas/`.
@@ -196,6 +234,23 @@ ways out: a new `upsertRevision` for a finding in a body, a title or an anchor;
    clones agree that nothing is disclosable (D2b row g). An `upsertRevision`
    already names the revision it replaces, and its declaration covers the body
    it lands.
+
+   > **Amended at acceptance, 2026-12-21
+   > ([#273](https://github.com/theurian/theurian/issues/273)).** The reason
+   > above rests on *Context*'s replay-order bullet, which its amendment
+   > records as false: every clone replays a set in one order, so no two
+   > clones disagree. The requirement stands; its reason is the ordering shape
+   > alone. Absent a `dependsOn` between them, a revision write whose
+   > migration id sorts before the declaration's, but which merges after it,
+   > replays before the declaration on every clone. The declaration then
+   > covers that write's body, which the consenting reviewer never saw. With
+   > `expectedRevision` naming the revision the reviewer saw, that replay
+   > refuses with `RevisionConflictError`, as a mismatched `upsertRevision`
+   > does. The check is D2c's to build (*Compliance* item 3): today
+   > `opDeprecateItem` takes no `expectedRevision` (*Context*). A revision
+   > write whose id sorts after the declaration's ends it on every clone
+   > (decision 3.3).
+
 3. **It lives until the item's next status or revision write**, by whichever
    operation: a `deprecateItem` or `upsertRevision` without it, a `restoreItem`,
    or an in-place re-declaration without it. A later write that carries it
@@ -504,11 +559,92 @@ Still owed, with the slice that will satisfy it:
    | Another tool reaching the same content | `search`, `knowledge.get`, `knowledge.trace`, `knowledge.status`, the export and the seven other registered tools | 2, 7 |
    | State, lifecycle and concurrency artefacts | the index build and its secret scan, the purge, the persisted count, check 8's changes between requests | 7, 8, 9 |
 
+   > **Amended at acceptance, 2026-12-21
+   > ([#273](https://github.com/theurian/theurian/issues/273)).** Three
+   > corrections to this item, each met while D2b built the battery.
+   >
+   > **Row (g).** A `restoreItem` lands `approved`, and so does an ending
+   > `upsertRevision` written at `status: approved`. Left there, H serves the
+   > item by default and E does not hold it, so check 1 fails for a reason
+   > that is not history. Each `restoreItem` or `approved` ending is therefore
+   > built as declare → end → retire without the field: the declaring write,
+   > then the ending, then a `deprecateItem` that does not carry the field.
+   > The row the opt-in must never serve is the declaration that ending closed
+   > (decision 3.3). The battery builds both endings so, as
+   > [PR #1282](https://github.com/theurian/theurian/pull/1282) landed them.
+   > The reordered pair stays a row, as a declaration whose migration id sorts
+   > before the revision write that ends it; an existing and a fresh clone
+   > agree on it by construction (*Context*'s amendment).
+   >
+   > **The calls.** `knowledge.trace` also starts from the code node that row
+   > (i)'s recorded traceability edge names, with `startType: code`, under
+   > each `direction`, `outgoing`, `incoming` and `both`, and with the edge
+   > types and depths above. The id starts take `direction`'s default, `both`.
+   >
+   > Also excluded at acceptance: `knowledge.search`'s `retrieval.stale`, and
+   > its `retrieval.note` only where that note equals `_ranked_note(stale=True)`
+   > or `_ranked_note(stale=False)` (`mcp/search.py:898`).
+   > Derivation, at `ef0b9102`: `hybrid_answer` sets
+   > `current_state_hash = str(state.state_hash)` and then
+   > `stale = published.state_hash != current_state_hash`
+   > (`mcp/search.py:655-656`). The first operand is what
+   > `retrieval.snapshotId` publishes, equal to `knowledge.status`'s
+   > `stateHash`, and both are excluded above. The second is the published
+   > index's build-time state hash: it names the state a build came from, the
+   > class `retrieval.indexBuildId` is in, and no response publishes it on its
+   > own. On the ranked path the note is `_ranked_note(stale=stale)` (`:898`),
+   > a function of `stale` alone, whose two texts are at `:942-953`. So both
+   > fields read state hashes and nothing else; an operand that read anything
+   > else would make this a T-17 face to fix, not a field to exclude. The
+   > substring fallback's note, `note=fallback.note` (`:1004`), is not a
+   > function of `stale` and the derivation does not cover it, so a note
+   > equal to neither ranked text stays compared. `retrieval.staleAgainst` is
+   > the constant `builtState`, or null on the unranked path
+   > (`schemas/mcp/retrieval-metadata.schema.json`), so it is alike on both
+   > corpora and stays compared.
+   >
+   > **The stale bit's readers.** On `mcp/search.py`'s ranked path `stale` had
+   > three readers: `retrieval.stale` and the ranked note, both set by
+   > `_index_report`, and the envelope price `hybrid_answer` reserves from
+   > `maxTokens` through `_envelope_tokens`. That price read the note as sent,
+   > 95 characters when stale and 304 when fresh, so at a boundary budget a
+   > stale index fitted different `results`, `count`, `usedTokens` and
+   > `droppedForBudget`, which the exclusion leaves compared. The third reader
+   > now prices both envelopes `stale` can produce and reserves the dearer:
+   > `hybrid_answer` builds them and the report it sends from one `partial`
+   > of `_index_report`, whose one `stale` argument sets both the field and
+   > the note. So the reservation never varies with `stale` and is never under
+   > the price of the envelope either value produces, and only the two
+   > excluded fields carry the bit to the response. That holds by
+   > construction, for every query and budget.
+   > `packages/theurian-core/tests/integration/test_history_two_corpora.py::test_knowledge_search_answers_alike_at_every_budget_across_the_result_boundary`
+   > checks it for one query: under the battery's `built_after_shared` order,
+   > where `stale` differs, both corpora answer alike at every `maxTokens`
+   > from 100 to 2,400 in steps of 20, the sweep reaches every result count
+   > from one to six and no other, and it goes RED when the price is taken on
+   > the envelope as sent. The check for the operand condition is the same
+   > module's
+   > `test_stale_compares_the_published_build_state_with_the_canonical_state`:
+   > on both corpora, under all three build orders, `retrieval.stale` equals
+   > whether the active index pointer's `stateHash` differs from
+   > `knowledge.status`'s.
+
 2. **D2b, a claims pin for this record**, both directions: a prose side that
    fails when *Context* or a decision drifts, and a fact side derived from
    `opDeprecateItem`'s and `opUpsertRevision`'s `properties`,
    `SURFACEABLE_STATUSES` and `STATUS_GATE_CALL_SITES` that fails when the field
    lands or the set moves.
+
+   > **Amended at acceptance, 2026-12-21
+   > ([#273](https://github.com/theurian/theurian/issues/273)).** The pin
+   > landed in [PR #1280](https://github.com/theurian/theurian/pull/1280) as
+   > `packages/theurian-core/tests/unit/test_adr_0042_claims.py`, and its fact
+   > side reads more than the sentence above names: `opDeprecateItem`'s key
+   > set, its `required` set and its `additionalProperties`;
+   > `opUpsertRevision`'s `additionalProperties`; `STATUS_GATE_CALL_SITES` by
+   > value; and the count of `SURFACEABLE_DIRECT_READERS`, four, though not
+   > their classification.
+
 3. **D2c, after D1b ships ADR-0041's rule and after the unknown-property refusal
    decision 3 names:** the field on both operations in the schema, the loader
    and the engine, and its storage with its migration's id and `createdAt`;
@@ -535,6 +671,17 @@ Still owed, with the slice that will satisfy it:
    item 6, answered by decision 4. The docstring of the test in the first bullet
    above (lines 97-103) names candidate 2 as the change that should turn it red;
    it is the tests specialist's to amend.
+
+   > **Amended at acceptance, 2026-12-21
+   > ([#273](https://github.com/theurian/theurian/issues/273)).** Landed in
+   > the pull request that moves this record to accepted: each roadmap
+   > sentence and the ADR-0037 sentence named above carries an amendment that
+   > names this record, and ADR-0039 carries Amendment 7, for decision 8's last
+   > sentence and for its *Compliance* item 6. Every original sentence is kept.
+   > The roadmap's four citations of this record as proposed now read
+   > accepted. The test docstring is the tests specialist's, in the same pull
+   > request.
+
 5. **D2d**: add `historyDisclosure: disclosable` to the `upsertRevision` of M027
    and of M028, one field each, enable `q-hist-ttl-evolution`
    (`tests/fixtures/eval/queries.yaml:190`) and record its baseline.

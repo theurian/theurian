@@ -77,6 +77,7 @@ import json
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, Final
 
@@ -732,12 +733,13 @@ def hybrid_answer(  # noqa: PLR0913 - one keyword per published tool parameter
             # matched. `mode` and the two token counts are filled in below; nothing
             # else here depends on what was found — `embeddingModel` included, which
             # is why it is asked of the service rather than read off an outcome.
-            provisional = _index_report(
+            report = partial(
+                _index_report,
                 published,
                 embedding_model=service.embedding_model(use_dense=use_dense),
-                stale=stale,
                 snapshot_id=current_state_hash,
             )
+            provisional = report(stale=stale)
             resolved = ResultGate(
                 store_factory=SqliteCanonicalStore,
                 shape=_shaper(as_of if as_of is not None else clock.now()),
@@ -749,7 +751,9 @@ def hybrid_answer(  # noqa: PLR0913 - one keyword per published tool parameter
                     visible_sensitivities=visible_sensitivities,
                     limit=limit,
                     budget_tokens=budget_tokens,
-                    reserved_tokens=_envelope_tokens(project_id, query, provisional),
+                    reserved_tokens=max(
+                        _envelope_tokens(project_id, query, report(stale=s)) for s in (False, True)
+                    ),
                     moment=as_of,
                 ),
                 candidates,
@@ -814,8 +818,8 @@ def _response(
 ) -> dict[str, Any]:
     """The whole response, assembled in one place for both answer paths.
 
-    One function, so the envelope that :func:`_envelope_tokens` prices is
-    literally the envelope that is sent — a second construction site is how the
+    One function, so the envelope that :func:`_envelope_tokens` prices is built
+    by the code that builds the one sent — a second construction site is how the
     ``retrieval`` block came to carry different key sets on the two paths.
     """
     return {
@@ -835,11 +839,13 @@ def _envelope_tokens(project_id: str, query: str, retrieval: _Retrieval) -> int:
     measured 138 to 171 tokens and none of it was counted, so a caller asking for
     2,000 was sent 2,030 and told the answer had cost 1,860.
 
-    Priced on the envelope as it will be sent, bar the three fields that cannot
-    be known before the results are: ``mode``, ``usedTokens`` and
+    Priced on ``retrieval`` as :func:`_response` sends it, bar the three fields
+    that cannot be known before the results are: ``mode``, ``usedTokens`` and
     ``droppedForBudget``. Their placeholders differ from the final values by a
-    few characters — under one token at four characters per token, on an estimate
-    that already errs high.
+    few characters, measured at up to two tokens under the envelope sent. The
+    ranked path reserves the dearer of the two envelopes ``stale`` can produce,
+    because ``stale`` may move only ``retrieval.stale`` and its note (ADR-0042),
+    never the price, and with it which results fit.
 
     Reserved from the budget rather than added to ``usedTokens``, which is
     published as the cost of the *results*. Changing what that number means is a
