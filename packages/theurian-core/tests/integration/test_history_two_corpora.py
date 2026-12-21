@@ -424,16 +424,17 @@ def test_corpus_h_builds_with_its_declarations(tmp_path: Path) -> None:
 # -- checks 1 and 7, default path -------------------------------------------------
 
 
+GET_CALLS: Final[list[Call]] = [
+    ("knowledge.get", {"projectId": PROJECT, "itemId": item, "includeUnapproved": flag})
+    for item in IDS
+    for flag in (False, True)
+]
+
+
 def test_knowledge_get_answers_alike_on_every_id_under_either_flag(
     pair: tuple[HistoryCorpus, HistoryCorpus],
 ) -> None:
-    calls = [
-        ("knowledge.get", {"projectId": PROJECT, "itemId": item, "includeUnapproved": flag})
-        for item in IDS
-        for flag in (False, True)
-    ]
-
-    answers = _alike(pair, calls)
+    answers = _alike(pair, GET_CALLS)
 
     assert _refused(answers, "itemId") == REFUSED
 
@@ -443,23 +444,24 @@ EDGE_TYPES: Final[tuple[dict[str, str], ...]] = (
     {"edgeType": "supersedes"},
     {"edgeType": "superseded_by"},
 )
+TRACE_CALLS: Final[list[Call]] = [
+    ("knowledge.trace", {"projectId": PROJECT, **start, "depth": depth, **edge})
+    for start in [
+        *({"startId": item} for item in IDS),
+        *(
+            {"startId": "src/history.py", "startType": "code", "direction": way}
+            for way in ("outgoing", "incoming", "both")
+        ),
+    ]
+    for depth in range(1, 5)
+    for edge in EDGE_TYPES
+]
 
 
 def test_knowledge_trace_answers_alike_from_every_id(
     pair: tuple[HistoryCorpus, HistoryCorpus],
 ) -> None:
-    starts = [{"startId": item} for item in IDS] + [
-        {"startId": "src/history.py", "startType": "code", "direction": way}
-        for way in ("outgoing", "incoming", "both")
-    ]
-    calls = [
-        ("knowledge.trace", {"projectId": PROJECT, **start, "depth": depth, **edge})
-        for start in starts
-        for depth in range(1, 5)
-        for edge in EDGE_TYPES
-    ]
-
-    answers = _alike(pair, calls)
+    answers = _alike(pair, TRACE_CALLS)
 
     from_c = json.loads(
         answers[f"knowledge.trace {json.dumps({'projectId': PROJECT, 'startId': C, 'depth': 2})}"]
@@ -514,30 +516,37 @@ SEARCH_FLAGS: Final[tuple[dict[str, Any], ...]] = (
     {"limit": 1, "maxTokens": 1},
     {"asOf": "2026-10-01T00:00:00Z"},
 )
+SEARCH_CALLS: Final[list[Call]] = [
+    ("knowledge.search", {"projectId": PROJECT, "query": query, **flags})
+    for query in SEARCH_QUERIES
+    for flags in SEARCH_FLAGS
+]
 
 
-def test_the_search_battery_sends_every_flag_its_input_schema_offers() -> None:
+@pytest.mark.parametrize(
+    ("calls", "subject"),
+    [(SEARCH_CALLS, "query"), (GET_CALLS, "itemId"), (TRACE_CALLS, "startId")],
+    ids=["knowledge.search", "knowledge.get", "knowledge.trace"],
+)
+def test_the_battery_sends_every_input_its_schema_offers(calls: list[Call], subject: str) -> None:
+    [tool] = {tool for tool, _ in calls}
     schema = json.loads(
-        (REPO / "schemas/mcp/knowledge-search-input.schema.json").read_text(encoding="utf-8")
+        (REPO / f"schemas/mcp/{tool.replace('.', '-')}-input.schema.json").read_text(
+            encoding="utf-8"
+        )
     )
 
-    assert {flag for flags in SEARCH_FLAGS for flag in flags} == set(schema["properties"]) - {
-        "query"
-    }
+    assert {key for _, arguments in calls for key in arguments} - {"projectId", subject} == set(
+        schema["properties"]
+    ) - {subject}
 
 
 def test_knowledge_search_answers_alike_under_every_flag(
     pair: tuple[HistoryCorpus, HistoryCorpus],
 ) -> None:
-    calls = [
-        ("knowledge.search", {"projectId": PROJECT, "query": query, **flags})
-        for query in SEARCH_QUERIES
-        for flags in SEARCH_FLAGS
-    ]
+    answers = _alike(pair, SEARCH_CALLS)
 
-    answers = _alike(pair, calls)
-
-    served = json.loads(answers[f"knowledge.search {json.dumps(calls[0][1])}"])
+    served = json.loads(answers[f"knowledge.search {json.dumps(SEARCH_CALLS[0][1])}"])
     assert {result["itemId"] for result in served["results"]} == {C, HUB, *ADMITTED_K}
     assert "integrity" not in served
 
