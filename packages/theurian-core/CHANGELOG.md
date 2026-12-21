@@ -369,8 +369,9 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     check daemon-service." where 0.6.0 answered that no service was registered
     and planned an install.
     `daemon start`, `daemon stop`, `daemon status` and `auth rotate` call the
-    same check with no handler for its error (read, not run), so they end in the
-    traceback [#1157](https://github.com/theurian/theurian/issues/1157) tracks,
+    same check and refuse its error with exit 1 and an `{error, remedy}`
+    document, as [#1157](https://github.com/theurian/theurian/issues/1157)'s
+    entry under *Fixed* describes (read in the source for this loop, not run),
     where 0.6.0 answered that no service was registered.
   - A looping link at `~/.claude.json`: setup's mcp-connection step answers
     `conflicting`, "Could not check mcp-connection.", where 0.6.0 read no entry
@@ -532,9 +533,8 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   on Python 3.13 each ended in a Rich traceback with no JSON under `--json`,
   exit 1. Each now prints one `{error, remedy}` document on stderr and exits 1,
   with stdout empty. The remedy follows the errno: EACCES or EPERM names the
-  directory above the path the error names (`ls -ld <dir>`), `--foreground`
-  names the path the error names, any other errno is named with no cure, and an
-  error that names no path points to `theurian doctor`.
+  component #1167's entry, below, describes, any other errno is named with no
+  cure, and an error that names no path points to `theurian doctor`.
   `theurian auth rotate` now checks the service **before** it writes the token,
   so a refused rotation leaves the token and the env file byte-identical. At
   0.6.0 on Python 3.13 it replaced the token and then raised, leaving the daemon
@@ -554,19 +554,33 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   0.6.0 read as absent and that this refusal now covers. Measured in process on
   Python 3.13 and 3.14, for a `.git` that is a link to itself or into a
   directory at mode `0o000` (all three commands, `setup` with `--dry-run`) and
-  for a `~/.claude.json` that is a link to itself, at mode `0o000`, or under a
-  home directory at mode `0o000` (`uninstall`): each now exits 1 with stdout
-  empty and, under `--json`, one `{error, remedy}` document on stderr. The
-  remedy names the path in the error. For EACCES it asks you to check that you
-  can search that path's directory, which is not always the cause: for the
-  `.git` link the directory at mode `0o000` is the one the link points into,
-  and for the `~/.claude.json` at mode `0o000` it is the file. For the loop it
-  offers no cure. `uninstall` refuses before it unregisters the service or
-  removes the MCP entry.
+  for a `~/.claude.json` that is a link to itself or into a directory at mode
+  `0o000`, is at mode `0o000`, or sits below a directory at mode `0o000`
+  (`uninstall`): each now exits 1 with stdout empty and, under `--json`, one
+  `{error, remedy}` document on stderr. `uninstall` refuses before it
+  unregisters the service or removes the MCP entry. When no probe raises, the
+  output is unchanged byte for byte (measured for `setup --dry-run`, `doctor`
+  and `uninstall --dry-run`, with and without `--json`, on both interpreters,
+  with no service manager).
 
-  When no probe raises, the output is unchanged byte for byte (measured for
-  `setup --dry-run`, `doctor` and `uninstall --dry-run`, with and without
-  `--json`, on both interpreters, with no service manager).
+  The remedy names the path in the error. For EACCES or EPERM it then names,
+  from that path's own components and never from where a link points: the
+  first existing directory on the way down to it that you cannot search; else,
+  if the path is a link, that link, adding that the directory it points into
+  may be the one refused; else, if the path exists but cannot be read, the
+  path; else its directory. Any other errno, a loop included, is named with no
+  cure. Paths in the printed `ls -ld` commands are shell-quoted. Under
+  `doctor --report` the refusal carries no path and points to `theurian doctor`
+  without `--report`. For a working directory below a directory at mode
+  `0o000`, where the OS names no path, `setup`, `uninstall` and `doctor`
+  without `--report` say to `cd` to a directory you can read. #1157's refusals
+  in `daemon start`, `daemon stop`, `daemon status` and `auth rotate` build
+  their remedy the same way, so their cure changes for a link, an unsearchable
+  directory above the path's parent, or an unreadable path (measured for
+  `daemon status` over a linked plist). The cure for
+  `daemon start --foreground`'s token read follows the same order too, where it
+  named both `auth/` and the token; its `auth/`-at-`0o000` face was read in the
+  source, not run.
 
 - **In #1101's race, a `migrate apply` that walked an older `HEAD` no longer
   replaces the newer walk a concurrent apply recorded, when its read of the
@@ -755,10 +769,10 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   classifiers.
 
   The trade: on 3.14, `daemon start`, `daemon stop`, `daemon status` and
-  `auth rotate` now end in the traceback they already end in on 3.13 when the
-  service definition's directory cannot be searched, where they answered that
-  no service was registered.
-  [#1157](https://github.com/theurian/theurian/issues/1157) tracks the fix.
+  `auth rotate` now refuse, as on 3.13, when the service definition's directory
+  cannot be searched, where they answered that no service was registered; the
+  refusal is [#1157](https://github.com/theurian/theurian/issues/1157)'s
+  (*Fixed*, above).
 
 - **Setup's dry run (`SetupService.run` with `dry_run`) no longer raises on
   Python 3.13 when Core cannot examine the home directory, and the
