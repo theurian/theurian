@@ -45,6 +45,7 @@ from label_inheritance_support import EVIDENCE
 from mcp.server.mcpserver.exceptions import ToolError as SdkToolError
 from tool_result import structured_payload
 
+from theurian.application.project_service import ProjectPaths, read_active_index_pointer
 from theurian.daemon.runner import build_server
 from theurian.domain.context import RequestContext
 from theurian.domain.identifiers import ItemId, ProjectId
@@ -468,6 +469,51 @@ def test_knowledge_status_answers_alike(pair: tuple[HistoryCorpus, HistoryCorpus
     [answer] = _alike(pair, [("knowledge.status", {"projectId": PROJECT})]).values()
 
     assert json.loads(answer)["itemsByStatus"] == {"approved": 2 + len(ADMITTED_K)}
+
+
+def _indexed(corpus: HistoryCorpus) -> list[tuple[Any, ...]]:
+    paths = ProjectPaths.of(corpus.root)
+    build = read_active_index_pointer(paths).payload
+    assert build is not None, "the corpus published no index"
+    with closing(sqlite3.connect(paths.index_for(str(build["indexBuildId"])))) as connection:
+        return connection.execute(
+            "SELECT item_id, revision_id, ordinal, text FROM chunks ORDER BY 1, 3"
+        ).fetchall()
+
+
+def _bundle(corpus: HistoryCorpus) -> dict[str, bytes]:
+    return {
+        path.relative_to(corpus.export).as_posix(): path.read_bytes()
+        for path in sorted(corpus.export.rglob("*"))
+        if path.is_file()
+    }
+
+
+def _expected_surfaceable(corpus: HistoryCorpus) -> int | None:
+    with SqliteCanonicalStore(corpus.database) as store:
+        return store.expected_surfaceable_count(ProjectId(PROJECT))
+
+
+def test_the_index_the_export_and_the_persisted_count_hold_the_same_rows(
+    pair: tuple[HistoryCorpus, HistoryCorpus],
+) -> None:
+    h, e = pair
+
+    assert _indexed(h) == _indexed(e)
+    assert {row[0] for row in _indexed(h)} == {C, HUB, *ADMITTED_K}
+    assert _bundle(h) == _bundle(e)
+    assert _expected_surfaceable(h) == _expected_surfaceable(e) == 2 + len(ADMITTED_K)
+
+
+def test_the_index_builds_secret_scan_finds_alike_and_finds_the_served_plant(
+    pair: tuple[HistoryCorpus, HistoryCorpus],
+) -> None:
+    """Check 9's equal half: no withheld row's plant reaches the count."""
+    h, e = (corpus.index_build["secretFindings"] for corpus in pair)
+
+    assert h == e
+    assert h
+    assert all(finding.startswith(f"{C}:") for finding in h)
 
 
 def test_the_tools_that_name_no_item_answer_alike(
