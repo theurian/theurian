@@ -12,6 +12,10 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [0.7.0] - 2026-12-21
+
 ### Security
 
 - **`[daemon]` now pins `opentelemetry-api` exactly, at 1.45.2 or later**
@@ -12752,7 +12756,8 @@ error is the one reading the release notes to decide whether to upgrade.
 - Migration `contentFile` paths are rejected at both schema and runtime level if
   they escape the project root.
 
-[Unreleased]: https://github.com/theurian/theurian/compare/core-v0.6.0...main
+[Unreleased]: https://github.com/theurian/theurian/compare/core-v0.7.0...main
+[0.7.0]: https://github.com/theurian/theurian/compare/core-v0.6.0...core-v0.7.0
 [0.6.0]: https://github.com/theurian/theurian/compare/core-v0.5.3...core-v0.6.0
 [0.5.3]: https://github.com/theurian/theurian/compare/core-v0.5.2...core-v0.5.3
 [0.5.2]: https://github.com/theurian/theurian/compare/core-v0.5.1...core-v0.5.2
