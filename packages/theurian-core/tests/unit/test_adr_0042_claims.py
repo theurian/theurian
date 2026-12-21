@@ -2,20 +2,21 @@
 
 ADR-0042 ships no code, so its premises are measured claims about a tree where the
 field does not exist yet. The fact half is derived from live source and goes RED
-when the field lands or the set moves; the prose half is :data:`ADR_STATES`, RED
+when a fact it reads moves; the prose half is :data:`ADR_STATES`, RED
 when one of the fragments below drifts.
 
 **Reach.** The fact half reads ``$defs/opDeprecateItem`` and ``$defs/opUpsertRevision``
 of ``schemas/migrations/migration.schema.json``, ``SURFACEABLE_STATUSES``, and the
 literal ``STATUS_GATE_CALL_SITES``, ``SURFACEABLE_READ_ONLY_SITES`` and
-``SURFACEABLE_PERSISTED_SITES`` assignments in ``test_gate_call_sites.py``. It does
+``SURFACEABLE_PERSISTED_SITES`` assignments, and the names ``SURFACEABLE_DIRECT_READERS``
+unions, in ``test_gate_call_sites.py``. It does
 not hold a call expression or the drafters' no-emit rule; both are D2c's pins.
 """
 
 from __future__ import annotations
 
 import ast
-from typing import Final
+from typing import Any, Final
 
 import pytest
 from adr_0037_support import collapsed
@@ -29,8 +30,8 @@ ADR_0042: Final = ADR_DIR / "0042-opt-in-historical-access-along-the-supersedes-
 REGISTER: Final = REPO_ROOT / "packages/theurian-core/tests/unit/test_gate_call_sites.py"
 
 
-def _defs(operation: str) -> dict[str, object]:
-    defs: dict[str, dict[str, object]] = _schema(MIGRATION_SCHEMA)["$defs"]
+def _defs(operation: str) -> dict[str, Any]:
+    defs: dict[str, dict[str, Any]] = _schema(MIGRATION_SCHEMA)["$defs"]
     return defs[operation]
 
 
@@ -39,7 +40,6 @@ def test_neither_operation_carries_the_history_disclosure_field_yet(operation: s
     """Decision 3.1: the field is D2c's, so it is absent today and an older Core refuses it."""
     properties = _defs(operation)["properties"]
 
-    assert isinstance(properties, dict)
     assert "itemId" in properties, "the lookup reached the operation's real properties"
     assert "historyDisclosure" not in properties, (
         "ADR-0042 decision 3.1: the field has landed; D2c updates this pin and the ADR together."
@@ -50,25 +50,17 @@ def test_opdeprecateitem_has_the_shape_context_states() -> None:
     """Context: `{op, itemId, reason?, supersededBy?}`, requiring `op` and `itemId`, closed."""
     shape = _defs("opDeprecateItem")
 
-    assert isinstance(shape["properties"], dict)
-    assert set(shape["properties"]) == {"op", "itemId", "reason", "supersededBy"}, MOVED
-    assert shape["required"] == ["op", "itemId"], MOVED
-    assert shape.get("additionalProperties") is False, MOVED
+    assert set(shape["properties"]) == {"op", "itemId", "reason", "supersededBy"}, SHAPE
+    assert set(shape["required"]) == {"op", "itemId"}, SHAPE
+    assert shape.get("additionalProperties") is False, SHAPE
 
 
 def test_opupsertrevision_refuses_an_unknown_property() -> None:
     """Decision 3.9: the fail-closed ground for no `apiVersion` bump."""
-    assert _defs("opUpsertRevision").get("additionalProperties") is False, (
-        "ADR-0042 decision 3.9's fail-closed ground moved: an older Core must refuse a document "
-        "using the new field, so a change here moves decision 3.9 in the same change."
-    )
+    assert _defs("opUpsertRevision").get("additionalProperties") is False, SHAPE
 
 
-MOVED: Final = (
-    "ADR-0042 Context's operation shape moved. D2c adds the field and `expectedRevision` "
-    "(decisions 3.1, 3.2) and updates this pin and Context together; any other change "
-    "to the shape moves Context in the same change."
-)
+SHAPE: Final = "An operation's shape moved: update this pin and ADR-0042 together."
 
 
 def test_the_surfaceable_set_is_unchanged() -> None:
@@ -94,7 +86,6 @@ def _register(*names: str) -> set[tuple[str, str]]:
     return set().union(*found.values())
 
 
-#: The ADR counts ten and names three: `OkfExporter._walk`, `_readable_row`, `current_item`.
 GATE_CALL_SITES: Final = {
     ("application/index_builder.py", "IndexBuilder._build"),
     ("application/migration_engine.py", "revisions_to_purge"),
@@ -112,21 +103,27 @@ GATE_CALL_SITES: Final = {
 def test_the_status_gate_register_holds_the_ten_call_sites_decision_1_fixes() -> None:
     pinned = _register("STATUS_GATE_CALL_SITES")
 
-    assert len(pinned) == 10, (
-        "ADR-0042 decision 1 and Context say ten call sites; a change to the count moves them too."
-    )
-    assert pinned == GATE_CALL_SITES, (
-        "The register moved. A rename updates GATE_CALL_SITES here; a change to the count or to "
-        "the three sites the ADR names moves ADR-0042 decision 1 too."
-    )
+    assert len(pinned) == 10, SITES
+    assert pinned == GATE_CALL_SITES, SITES
 
 
-def test_the_surfaceable_set_has_the_four_direct_readers_decision_1_names() -> None:
-    readers = _register("SURFACEABLE_READ_ONLY_SITES", "SURFACEABLE_PERSISTED_SITES")
+SITES: Final = "STATUS_GATE_CALL_SITES moved: update GATE_CALL_SITES here and ADR-0042 together."
+READERS: Final = "The direct readers moved: update this pin and ADR-0042 together."
 
-    assert len(readers) == 4, (
-        "ADR-0042 decision 1 says four direct readers; a change to the count moves it too."
-    )
+
+def test_the_surfaceable_set_has_the_four_direct_readers_decision_1_counts() -> None:
+    parts = ("SURFACEABLE_READ_ONLY_SITES", "SURFACEABLE_PERSISTED_SITES")
+    [union] = [
+        node.value
+        for node in ast.parse(REGISTER.read_bytes()).body
+        if isinstance(node, ast.Assign)
+        and any(
+            isinstance(t, ast.Name) and t.id == "SURFACEABLE_DIRECT_READERS" for t in node.targets
+        )
+    ]
+
+    assert {n.id for n in ast.walk(union) if isinstance(n, ast.Name)} == set(parts), READERS
+    assert len(_register(*parts)) == 4, READERS
 
 
 #: Sentences of ADR-0042, in its own markup and wrapped at will: the comparison
@@ -161,7 +158,7 @@ ADR_STATES: Final[dict[str, str]] = {
 @pytest.mark.parametrize(("name", "fragment"), ADR_STATES.items(), ids=list(ADR_STATES))
 def test_the_adr_still_states(name: str, fragment: str) -> None:
     assert collapsed(fragment) in collapsed(ADR_0042.read_text(encoding="utf-8")), (
-        f"ADR-0042 no longer states ({name}):\n\n  {collapsed(fragment)}\n\nIf the fact this "
-        f"sentence states still holds in the tree, restore the sentence; if the tree moved, the "
-        f"sentence moves with it, in the same change."
+        f"ADR-0042 no longer states ({name}):\n\n  {collapsed(fragment)}\n\nIf ADR-0042 changed "
+        f"deliberately, or the tree moved with it, update ADR_STATES[{name!r}] in the same "
+        f"change; otherwise restore the sentence."
     )
