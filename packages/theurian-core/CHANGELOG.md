@@ -1157,6 +1157,27 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   Unicode version, and a version with no row fails by name. A records
   correction: the daemon's behaviour is unchanged.
 
+- **The daemon's start-up now refuses an empty or whitespace-only stored token
+  instead of replacing it** ([#1169](https://github.com/theurian/theurian/issues/1169);
+  ADR-0011, point 8). The token store strips what it reads, and `ensure_token`
+  took the resulting empty string for no token, so `daemon start
+  --foreground`, which the installed service runs, silently wrote a new token
+  over a blank one. It now raises `BlankTokenError` and leaves the file as it
+  was. The start exits 1 with "The stored token at `<path>` is blank." and the
+  remedy "`<path>` is blank. Run `theurian auth rotate` to replace it, or
+  restore the file's contents." Under `--json` that is one `{error, remedy}`
+  document on stderr, with stdout empty. Under the installed service a blank
+  token therefore keeps the daemon down: launchd's `KeepAlive` and systemd's
+  `Restart=on-failure` relaunch the failed start, and each relaunch refuses
+  again while the file stays blank.
+
+  Unchanged: with no token file the start mints one, and a non-blank stored
+  token is read as before. `theurian setup`'s `token` step already answered
+  `conflicting` for a blank token and left it in place; a test now pins that.
+  Not BREAKING: no release's documents said to blank the token file to get a
+  new one, and replacing it broke ADR-0011 point 8's rule that rotation is
+  never automatic, which this restores.
+
 ## [0.6.0] - 2026-12-02
 
 ### Security
