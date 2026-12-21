@@ -49,6 +49,7 @@ from theurian.application.project_service import (
 )
 from theurian.application.setup_context import MigrationsCheck, SetupContext
 from theurian.application.setup_service import SetupRequest, SetupService
+from theurian.cli.commands import _emit, _fail_an_os_refusal
 from theurian.cli.context import schema_root
 from theurian.daemon.instance import DEFAULT_PORT, probe_health
 from theurian.domain.errors import SchemaUnreadableError, TheurianError
@@ -358,7 +359,21 @@ def setup_command(
     instead -- `theurian init`, `theurian project register`, `theurian migrate
     validate` -- and setup runs none of them.
     """
-    service = SetupService(build_context(port=port))
+    try:
+        context = build_context(port=port)
+    except OSError as exc:
+        _fail_an_os_refusal(
+            exc,
+            failure="Setup could not examine a path it needs",
+            rerun="theurian setup --dry-run",
+            as_json=as_json,
+            no_path_cure=(
+                "Theurian could not read the directory you ran it in, or one above it. "
+                "`cd` to a directory you can read, then run `theurian setup --dry-run` again."
+            ),
+        )
+        raise  # unreached: `_fail_an_os_refusal` raises `typer.Exit`
+    service = SetupService(context)
     report = service.run(SetupRequest(dry_run=dry_run, approve_conflicts=approve_conflicts))
 
     _write(report.to_json(), as_json=as_json)
@@ -401,7 +416,22 @@ def doctor_command(
     policy, because `warn` is an operator saying they want to be told rather than
     stopped.
     """
-    context = build_context(port=port, for_publication=report_mode)
+    try:
+        context = build_context(port=port, for_publication=report_mode)
+    except OSError as exc:
+        _fail_an_os_refusal(
+            exc,
+            failure="Doctor could not examine a path it needs",
+            rerun="theurian doctor --report" if report_mode else "theurian doctor",
+            as_json=as_json,
+            redact=report_mode,
+            no_path_cure=(
+                "Theurian could not read the directory you ran it in, or one above it. "
+                "`cd` to a directory you can read, then run "
+                f"`{'theurian doctor --report' if report_mode else 'theurian doctor'}` again."
+            ),
+        )
+        raise  # unreached: `_fail_an_os_refusal` raises `typer.Exit`
     report = SetupService(context).run(SetupRequest(dry_run=True))
     payload = report.to_json()
 
@@ -611,14 +641,35 @@ def uninstall_command(
     data directory holds only derived state and the local token; removing it is
     a separate, explicit choice.
     """
-    context = build_context(port=port)
+    refused = "Uninstall could not examine a path it needs"
+    try:
+        context = build_context(port=port)
+    except OSError as exc:
+        _fail_an_os_refusal(
+            exc,
+            failure=refused,
+            rerun="theurian uninstall --dry-run",
+            as_json=as_json,
+            no_path_cure=(
+                "Theurian could not read the directory you ran it in, or one above it. "
+                "`cd` to a directory you can read, then run `theurian uninstall --dry-run` again."
+            ),
+        )
+        raise  # unreached: `_fail_an_os_refusal` raises `typer.Exit`
+    try:
+        installed_entry = context.mcp_config.installed_entry()
+    except OSError as exc:
+        _fail_an_os_refusal(
+            exc, failure=refused, rerun="theurian uninstall --dry-run", as_json=as_json
+        )
+        raise  # unreached: `_fail_an_os_refusal` raises `typer.Exit`
     removed: list[str] = []
     warnings: list[str] = []
 
     service_path = _service_path(context)
     if context.service is not None and service_path:
         removed.append(service_path)
-    if context.mcp_config.installed_entry() is not None:
+    if installed_entry is not None:
         removed.append(f"{context.mcp_config.path} (the `theurian` MCP entry only)")
 
     if not dry_run:
@@ -657,6 +708,4 @@ def _service_path(context: SetupContext) -> str:
 
 
 def _write(payload: dict[str, Any], *, as_json: bool) -> None:
-    from theurian.cli.commands import _emit  # noqa: PLC0415 - avoids a circular import
-
     _emit(payload, as_json=as_json)
