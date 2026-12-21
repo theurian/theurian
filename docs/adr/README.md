@@ -48,6 +48,7 @@ alternatives that were rejected and why.
 | [0038](0038-specification-folds-into-a-knowledge-kind.md) | The Specification entity folds into a knowledge `kind` | accepted |
 | [0039](0039-closed-set-extension-compatibility.md) | How the migration format's closed sets change | accepted |
 | [0040](0040-traceability-representation-and-edge-sources.md) | The traceability representation, and where Phase C's edges come from | accepted |
+| [0041](0041-the-status-transition-graph-enforced-at-apply.md) | The status-transition graph, enforced at migration apply | proposed |
 
 ## Writing a new ADR
 
