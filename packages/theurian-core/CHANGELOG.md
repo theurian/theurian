@@ -544,6 +544,24 @@ Nothing yet.
   - `retrieval.embeddingModel` drops its account of an earlier version (entry
     above), and names the unranked scan among the reasons it is `""`.
 
+- **The `snapshotId`, `agentId` and `taskId` descriptions in
+  `tool-context.schema.json` are corrected**
+  ([#1303](https://github.com/theurian/theurian/issues/1303),
+  [#1310](https://github.com/theurian/theurian/pull/1310)). This is a claim
+  correction, not a contract change: only `description` annotations changed, no
+  key, type or bound moved, and `protocolVersion` stays `theurian/v1`.
+  - `snapshotId` said a caller could "Pin one for the duration of a task so
+    results stay reproducible". It now says the key is admitted and no handler
+    reads it ([#665](https://github.com/theurian/theurian/issues/665)), so a
+    call that sets it is answered as if it had not.
+  - `agentId` said "this labels which run produced a proposal", and `taskId`
+    said "Groups calls belonging to one unit of agent work". Both now say a
+    proposal's identity comes from `evidence.agentId` or `evidence.taskId`:
+    `knowledge.proposeChange`, `knowledge.generateMigrationDraft` and
+    `review.generateKnowledgeCandidate` use the top-level value only to refuse
+    one that disagrees with `evidence`, and every other project-scoped tool
+    ignores it.
+
 - **BREAKING — The daemon refuses an MCP request body past a token, nesting or
   string limit before the SDK parses it**
   ([#1256](https://github.com/theurian/theurian/issues/1256),
