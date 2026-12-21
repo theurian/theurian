@@ -4,7 +4,7 @@ An ``OSError`` from the repository-root probe or from ``installed_entry()`` ende
 each command in a traceback, with no JSON for the plugin command that reads it.
 It is the graded refusal ``_fail_an_os_refusal`` prints for #1157: exit 1, one
 document on stderr and nothing on stdout, and a cure naming the component the OS
-refused (the link, the unreadable leaf, or the first unsearchable ancestor), by
+refused (the component ``_refused_component`` finds), by
 the path's own spelling and never a link's target. Mode-based faces skip as root.
 """
 
@@ -28,6 +28,7 @@ from typer.testing import CliRunner
 
 from theurian.cli import commands, setup_commands
 from theurian.cli.main import app
+from theurian.security import existence
 
 pytestmark = pytest.mark.integration
 
@@ -332,6 +333,7 @@ def test_uninstall_names_a_refusing_ancestor_link_as_spelled_never_its_target(
         document = _refused("uninstall")
 
     assert "is a link" in document["remedy"]
+    assert "on the way to it" in document["remedy"]
     assert _ls_arguments(document["remedy"]) == [[str(link)]]
     assert "sealed-ZQ" not in json.dumps(document)
     assert "TARGETMARK" not in json.dumps(document)
@@ -361,3 +363,67 @@ def test_uninstall_gives_the_doctor_cure_for_a_config_read_error_that_names_no_f
     assert "theurian doctor" in document["remedy"]
     assert "directory you ran it in" not in document["remedy"]
     assert "`cd`" not in document["remedy"]
+
+
+def _refusing_is_dir(refused: Path) -> Any:
+    real_is_dir = existence.is_dir
+
+    def is_dir(path: Path) -> bool:
+        if path == refused:
+            raise PermissionError(errno.EACCES, "Permission denied", str(path))
+        return real_is_dir(path)
+
+    return is_dir
+
+
+def test_an_ancestor_the_os_refuses_to_classify_is_named_as_a_search_cure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Not a link, but ``is_dir`` raises: the walk names it, not the parent the leaf sits in."""
+    ancestor = tmp_path / "A"
+    (ancestor / "x").mkdir(parents=True)
+    monkeypatch.setattr("theurian.cli.commands.is_dir", _refusing_is_dir(ancestor))
+
+    remedy = commands._refused_component(ancestor / "x" / "file")
+
+    assert _ls_arguments(remedy) == [[str(ancestor)]]
+    assert "is a link" not in remedy
+
+
+def test_an_ancestor_whose_classification_and_lstat_both_fail_is_named_without_raising(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The walk runs on an error path; a second ``OSError`` must not replace the refusal."""
+    ancestor = tmp_path / "A"
+    (ancestor / "x").mkdir(parents=True)
+    monkeypatch.setattr("theurian.cli.commands.is_dir", _refusing_is_dir(ancestor))
+    real_lstat = os.lstat
+
+    def lstat(path: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+        if Path(path) == ancestor:
+            raise PermissionError(errno.EACCES, "Permission denied", str(path))
+        return real_lstat(path, *args, **kwargs)
+
+    monkeypatch.setattr("theurian.cli.commands.os.lstat", lstat)
+
+    remedy = commands._refused_component(ancestor / "x" / "file")
+
+    assert _ls_arguments(remedy) == [[str(ancestor)]]
+
+
+def test_a_redacted_refusal_with_no_path_points_to_the_cause_not_a_path(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """``doctor --report`` text must not promise a path the error never carried."""
+    with pytest.raises(typer.Exit):
+        commands._fail_an_os_refusal(
+            OSError(errno.EIO, "Input/output error"),
+            failure="X",
+            rerun="theurian x",
+            as_json=True,
+            redact=True,
+        )
+
+    remedy = json.loads(capsys.readouterr().err)["remedy"]
+    assert "to see the cause;" in remedy
+    assert "which path" not in remedy
