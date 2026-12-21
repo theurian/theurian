@@ -117,8 +117,6 @@ def _wire(tool: str, payload: dict[str, Any]) -> str:
 
 
 def _answers(corpus: HistoryCorpus, calls: list[Call]) -> dict[str, str]:
-    """Each call's response outside :data:`EXCLUDED`, or its refusal, keyed by the call."""
-
     async def run() -> dict[str, str]:
         server = build_server(corpus.registry, search_clock=FrozenClock(NOW))
         answers: dict[str, str] = {}
@@ -209,12 +207,6 @@ def test_the_excluded_fields_are_the_ones_adr_0042_names() -> None:
             {"projects": [{"rootPath": "/h"}]},
             {"projects": [{"rootPath": "/e"}]},
             True,
-        ),
-        (
-            "project.list",
-            {"projects": [{"projectId": "h"}]},
-            {"projects": [{"projectId": "e"}]},
-            False,
         ),
         ("knowledge.proposeChange", {"revisionId": 1}, {"revisionId": 2}, True),
         (

@@ -5,8 +5,7 @@
 ``expectedRevision`` decision 3.2 requires beside it. ``withheld`` separates H
 from E: whether rows (a) to (i), (j)'s and (k)'s withheld rows, and every
 relation and alias naming them are written. Declarations travel in migrations,
-so the corpus does too, through the CLI; ``migrate apply`` collects the
-traceability edges from a ``Refs:`` commit both corpora share.
+so the corpus does too, through the CLI.
 """
 
 from __future__ import annotations
@@ -22,8 +21,7 @@ import review_candidate_fixtures as review
 from fakes.clock import FrozenClock
 from git_harness import commit_migrations
 from migration_fixtures import body_pin
-from review_candidate_project import commit_one, git, land_and_build
-from typer.testing import CliRunner
+from review_candidate_project import commit_one, git, land_and_build, runner
 
 from theurian.application.project_service import ProjectPaths, ProjectRegistry, read_active_state
 from theurian.cli.context import composed_clock
@@ -31,7 +29,6 @@ from theurian.cli.main import app
 
 PROJECT: Final = "history"
 SECRET: Final = "AKIAIOSFODNN7EXAMPLE"  # noqa: S105 - AWS's published example key, not a credential
-#: The composed clock and the git dates every build step runs under.
 BUILT_AT: Final = datetime(2026, 9, 1, tzinfo=UTC)
 
 A: Final = "history.a"
@@ -78,7 +75,6 @@ ITEMS: Final = (A, B, C, HUB, *ADMITTED_K, *WITHHELD)
 _BORN_WITHHELD: Final = {"history.d-named", *ROWS["j"], *ROWS["k"]}
 
 _DISCLOSABLE: Final = "    historyDisclosure: disclosable\n"
-_RUNNER: Final = CliRunner()
 
 
 def rid(item: str, number: int) -> str:
@@ -267,7 +263,7 @@ class HistoryCorpus:
 def _cli(*args: str) -> dict[str, Any]:
     if args[:2] == ("migrate", "apply"):
         commit_migrations()
-    result = _RUNNER.invoke(app, [*args, "--json"], catch_exceptions=False)
+    result = runner.invoke(app, [*args, "--json"], catch_exceptions=False)
     if result.exit_code != 0:
         raise CorpusRefusedError(f"{' '.join(args)}: {result.stdout}{result.stderr}")
     payload: dict[str, Any] = json.loads(result.stdout)
@@ -282,12 +278,7 @@ def _database(root: Path) -> Path:
 
 
 def build_history_corpus(base: Path, *, declare: bool, withheld: bool) -> HistoryCorpus:
-    """Init, register, apply, build the index, export and land the review corpus, under ``base``.
-
-    ``HOME``, the data directory, uv's two directories and the working directory are
-    set here, around the CLI calls they govern. ``secretScan: warn``, because under
-    ``block`` the build that finds the served plant exits 6 (measured).
-    """
+    """Init, register, apply, build the index, export and land the review corpus, under ``base``."""
     root = base / PROJECT
     root.mkdir(parents=True)
     script = _script(declare=declare, withheld=withheld)
@@ -307,6 +298,7 @@ def build_history_corpus(base: Path, *, declare: bool, withheld: bool) -> Histor
             root, "src/history.py", "HISTORY = 1\n", f"history\n\nRefs: {C}\nRefs: {SIDEWAYS}\n"
         )
         _cli("init")
+        # Under `block` the build that finds the served plant exits 6 (measured).
         (root / ".theurian/config.yaml").write_text("security:\n  secretScan: warn\n")
         knowledge = root / ".theurian/knowledge/history"
         knowledge.mkdir(parents=True)
