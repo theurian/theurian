@@ -5,7 +5,8 @@ be built until D2c. The live pair is H⁻ against E⁻, each with every declarat
 removed, built with the index last and again with it built between steps 3 and 4
 (#1282 round 1, adversarial M-4); each default call below answers byte-identically
 on the two outside :data:`EXCLUDED`, under a fixed clock. The opt-in and declared
-legs are ``test_history_opt_in_battery.py``'s; check 5 is not here.
+legs are ``test_history_opt_in_battery.py``'s, but for the build of H, which stays here
+as a strict xfail; check 5 is not here.
 """
 
 from __future__ import annotations

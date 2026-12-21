@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 import pytest
 import review_candidate_fixtures as review
@@ -124,10 +124,12 @@ class _Script:
         *,
         expected: int | None = None,
         declared: bool = False,
-        planted: bool = True,
+        planted: bool | Literal["body"] = True,
     ) -> None:
+        """``planted="body"`` plants the body alone, leaving the title and anchor clean."""
         revision = rid(item, number)
         marker = f" {SECRET}" if planted else ""
+        label, key = (marker, f"?key={SECRET}") if planted is True else ("", "")
         body = f"# {item}\n\n{item} revision {number}, kept as history.{marker}\n"
         text = (
             f"  - op: upsertRevision\n    itemId: {item}\n    revisionId: {revision}\n"
@@ -135,12 +137,12 @@ class _Script:
             + (_DISCLOSABLE if declared and self.declare else "")
             + f"    contentFile: ../knowledge/history/{revision}.md\n"
             f"    contentSha256: {body_pin(body)}\n"
-            f'    metadata:\n      title: "{item} r{number}{marker}"\n'
+            f'    metadata:\n      title: "{item} r{number}{label}"\n'
             f"      contentType: text/markdown\n      kind: architecture\n"
             f"      namespace: backend\n      status: {status}\n      owner: platform-team\n"
             f"      trustLevel: reviewed\n      sensitivity: {_level(item)}\n"
             f"      sourceAnchors:\n        - provider: git\n"
-            f'          sourceUri: "git://demo/{item}.md{f"?key={SECRET}" if planted else ""}"\n'
+            f'          sourceUri: "git://demo/{item}.md{key}"\n'
         )
         if self._add(text):
             self.bodies[revision] = body
@@ -398,12 +400,15 @@ def build_declared_corpus(base: Path, *, withheld: bool) -> HistoryCorpus:
         raise
 
 
-def apply_step(corpus: HistoryCorpus, step: int, write: Callable[[_Script], None]) -> None:
-    """``migrate apply`` one more document, step ``step``'s, with what ``write`` adds to it."""
+def apply_step(corpus: HistoryCorpus, write: Callable[[_Script], None]) -> None:
+    """``migrate apply`` step 7's document, with what ``write`` adds to it; once per corpus,
+    since a second call would rewrite that document after it was applied."""
     script = _Script(declare=True, withheld=True)
-    script.at(step, held=False)
+    script.at(7, held=False)
     write(script)
     with _session(corpus.root.parent) as root:
+        for revision, body in script.bodies.items():
+            (root / f".theurian/knowledge/history/{revision}.md").write_text(body)
         for name, text in script.documents(lambda _: True).items():
             (root / ".theurian/migrations" / name).write_text(text)
         _cli("migrate", "apply")

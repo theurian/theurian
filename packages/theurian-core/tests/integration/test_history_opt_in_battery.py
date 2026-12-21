@@ -2,8 +2,11 @@
 
 Each leg builds H, E or both with their declarations, which today's migration schema
 refuses, so each xfails on that refusal. If D2c lands ``historyDisclosure`` before the
-opt-in, D2c's first PR re-keys these legs' marker to ``includeSuperseded`` in the
-``knowledge.get`` and ``knowledge.trace`` input schemas. Check 5 is D2c's review round's.
+opt-in, D2c's first PR splits the marker: ``test_corpus_h_builds_with_its_declarations``
+keeps ``UNTIL_THE_FIELD`` and goes live, and these legs take their own, keyed on
+``includeSuperseded`` in the ``knowledge.get`` and ``knowledge.trace`` input schemas, with
+a ``raises=`` for that state. Re-keyed with ``raises=CorpusRefusedError`` kept, every leg
+fails, since none then raises it. Check 5 is D2c's review round's.
 """
 
 from __future__ import annotations
@@ -178,7 +181,7 @@ def reads(monkeypatch: pytest.MonkeyPatch) -> Counter[tuple[str, str]]:
     return counted
 
 
-# -- check 1, H's leg: the default path ---------------------------------------
+# -- checks 1 and 7, H's leg: the default path ----------------------------------
 
 
 def test_check_1_every_default_call_answers_alike_on_h_e_and_h_minus(corpora: Corpora) -> None:
@@ -194,7 +197,7 @@ def test_check_1_every_default_call_answers_alike_on_h_e_and_h_minus(corpora: Co
     )
 
 
-def test_check_1_the_index_the_export_and_the_persisted_count_are_alike_on_h_e_and_h_minus(
+def test_check_7_the_index_the_export_and_the_persisted_count_are_alike_on_h_e_and_h_minus(
     corpora: Corpora,
 ) -> None:
     h, e, h_minus = corpora
@@ -210,14 +213,19 @@ def test_check_1_the_index_the_export_and_the_persisted_count_are_alike_on_h_e_a
 def test_check_2_every_opt_in_call_answers_alike_on_h_and_e(
     opted: tuple[dict[str, str], dict[str, str]],
 ) -> None:
+    """Decision 1 consults the history predicate for an endpoint of a ``supersedes``
+    relation and does not say whether a trace may start from a history row, so the trace
+    half leaves A and B open."""
     h, e = opted
+    traced = _refused(_only(h, "knowledge.trace", True), "startId")
 
     assert h == e
-    assert [
-        _refused(_only(h, tool, value), argument)
-        for tool, argument in (("knowledge.get", "itemId"), ("knowledge.trace", "startId"))
-        for value in (True, False)
-    ] == [REFUSED - {A, B}, REFUSED] * 2
+    assert [_refused(_only(h, "knowledge.get", value), "itemId") for value in (True, False)] == [
+        REFUSED - {A, B},
+        REFUSED,
+    ]
+    assert _refused(_only(h, "knowledge.trace", False), "startId") == REFUSED
+    assert REFUSED >= traced >= REFUSED - {A, B}
 
 
 #: Decision 4's labels: status, the one successor the call admits, and the dates of the
@@ -372,7 +380,7 @@ async def test_check_8_a_write_between_two_requests_moves_what_the_second_serves
     server = build_server(fresh.registry)
     first = await _served(server, item)
 
-    apply_step(fresh, 7, write)
+    apply_step(fresh, write)
     second = await _served(server, item)
 
     assert (first is not None, second is not None) == (before, not before)
@@ -385,7 +393,7 @@ async def test_check_8_a_second_declaring_write_dates_the_label_by_its_migration
     server = build_server(fresh.registry)
     first = await _served(server, A)
 
-    apply_step(fresh, 7, lambda s: s.deprecate(A, declared_over=2))
+    apply_step(fresh, lambda s: s.deprecate(A, declared_over=2))
     second = await _served(server, A)
 
     assert (_dates(first), _dates(second)) == ({_on(2), _on(4)}, {_on(2), _on(7)})
@@ -407,7 +415,9 @@ def test_check_9_the_build_finds_alike_on_h_and_e_and_exactly_the_declared_plant
     assert (len(h) - len(h_minus), len(h) < MAX_FINDINGS) == (DECLARED_PLANTS, True)
 
 
-def _accept_a_drafted_declaration(corpus: HistoryCorpus, item: str) -> tuple[int, bool]:
+def _accept_a_drafted_declaration(
+    corpus: HistoryCorpus, item: str, revision: int
+) -> tuple[int, bool]:
     """``propose accept``'s exit, and whether its output names the plant's detector."""
     document = {
         "author": "engineer@example.com",
@@ -416,7 +426,7 @@ def _accept_a_drafted_declaration(corpus: HistoryCorpus, item: str) -> tuple[int
             {
                 "op": "deprecateItem",
                 "itemId": item,
-                "expectedRevision": rid(item, 1),
+                "expectedRevision": rid(item, revision),
                 "historyDisclosure": "disclosable",
             }
         ],
@@ -437,16 +447,32 @@ def test_check_9_accept_under_block_refuses_a_declaration_over_a_planted_body_or
     fresh: HistoryCorpus,
 ) -> None:
     """Decision 3.7's scan of the body a ``deprecateItem`` covers and of its item's
-    ``supersedes`` notes: today's ``accept`` accepted all three (measured with the field
-    admitted). BARE's body is planted, one of the first admitted (k) row's notes is, and
-    nothing of the second's is."""
-    noted, clean = ADMITTED_K[:2]
-    apply_step(fresh, 7, lambda s: s.relate(C, S, noted))
+    ``supersedes`` notes in either direction: today's ``accept`` accepted all five (measured
+    with the field admitted). BARE's body, title and anchor are planted; of the admitted (k)
+    rows, one carries a planted incoming note, one nothing, one a planted body alone and one
+    a planted outgoing note."""
+    noted, clean, body, outgoing = ADMITTED_K
+
+    def plant(s: Any) -> None:
+        s.relate(C, S, noted)
+        s.revise(body, 2, "approved", expected=1, planted="body")
+        s.relate(outgoing, S, "history.g-deprecate")
+
+    apply_step(fresh, plant)
     (fresh.root / ".theurian/config.yaml").write_text("security:\n  secretScan: block\n")
 
-    outcomes = {item: _accept_a_drafted_declaration(fresh, item) for item in (BARE, noted, clean)}
+    outcomes = {
+        item: _accept_a_drafted_declaration(fresh, item, revision)
+        for item, revision in ((BARE, 1), (noted, 1), (clean, 1), (body, 2), (outgoing, 1))
+    }
 
-    assert outcomes == {BARE: (1, True), noted: (1, True), clean: (0, False)}
+    assert outcomes == {
+        BARE: (1, True),
+        noted: (1, True),
+        clean: (0, False),
+        body: (1, True),
+        outgoing: (1, True),
+    }
 
 
 # -- rows (a) to (k) on the opt-in path -----------------------------------------
@@ -496,6 +522,6 @@ def test_row_k_fills_a_lowered_trace_limit_alike_on_the_opt_in_path(
         _alike(corpora[:2], [_opted(call) for call in ROW_K_CALLS])
 
 
-def test_check_1_the_drafting_tools_answer_alike_on_h_e_and_h_minus(corpora: Corpora) -> None:
+def test_check_7_the_drafting_tools_answer_alike_on_h_e_and_h_minus(corpora: Corpora) -> None:
     """Defined last: a drafted proposal is written into the corpus it drafts against."""
     _alike(corpora, [call for item in IDS for call in _drafts(item, corpora[0].fix_commit)])
