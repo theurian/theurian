@@ -17,7 +17,6 @@ import json
 import re
 import sqlite3
 import sys
-from collections.abc import Callable
 from contextlib import closing
 from datetime import UTC, datetime
 from functools import partial
@@ -161,9 +160,7 @@ def _shaped(path: str, value: object) -> Any:
     return {head[:-2]: [inner]} if head.endswith("[]") else {head: inner}
 
 
-def _answers(
-    corpus: HistoryCorpus, calls: list[Call], wire: Callable[[str, dict[str, Any]], str] = _wire
-) -> dict[str, str]:
+def _answers(corpus: HistoryCorpus, calls: list[Call], *, masked: bool = True) -> dict[str, str]:
     async def run() -> dict[str, str]:
         server = build_server(corpus.registry, search_clock=FrozenClock(NOW))
         answers: dict[str, str] = {}
@@ -174,7 +171,8 @@ def _answers(
             except SdkToolError as refused:
                 answers[key] = f"refused: {refused}"
             else:
-                answers[key] = wire(tool, structured_payload(result))
+                payload = structured_payload(result)
+                answers[key] = _wire(tool, payload) if masked else json.dumps(payload)
         return answers
 
     return asyncio.run(run())
@@ -593,7 +591,7 @@ def test_after_the_last_shared_write_unmasked_search_differs_in_stale_and_its_no
     unmasked = [
         json.loads(answer)["retrieval"]
         for corpus in built_after_shared
-        for answer in _answers(corpus, SEARCH_CALLS[:1], lambda _, p: json.dumps(p)).values()
+        for answer in _answers(corpus, SEARCH_CALLS[:1], masked=False).values()
     ]
 
     assert [(r["stale"], r["note"]) for r in unmasked] == [

@@ -14,7 +14,6 @@ call expression or the drafters' no-emit rule; the last two are D2c's pins.
 
 from __future__ import annotations
 
-import re
 import sys
 from pathlib import Path
 from typing import Any, Final
@@ -22,6 +21,7 @@ from typing import Any, Final
 import pytest
 from adr_0037_support import collapsed
 from adr_0039_support import ADR_DIR, MIGRATION_SCHEMA, _schema
+from record_sentences import flat
 
 from theurian.domain.enums import SURFACEABLE_STATUSES, KnowledgeStatus
 
@@ -140,8 +140,7 @@ ADR_STATES: Final[dict[str, str]] = {
         declaration's, but which merges after it, replays before the declaration on every
         clone.""",
 }
-#: Blockquote markers dropped, so an amendment's wrapped sentence reads whole.
-_TEXT: Final = collapsed(re.sub(r"(?m)^\s*>", "", ADR_0042.read_text(encoding="utf-8")))
+_TEXT: Final = collapsed(flat(ADR_0042.read_text(encoding="utf-8")))
 
 
 @pytest.mark.parametrize(("name", "fragment"), ADR_STATES.items(), ids=list(ADR_STATES))

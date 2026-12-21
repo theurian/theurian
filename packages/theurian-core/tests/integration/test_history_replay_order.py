@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 from history_corpus_support import PROJECT, A, _cli, _database, _Script, _session
-from review_candidate_project import commit_one, git
+from review_candidate_project import git
 
 pytestmark = pytest.mark.integration
 
@@ -28,7 +28,6 @@ def _clone(base: Path, *phases: tuple[int, ...]) -> tuple[list[dict[str, Any]], 
     (base / PROJECT).mkdir(parents=True)
     with _session(base) as root:
         git(root, "init", "-q", "-b", "main")
-        commit_one(root, "README", "x\n", "init")
         _cli("init")
         knowledge = root / ".theurian/knowledge/history"
         knowledge.mkdir(parents=True)
