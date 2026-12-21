@@ -544,8 +544,8 @@ Nothing yet.
   - `retrieval.embeddingModel` drops its account of an earlier version (entry
     above), and names the unranked scan among the reasons it is `""`.
 
-- **The daemon refuses an MCP request body past a token, nesting or string
-  limit before the SDK parses it**
+- **BREAKING — The daemon refuses an MCP request body past a token, nesting or
+  string limit before the SDK parses it**
   ([#1256](https://github.com/theurian/theurian/issues/1256),
   [#1257](https://github.com/theurian/theurian/issues/1257); ADR-0031
   Amendment 2). `daemon/body_scan.py` reads the raw bytes of every POST the
@@ -606,8 +606,12 @@ Nothing yet.
     `params` nested deeper than 34 levels was parsed to the later, ordinary
     one.
 
-  Not BREAKING: no documented contract promises that any of these bodies is
-  accepted, and no measured client sends one. The largest envelope measured,
+  BREAKING for one of these bodies: a string over 65,536 bytes under an escaped
+  `params` or `arguments` spelling, which the published input schemas allow
+  (`knowledge.proposeChange`'s `body`, for one, has a `maxLength` of 26,214,400
+  code points) and no measured client sends. Not BREAKING for the others: no
+  documented contract promises that any of them is accepted, and no measured
+  client sends one. The largest envelope measured,
   a 2026-07-28 `tools/call` with every capability and a trace context, holds
   54 tokens and nests 6 deep. RFC 8259 §4 says the names within
   an object SHOULD be unique, and that software receiving duplicate names
