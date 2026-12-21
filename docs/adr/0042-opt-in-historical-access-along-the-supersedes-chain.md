@@ -130,6 +130,10 @@ ways out: a new `upsertRevision` for a finding in a body, a title or an anchor;
   > the same `stateHash` as that apply, and both clones ended with the item
   > `deprecated`. Decision 3.2 gave this bullet as its reason, and its
   > amendment re-grounds the requirement.
+  >
+  > The probe itself stays outside this repository, but its recipe is in it as
+  > `packages/theurian-core/tests/integration/test_history_replay_order.py::test_an_existing_clone_given_an_earlier_id_replays_the_set_as_a_fresh_clone_does`,
+  > which asserts each of those results.
 
 - **No opt-in exists.** `git grep -n includeSuperseded 724c2e7a` prints three
   lines, `docs/roadmap.md:513`, `:517` and `:887`, and none under
