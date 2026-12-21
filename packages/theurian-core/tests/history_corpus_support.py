@@ -315,6 +315,7 @@ def build_history_corpus(
     the index. After step 3 the withheld rows other than :data:`BORN_WITHHELD` are
     ``approved``; step 4 is the last step E⁻ holds.
     """
+    assert index_after is None or index_after in _script(declare=declare, withheld=True).steps
     (base / PROJECT).mkdir(parents=True)
     script = _script(declare=declare, withheld=withheld)
     with _session(base) as root:
@@ -334,13 +335,13 @@ def build_history_corpus(
         for revision, body in script.bodies.items():
             (knowledge / f"{revision}.md").write_text(body)
         migrations = root / ".theurian/migrations"
-        last = index_after or max(script.steps)
+        last = max(script.steps) if index_after is None else index_after
         for name, text in script.documents(lambda step: step <= last).items():
             (migrations / name).write_text(text)
         _cli("project", "register", "--project-id", PROJECT)
         applied = _cli("migrate", "apply")
         index_build = _cli("index", "build")
-        if index_after:
+        if index_after is not None:
             for name, text in script.documents(lambda step: step > last).items():
                 (migrations / name).write_text(text)
             applied = _cli("migrate", "apply")
