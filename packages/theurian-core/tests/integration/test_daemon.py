@@ -6,6 +6,7 @@ ordering, and the mount are exactly the things a mock would paper over.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import socket
@@ -21,6 +22,7 @@ from pathlib import Path
 from typing import Any, Final, override
 
 import pytest
+from blank_token_bodies import BLANK_TOKEN_BODIES
 from starlette.testclient import TestClient
 from typer.testing import CliRunner
 
@@ -312,6 +314,104 @@ async def test_ensure_token_never_regenerates(tmp_path: Path) -> None:
     second = await ensure_token(tmp_path)
 
     assert first == second
+
+
+def _blank_token(data_dir: Path, body: str) -> tuple[Path, int]:
+    """A stored token of ``body`` with an old mtime, so a rewrite shows."""
+    auth = data_dir / "auth"
+    auth.mkdir(parents=True, mode=0o700)
+    path = auth / TOKEN_KEY
+    path.write_text(body, encoding="utf-8")
+    path.chmod(0o600)
+    os.utime(path, ns=(1_000_000_000_000_000_000, 1_000_000_000_000_000_000))
+    return path, path.stat().st_mtime_ns
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("body", BLANK_TOKEN_BODIES, ids=repr)
+async def test_a_blank_stored_token_is_refused_not_replaced(tmp_path: Path, body: str) -> None:
+    """#1169, ADR-0011: a blank file is a stored token that is corrupt, not an
+    absent one. Minting over it silently invalidates every configured client,
+    which is exactly what "never regenerates" rules out.
+    """
+    from theurian.domain.errors import TheurianError
+
+    path, mtime = _blank_token(tmp_path, body)
+
+    with pytest.raises(TheurianError) as excinfo:
+        await ensure_token(tmp_path)
+
+    assert path.read_bytes() == body.encode()
+    assert path.stat().st_mtime_ns == mtime
+    assert str(path) in (excinfo.value.remedy or "")
+    assert "auth rotate" in (excinfo.value.remedy or "")
+
+
+@pytest.mark.parametrize("body", BLANK_TOKEN_BODIES, ids=repr)
+def test_a_foreground_start_over_a_blank_token_prints_the_remedy_not_a_traceback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str
+) -> None:
+    """#1169: the refusal reaches the operator as one JSON document on stderr
+    (``_fail``'s channel) with the remedy, and no traceback. ``uvicorn.run`` is
+    stubbed so nothing binds, so a start that wrongly proceeds is seen as exit 0
+    rather than as a listening daemon.
+    """
+    monkeypatch.setenv("THEURIAN_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr("uvicorn.run", lambda *_args, **_kwargs: None)
+    _blank_token(tmp_path, body)
+
+    result = CliRunner().invoke(
+        app, ["daemon", "start", "--foreground", "--port", str(_free_port()), "--json"]
+    )
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert "auth rotate" in json.loads(result.stderr)["remedy"]
+
+
+def test_auth_rotate_replaces_a_blank_stored_token_without_reaching_a_service_manager(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#1169: the refusal's remedy names ``auth rotate``, so the remedy must
+    work over the very file that triggered it. The ``PATH`` stubs record any
+    ``launchctl``/``systemctl`` call, because a real one would register or
+    restart a service in the developer's login session.
+    """
+    from theurian.security.tokens import MIN_TOKEN_LENGTH
+
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    calls = tmp_path / "calls"
+    for name in ("launchctl", "systemctl"):
+        stub = stubs / name
+        stub.write_text(f'#!/bin/sh\necho "{name} $*" >> "{calls}"\nexit 1\n')
+        stub.chmod(0o755)
+    home = tmp_path / "home"
+    home.mkdir()
+    # Definitions on disk, so an unstubbed manager would find a registered
+    # service and restart it through the recording stub.
+    for definition in (
+        home / "Library" / "LaunchAgents" / "dev.theurian.daemon.plist",
+        home / ".config" / "systemd" / "user" / "theurian.service",
+    ):
+        definition.parent.mkdir(parents=True)
+        definition.touch()
+    monkeypatch.setenv("PATH", f"{stubs}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("THEURIAN_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.chdir(home)
+    monkeypatch.setattr("theurian.cli.auth_commands.detect_manager", lambda **_: None)
+    path, _ = _blank_token(tmp_path / "data", "\n")
+
+    result = CliRunner().invoke(app, ["auth", "rotate", "--json", "--port", str(_free_port())])
+
+    assert result.exit_code == 0, result.stderr
+    assert json.loads(result.stdout)["rotated"] is True
+    stored = path.read_text(encoding="utf-8").strip()
+    assert len(stored) >= MIN_TOKEN_LENGTH
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert asyncio.run(ensure_token(tmp_path / "data")) == stored
+    assert not calls.exists()
 
 
 @pytest.mark.asyncio
