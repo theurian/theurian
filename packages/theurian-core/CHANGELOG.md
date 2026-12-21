@@ -556,8 +556,15 @@ Nothing yet.
   - nesting deeper than 34 levels (`MAX_PARAMS_NESTING + 2`), the body depth at
     which `params.arguments` reaches its own limit of 32;
   - a string, key or value, longer than 65,536 bytes on the wire
-    (`MAX_ENVELOPE_STRING_BYTES`) outside `params.arguments`, such as `id`,
-    `method`, `params.name`, `params._meta` or an unknown top-level member.
+    (`MAX_ENVELOPE_STRING_BYTES`) outside the `arguments` member of the root
+    object's `params` as spelled, or anywhere in a body whose root is not an
+    object, such as `id`, `method`, `params.name`, `params._meta`, an unknown
+    top-level member or any string of a batch.
+
+  The scan's reach ends at the first close bracket or brace with nothing open
+  to close, which no JSON text holds. Only the NUL check below reads past it: a
+  body that passes one of these limits only after that close is not refused,
+  and the SDK, which cannot parse it, answers it with its own error.
 
   A string the parse builds is charged only if its request reaches
   `_unbounded`; one whose request never reaches it is built and never charged,
@@ -572,9 +579,10 @@ Nothing yet.
   `{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Request refused before parsing: …"}}`.
   The message names only the limit and its value, carries no byte of the body,
   and is the same wherever the limit was passed; a refused body opens no
-  session. A refused body sent to a path the mount matches but no route serves,
-  such as `/nope`, gets this 400 rather than a 404; a path the mount does not
-  match, such as `/a%0Ab`, still gets a 404 unscanned. The bearer
+  session. For example, a refused body posted to `/nope` gets this 400 where
+  0.6.0 answered 404, and one posted to `/mcp/`, which the SDK app's router
+  redirects with a 307 to `/mcp`, gets the 400 where 0.6.0's redirect led to
+  the served path; `/a%0Ab` gets a 404 unscanned, as in 0.6.0. The bearer
   check now exempts only `GET` and `HEAD` to exactly `/health`, so no
   unauthenticated body is read, and a POST, PUT or DELETE to `/health` without
   the token gets 401 where 0.6.0 answered 404.
@@ -582,9 +590,9 @@ Nothing yet.
   The scan reads the body differently from both parsers in two ways: it
   compares key bytes raw where they decode a key's escapes, and it counts
   members as written where they keep only the last of duplicate keys, at any
-  depth. Any scan limit that lands somewhere `_unbounded` never counts, outside
-  the `params.arguments` the parse keeps or where the two readings differ,
-  refuses a body 0.6.0 served, including:
+  depth. So a scan limit can land somewhere `_unbounded` never counts, outside
+  the `params.arguments` the parse keeps or where the two readings differ, and
+  some bodies refused that way carried calls 0.6.0 served, including:
   - a string outside `params.arguments` past 65,536 bytes, such as an `id`
     0.6.0 echoed whole;
   - an escaped spelling of `params` or `arguments`, such as `arguments` with
