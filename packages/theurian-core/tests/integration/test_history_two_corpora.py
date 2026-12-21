@@ -164,10 +164,11 @@ def _answers(corpus: HistoryCorpus, calls: list[Call]) -> dict[str, str]:
     return asyncio.run(run())
 
 
-def _alike(pair: tuple[HistoryCorpus, HistoryCorpus], calls: list[Call]) -> dict[str, str]:
-    probe, control = (_answers(corpus, calls) for corpus in pair)
-    assert probe == control
-    return probe
+def _alike(corpora: tuple[HistoryCorpus, ...], calls: list[Call]) -> dict[str, str]:
+    first, *rest = (_answers(corpus, calls) for corpus in corpora)
+    for other in rest:
+        assert other == first
+    return first
 
 
 def _refused(answers: dict[str, str], argument: str) -> set[str]:
@@ -432,6 +433,11 @@ TRACE_CALLS: Final[list[Call]] = [
     for depth in range(1, 5)
     for edge in EDGE_TYPES
 ]
+ROW_K_CALLS: Final[list[Call]] = [
+    ("knowledge.trace", {"projectId": PROJECT, "startId": HUB, "depth": depth, **edge})
+    for depth in (1, 4)
+    for edge in EDGE_TYPES
+]
 
 
 def test_knowledge_trace_answers_alike_from_every_id(
@@ -456,13 +462,8 @@ def test_row_k_fills_a_lowered_trace_limit_alike(
     value: int,
 ) -> None:
     monkeypatch.setattr(trace, limit, value)
-    calls = [
-        ("knowledge.trace", {"projectId": PROJECT, "startId": HUB, "depth": depth, **edge})
-        for depth in (1, 4)
-        for edge in EDGE_TYPES
-    ]
 
-    _alike(pair, calls)
+    _alike(pair, ROW_K_CALLS)
 
 
 def test_a_lowered_node_limit_stops_row_k_past_a_withheld_row(
@@ -620,18 +621,18 @@ def test_a_build_between_withdrawals_publishes_the_purge_and_no_rebuild(
     ]
 
 
+NO_ITEM_CALLS: Final[list[Call]] = [
+    ("project.list", {}),
+    ("system.capabilities", {}),
+    ("review.findings", {"projectId": PROJECT}),
+    ("review.search", {"projectId": PROJECT}),
+]
+
+
 def test_the_tools_that_name_no_item_answer_alike(
     pair: tuple[HistoryCorpus, HistoryCorpus],
 ) -> None:
-    _alike(
-        pair,
-        [
-            ("project.list", {}),
-            ("system.capabilities", {}),
-            ("review.findings", {"projectId": PROJECT}),
-            ("review.search", {"projectId": PROJECT}),
-        ],
-    )
+    _alike(pair, NO_ITEM_CALLS)
 
 
 def _drafts(item: str, fix_commit: str) -> list[Call]:

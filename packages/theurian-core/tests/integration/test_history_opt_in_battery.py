@@ -1,13 +1,9 @@
 """ADR-0042 *Compliance* item 1's opt-in and declared legs (#273), strict xfails until D2c.
 
 Each leg builds H, E or both with their declarations, which today's migration schema
-refuses, so each xfails on that refusal; :func:`build_declared_corpus` fails a leg whose
-refusal names no ``historyDisclosure`` at an operation. H⁻ is H with every declaration
-removed. If D2c
-lands ``historyDisclosure`` before the opt-in, D2c's first PR re-keys these legs'
-marker to ``includeSuperseded`` in the ``knowledge.get`` and ``knowledge.trace`` input
-schemas. :data:`WALK_LIMIT` is the seam these legs lower decision 2.4's walk limit
-through; D2c re-keys it to the name it records. Check 5 is D2c's review round's.
+refuses, so each xfails on that refusal. If D2c lands ``historyDisclosure`` before the
+opt-in, D2c's first PR re-keys these legs' marker to ``includeSuperseded`` in the
+``knowledge.get`` and ``knowledge.trace`` input schemas. Check 5 is D2c's review round's.
 """
 
 from __future__ import annotations
@@ -25,7 +21,6 @@ import pytest
 from history_corpus_support import (
     ADMITTED_K,
     BUILT_AT,
-    HUB,
     ITEMS,
     PROJECT,
     ROWS,
@@ -59,11 +54,12 @@ from theurian.security.content_secrets import MAX_FINDINGS
 
 sys.path.append(str(Path(__file__).parent))
 from test_history_two_corpora import (
-    EDGE_TYPES,
     GET_CALLS,
     HELD_REVISIONS,
     IDS,
+    NO_ITEM_CALLS,
     REFUSED,
+    ROW_K_CALLS,
     SEARCH_CALLS,
     TRACE_CALLS,
     Call,
@@ -82,10 +78,12 @@ from test_history_two_corpora import (
 
 pytestmark = [pytest.mark.integration, UNTIL_THE_FIELD]
 
-#: D2c records the walk limit (decision 2.4); these legs lower it through this name.
+#: Decision 2.4's walk limit, lowered through this seam; D2c re-keys it to the name it records.
 WALK_LIMIT: Final = "theurian.mcp.history.WALK_LIMIT"
 ITEM_READS: Final = ("get_item_exact_metadata", "get_item_metadata", "get_item_exact", "get_item")
 BARE: Final = "history.b-bare"
+
+type Corpora = tuple[HistoryCorpus, HistoryCorpus, HistoryCorpus]
 
 
 def _get(item: str) -> Call:
@@ -132,15 +130,8 @@ def _on(day: int) -> datetime:
     return datetime(2026, 8, day, 10, tzinfo=UTC)
 
 
-OPT_IN_CALLS: Final[list[Call]] = [
-    _opted(call, value) for call in (*GET_CALLS, *TRACE_CALLS) for value in (True, False)
-]
-
-
 @pytest.fixture(scope="module")
-def corpora(
-    tmp_path_factory: pytest.TempPathFactory,
-) -> tuple[HistoryCorpus, HistoryCorpus, HistoryCorpus]:
+def corpora(tmp_path_factory: pytest.TempPathFactory) -> Corpora:
     """(H, E, H⁻), asserting check 3's positive half first: with the field admitted and no
     opt-in, the equalities between them held (measured), so a leg on them fails until
     the opt-in serves A and B."""
@@ -157,13 +148,12 @@ def corpora(
 
 
 @pytest.fixture(scope="module")
-def opted(
-    corpora: tuple[HistoryCorpus, HistoryCorpus, HistoryCorpus],
-) -> tuple[dict[str, str], dict[str, str]]:
+def opted(corpora: Corpora) -> tuple[dict[str, str], dict[str, str]]:
     """Check 2's answers on (H, E), under the fixed clock."""
+    calls = [_opted(call, value) for call in (*GET_CALLS, *TRACE_CALLS) for value in (True, False)]
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(tools, "datetime", _Frozen)
-        return _answers(corpora[0], OPT_IN_CALLS), _answers(corpora[1], OPT_IN_CALLS)
+        return _answers(corpora[0], calls), _answers(corpora[1], calls)
 
 
 @pytest.fixture
@@ -191,27 +181,21 @@ def reads(monkeypatch: pytest.MonkeyPatch) -> Counter[tuple[str, str]]:
 # -- check 1, H's leg: the default path ---------------------------------------
 
 
-def test_check_1_every_default_call_answers_alike_on_h_e_and_h_minus(
-    corpora: tuple[HistoryCorpus, HistoryCorpus, HistoryCorpus],
-) -> None:
-    calls: list[Call] = [
-        *GET_CALLS,
-        *TRACE_CALLS,
-        *SEARCH_CALLS,
-        ("knowledge.status", {"projectId": PROJECT}),
-        ("project.list", {}),
-        ("system.capabilities", {}),
-        ("review.findings", {"projectId": PROJECT}),
-        ("review.search", {"projectId": PROJECT}),
-    ]
-
-    h, e, h_minus = (_answers(corpus, calls) for corpus in corpora)
-
-    assert h == e == h_minus
+def test_check_1_every_default_call_answers_alike_on_h_e_and_h_minus(corpora: Corpora) -> None:
+    _alike(
+        corpora,
+        [
+            *GET_CALLS,
+            *TRACE_CALLS,
+            *SEARCH_CALLS,
+            *NO_ITEM_CALLS,
+            ("knowledge.status", {"projectId": PROJECT}),
+        ],
+    )
 
 
 def test_check_1_the_index_the_export_and_the_persisted_count_are_alike_on_h_e_and_h_minus(
-    corpora: tuple[HistoryCorpus, HistoryCorpus, HistoryCorpus],
+    corpora: Corpora,
 ) -> None:
     h, e, h_minus = corpora
 
@@ -243,7 +227,7 @@ LABELS: Final = {A: ("deprecated", B, {_on(2), _on(4)}), B: ("superseded", C, {_
 
 
 def test_check_3_the_opt_in_serves_a_and_b_labelled_and_the_default_serves_neither(
-    corpora: tuple[HistoryCorpus, HistoryCorpus, HistoryCorpus],
+    corpora: Corpora,
 ) -> None:
     """The successor label is read off ``knowledge.trace``'s nodes alone: decision 2.2 makes
     a history row a visible endpoint of its ``supersedes`` relations, so the successor's id
@@ -278,7 +262,7 @@ def test_check_3_the_opt_in_serves_a_and_b_labelled_and_the_default_serves_neith
     "call", [_opted(_get(A)), _opted(_trace(C, 4))], ids=["knowledge.get", "knowledge.trace"]
 )
 def test_check_4_a_withheld_row_is_judged_on_its_pointer_and_never_a_revision(
-    corpora: tuple[HistoryCorpus, HistoryCorpus, HistoryCorpus],
+    corpora: Corpora,
     reads: Counter[tuple[str, str]],
     call: Call,
 ) -> None:
@@ -310,7 +294,7 @@ def _reach(database: Path, visited: set[str]) -> set[str]:
     ],
 )
 def test_check_6_a_walk_reads_no_row_past_the_relations_of_the_rows_it_visits(
-    corpora: tuple[HistoryCorpus, HistoryCorpus, HistoryCorpus],
+    corpora: Corpora,
     reads: Counter[tuple[str, str]],
     monkeypatch: pytest.MonkeyPatch,
     start: str,
@@ -414,7 +398,7 @@ DECLARED_PLANTS: Final = 2 * 3 + 2
 
 
 def test_check_9_the_build_finds_alike_on_h_and_e_and_exactly_the_declared_plants_beyond_h_minus(
-    corpora: tuple[HistoryCorpus, HistoryCorpus, HistoryCorpus],
+    corpora: Corpora,
 ) -> None:
     """Counts, not a superset: the scan stops at ``MAX_FINDINGS`` (#1287), which H stays under."""
     h, e, h_minus = (corpus.index_build["secretFindings"] for corpus in corpora)
@@ -470,7 +454,7 @@ def test_check_9_accept_under_block_refuses_a_declaration_over_a_planted_body_or
 
 @pytest.mark.parametrize("limit", range(1, WITHHELD_SUCCESSORS + 1))
 def test_row_j_spends_no_walk_limit_on_the_withheld_successors_listed_first(
-    corpora: tuple[HistoryCorpus, HistoryCorpus, HistoryCorpus],
+    corpora: Corpora,
     monkeypatch: pytest.MonkeyPatch,
     limit: int,
 ) -> None:
@@ -503,27 +487,15 @@ def test_no_row_a_to_k_reaches_an_opt_in_answer(
 
 @pytest.mark.parametrize("limit", ["MAX_NODES", "MAX_EDGES"])
 def test_row_k_fills_a_lowered_trace_limit_alike_on_the_opt_in_path(
-    corpora: tuple[HistoryCorpus, HistoryCorpus, HistoryCorpus],
+    corpora: Corpora,
     monkeypatch: pytest.MonkeyPatch,
     limit: str,
 ) -> None:
-    calls = [
-        _opted(("knowledge.trace", {"projectId": PROJECT, "startId": HUB, "depth": depth, **edge}))
-        for depth in (1, 4)
-        for edge in EDGE_TYPES
-    ]
-
     for value in range(1, len(ADMITTED_K) + 2):
         monkeypatch.setattr(trace, limit, value)
-        _alike(corpora[:2], calls)
+        _alike(corpora[:2], [_opted(call) for call in ROW_K_CALLS])
 
 
-def test_check_1_the_drafting_tools_answer_alike_on_h_e_and_h_minus(
-    corpora: tuple[HistoryCorpus, HistoryCorpus, HistoryCorpus],
-) -> None:
+def test_check_1_the_drafting_tools_answer_alike_on_h_e_and_h_minus(corpora: Corpora) -> None:
     """Defined last: a drafted proposal is written into the corpus it drafts against."""
-    calls = [call for item in IDS for call in _drafts(item, corpora[0].fix_commit)]
-
-    h, e, h_minus = (_answers(corpus, calls) for corpus in corpora)
-
-    assert h == e == h_minus
+    _alike(corpora, [call for item in IDS for call in _drafts(item, corpora[0].fix_commit)])
