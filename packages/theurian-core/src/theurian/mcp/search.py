@@ -749,7 +749,15 @@ def hybrid_answer(  # noqa: PLR0913 - one keyword per published tool parameter
                     visible_sensitivities=visible_sensitivities,
                     limit=limit,
                     budget_tokens=budget_tokens,
-                    reserved_tokens=_envelope_tokens(project_id, query, provisional),
+                    # Priced on the fresh-index note, the longer one, so the reservation
+                    # never varies with `stale`, which ADR-0042 excludes from its battery.
+                    # A stale index over-reserves about 50 tokens, within the estimate's
+                    # "errs high" (`_envelope_tokens`).
+                    reserved_tokens=_envelope_tokens(
+                        project_id,
+                        query,
+                        replace(provisional, stale=False, note=_ranked_note(stale=False)),
+                    ),
                     moment=as_of,
                 ),
                 candidates,
