@@ -602,6 +602,26 @@ Still owed, with the slice that will satisfy it:
    > the constant `builtState`, or null on the unranked path
    > (`schemas/mcp/retrieval-metadata.schema.json`), so it is alike on both
    > corpora and stays compared.
+   >
+   > **The stale bit's readers.** On `mcp/search.py`'s ranked path `stale` has
+   > three readers: `retrieval.stale` and the ranked note, both set by
+   > `_index_report`, and the envelope price `hybrid_answer` reserves from
+   > `maxTokens` through `_envelope_tokens`. That price read the note as sent,
+   > 95 characters when stale and 304 when fresh, so at a boundary budget a
+   > stale index fitted different `results`, `count`, `usedTokens` and
+   > `droppedForBudget`, which the exclusion leaves compared. The price is now
+   > taken on the fresh envelope, `stale` false and `_ranked_note(stale=False)`,
+   > so only the two excluded fields carry the bit to the response. The check
+   > for that closure is
+   > `packages/theurian-core/tests/integration/test_history_two_corpora.py::test_knowledge_search_answers_alike_at_every_budget_across_the_result_boundary`:
+   > under the build order where `stale` differs, both corpora answer alike at
+   > every `maxTokens` from 100 to 2,400 in steps of 20, and it goes RED when
+   > the price is taken on the note as sent. The check for the operand
+   > condition is the same module's
+   > `test_stale_compares_the_published_build_state_with_the_canonical_state`:
+   > on both corpora, under all three build orders, `retrieval.stale` equals
+   > whether the active index pointer's `stateHash` differs from
+   > `knowledge.status`'s.
 
 2. **D2b, a claims pin for this record**, both directions: a prose side that
    fails when *Context* or a decision drifts, and a fact side derived from
