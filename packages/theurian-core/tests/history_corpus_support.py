@@ -54,7 +54,7 @@ ROWS: Final[dict[str, dict[str, str]]] = {
     "e": {
         "history.e-revision": "superseded",
         "history.e-inplace": "superseded",
-        "history.e-deprecate": "deprecated",
+        "history.e-deprecate": "deprecated",  # (a)'s shape, its successor B mid-chain
     },
     "f": {F: "deprecated"},
     "g": {
@@ -289,14 +289,13 @@ def build_history_corpus(base: Path, *, declare: bool, withheld: bool) -> Histor
             patch.setenv(name, BUILT_AT.isoformat())
         patch.chdir(root)
         git(root, "init", "-q", "-b", "main")
-        # The collector's edges, src/history.py to C and to row (i), from one parentless
-        # commit: one sha, so one edge id and evidence, in every corpus. In E the edge
-        # to row (i) names an id E never held. A commit naming row (i) in H alone moved
-        # C's edge's `edgeId` and evidence `commitSha` and `sourceUri` between the
-        # corpora (measured), and the ADR's excluded list names none of the three.
-        commit_one(
-            root, "src/history.py", "HISTORY = 1\n", f"history\n\nRefs: {C}\nRefs: {SIDEWAYS}\n"
-        )
+        # The collector's edges. C's comes from a parentless commit both corpora share: a
+        # commit carrying C's ref that differed between them moved its `edgeId` and
+        # evidence `commitSha` and `sourceUri` (measured). Row (i)'s comes from a child
+        # commit only H has.
+        commit_one(root, "src/history.py", "HISTORY = 1\n", f"history\n\nRefs: {C}\n")
+        if withheld:
+            commit_one(root, "src/history.py", "HISTORY = 2\n", f"i\n\nRefs: {SIDEWAYS}\n")
         _cli("init")
         # Under `block` the build that finds the served plant exits 6 (measured).
         (root / ".theurian/config.yaml").write_text("security:\n  secretScan: warn\n")

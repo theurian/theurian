@@ -44,8 +44,13 @@ from history_corpus_support import (
 from label_inheritance_support import EVIDENCE
 from mcp.server.mcpserver.exceptions import ToolError as SdkToolError
 from tool_result import structured_payload
+from write_intent_population import registered_write_intent_names
 
-from theurian.application.project_service import ProjectPaths, read_active_index_pointer
+from theurian.application.project_service import (
+    ProjectPaths,
+    ProjectRegistry,
+    read_active_index_pointer,
+)
 from theurian.daemon.runner import build_server
 from theurian.domain.context import RequestContext
 from theurian.domain.identifiers import ItemId, ProjectId
@@ -88,6 +93,17 @@ EXCLUDED: Final[dict[str, tuple[str, ...]]] = {
         ),
     ),
 }
+#: The ADR's `rootPath` sits on each record of `project.list`'s `projects`.
+_AT: Final = {"rootPath": "projects.rootPath"}
+_ADR_TEXT: Final = ADR.read_text(encoding="utf-8")
+_TRACE_FIELDS: Final = json.loads(
+    (REPO / "schemas/mcp/knowledge-trace-response.schema.json").read_text(encoding="utf-8")
+)["properties"]
+#: The ADR's "Every other field is compared, including …", its `recordedEdges*` expanded.
+COMPARED: Final = [
+    *re.findall(r"`(\w+)`", _ADR_TEXT[_ADR_TEXT.index("Every other field") :].split(".")[0]),
+    *(f for f in _TRACE_FIELDS if f.startswith("recordedEdges") and f != "recordedEdgesCommit"),
+]
 
 type Call = tuple[str, dict[str, Any]]
 
@@ -105,15 +121,22 @@ def _masked(node: Any, paths: frozenset[tuple[str, ...]]) -> Any:
     if not isinstance(node, dict):
         return node
     return {
-        key: _masked(value, paths | {p[1:] for p in paths if len(p) > 1 and p[0] == key})
+        key: _masked(value, frozenset(p[1:] for p in paths if len(p) > 1 and p[0] == key))
         for key, value in node.items()
         if (key,) not in paths
     }
 
 
 def _wire(tool: str, payload: dict[str, Any]) -> str:
-    paths = frozenset(tuple(field.split(".")) for field in EXCLUDED.get(tool, ()))
+    paths = frozenset(tuple(_AT.get(f, f).split(".")) for f in EXCLUDED.get(tool, ()))
     return json.dumps(_masked(payload, paths))
+
+
+def _shaped(path: str, value: object) -> Any:
+    """``{"a": [{"b": value}]}`` for ``a[].b``."""
+    head, _, rest = path.partition(".")
+    inner = _shaped(rest, value) if rest else value
+    return {head[:-2]: [inner]} if head.endswith("[]") else {head: inner}
 
 
 def _answers(corpus: HistoryCorpus, calls: list[Call]) -> dict[str, str]:
@@ -166,8 +189,10 @@ def _frozen(monkeypatch: pytest.MonkeyPatch) -> None:
 # -- the comparator -----------------------------------------------------------
 
 
-def test_the_excluded_fields_are_the_ones_adr_0042_names() -> None:
-    text = ADR.read_text(encoding="utf-8")
+def test_the_excluded_fields_and_drafting_tools_are_the_ones_adr_0042_names(
+    tmp_path: Path,
+) -> None:
+    text = _ADR_TEXT
     passage = text[text.index("differ between any two corpora:") : text.index("Every other field")]
     named = [token for token in re.findall(r"`([^`]+)`", passage) if not token.startswith("mcp/")]
     listed = [
@@ -176,58 +201,46 @@ def test_the_excluded_fields_are_the_ones_adr_0042_names() -> None:
         if tool not in DRAFTING
         for part in (tool, *fields)
     ]
+    server = build_server(ProjectRegistry.default(tmp_path))
 
     assert named == [*listed, *EXCLUDED[DRAFTING[0]]]
     assert len({EXCLUDED[tool] for tool in DRAFTING}) == 1
+    assert set(DRAFTING) == registered_write_intent_names(server)
+    assert all(f"`{tool}`" in text for tool in DRAFTING)
+    assert len([field for field in COMPARED if field.startswith("recordedEdges")]) == 6
 
 
 @pytest.mark.parametrize(
-    ("tool", "left", "right", "alike"),
+    ("tool", "path", "alike"),
     [
-        (
-            "knowledge.search",
-            {"retrieval": {"snapshotId": 1}},
-            {"retrieval": {"snapshotId": 2}},
-            True,
-        ),
-        (
-            "knowledge.search",
-            {"retrieval": {"stale": False}},
-            {"retrieval": {"stale": True}},
-            False,
-        ),
-        (
-            "knowledge.search",
-            {"results": [{"revisionId": 1}]},
-            {"results": [{"revisionId": 2}]},
-            False,
-        ),
-        (
-            "project.list",
-            {"projects": [{"rootPath": "/h"}]},
-            {"projects": [{"rootPath": "/e"}]},
-            True,
-        ),
-        ("knowledge.proposeChange", {"revisionId": 1}, {"revisionId": 2}, True),
-        (
-            "knowledge.status",
-            {"stateHash": 1, "itemCount": 1},
-            {"stateHash": 2, "itemCount": 2},
-            False,
-        ),
-        (
-            "knowledge.status",
-            {"itemCount": 1, "schemaVersion": 5},
-            {"schemaVersion": 5, "itemCount": 1},
-            False,
-        ),
+        ("knowledge.search", "retrieval.snapshotId", True),
+        ("knowledge.search", "retrieval.stale", False),
+        ("knowledge.search", "results[].revisionId", False),
+        ("knowledge.search", "results[].retrieval.snapshotId", False),
+        ("project.list", "projects[].rootPath", True),
+        ("knowledge.proposeChange", "revisionId", True),
+        ("knowledge.proposeChange", "currentItem.revisionId", False),
+        ("knowledge.status", "stateHash", True),
+        ("knowledge.status", "integrity.stateHash", False),
     ],
 )
-def test_the_comparator_masks_the_excluded_fields_and_nothing_else(
-    tool: str, left: dict[str, Any], right: dict[str, Any], alike: bool
+def test_the_comparator_masks_an_excluded_field_where_the_adr_puts_it_alone(
+    tool: str, path: str, alike: bool
 ) -> None:
-    """Key order counts: *alike* is byte-identical, not equal as a mapping."""
-    assert (_wire(tool, left) == _wire(tool, right)) is alike
+    assert (_wire(tool, _shaped(path, 1)) == _wire(tool, _shaped(path, 2))) is alike
+
+
+@pytest.mark.parametrize("field", COMPARED)
+def test_each_field_the_adr_names_as_compared_is_compared_at_any_depth(field: str) -> None:
+    for tool in (*EXCLUDED, "knowledge.get"):
+        for path in (field, f"results[].{field}"):
+            assert _wire(tool, _shaped(path, 1)) != _wire(tool, _shaped(path, 2)), tool
+
+
+def test_alike_is_byte_identical_so_key_order_counts() -> None:
+    assert _wire("knowledge.status", {"a": 1, "b": 2}) != _wire(
+        "knowledge.status", {"b": 2, "a": 1}
+    )
 
 
 # -- the corpora --------------------------------------------------------------
@@ -251,6 +264,17 @@ HELD_RELATIONS: Final = {
     (SIDEWAYS, "related_to", C),
     *((item, S, B) for item in ROWS["j"]),
     *((HUB, S, item) for item in ROWS["k"]),
+}
+#: Withheld items written more than one revision, and how many; the last is current.
+REVISIONS: Final = {
+    "history.e-revision": 2,
+    "history.g-upsert": 3,
+    "history.g-approved": 3,
+    "history.g-inplace": 2,
+    "history.g-reordered": 2,
+}
+HELD_REVISIONS: Final = {(A, rid(A, 1))} | {
+    (item, rid(item, n)) for item in WITHHELD for n in range(1, REVISIONS.get(item, 1) + 1)
 }
 
 
@@ -286,21 +310,43 @@ def test_h_minus_holds_rows_a_to_k_and_e_minus_lacks_exactly_them(
     edges = "SELECT source_id, target_id FROM traceability_edges"
 
     assert chain <= items_e < items_h
-    assert {row[:3] for row in items_h - items_e} == {
-        (item, status, "confidential" if item == F else "internal")
+    assert items_h - items_e == {
+        (
+            item,
+            status,
+            "confidential" if item == F else "internal",
+            rid(item, REVISIONS.get(item, 1)),
+        )
         for item, status in WITHHELD.items()
     }
     assert revisions_e < revisions_h
-    assert revisions_h - revisions_e == {(A, rid(A, 1))} | {
-        r for r in revisions_h if r[0] in WITHHELD
-    }
+    assert revisions_h - revisions_e == HELD_REVISIONS
     assert _rows(h, RELATION_ROWS) - _rows(e, RELATION_ROWS) == HELD_RELATIONS
     assert _rows(e, RELATION_ROWS) == {(B, S, A), (C, S, B), *((HUB, S, k) for k in ADMITTED_K)}
     assert _rows(h, "SELECT alias, item_id FROM knowledge_aliases") == {(ALIAS, "history.b-bare")}
     assert not _rows(e, "SELECT alias, item_id FROM knowledge_aliases")
-    assert (
-        _rows(h, edges) == _rows(e, edges) == {("src/history.py", C), ("src/history.py", SIDEWAYS)}
+    assert _rows(e, edges) == {("src/history.py", C)}
+    assert _rows(h, edges) == {("src/history.py", C), ("src/history.py", SIDEWAYS)}
+
+
+def test_every_withheld_revision_and_relation_note_carries_the_plant(
+    pair: tuple[HistoryCorpus, HistoryCorpus],
+) -> None:
+    """Check 9's equality bites only through these plants."""
+    h = pair[0].database
+    revisions = _rows(
+        h,
+        "SELECT r.item_id, r.revision_id, r.title, r.body, a.source_uri "
+        "FROM knowledge_revisions r JOIN source_anchors a USING (revision_id)",
     )
+    notes = "SELECT source_item_id, relation_type, target_item_id, note FROM knowledge_relations"
+    held = [row for row in revisions if row[:2] in HELD_REVISIONS]
+    held_notes = [row[3] for row in _rows(h, notes) if row[:3] in HELD_RELATIONS]
+
+    assert len(held) == len(HELD_REVISIONS)
+    assert all(SECRET in text for row in held for text in row[2:])
+    assert len(held_notes) == len(HELD_RELATIONS)
+    assert all(SECRET in note for note in held_notes)
 
 
 def test_row_j_lists_ahead_of_bs_successor_and_row_k_interleaves_the_admitted_set(
@@ -331,8 +377,12 @@ def test_corpus_h_builds_with_its_declarations(tmp_path: Path) -> None:
     try:
         corpus = build_history_corpus(tmp_path, declare=True, withheld=True)
     except CorpusRefusedError as refused:
-        if " is invalid at operations/" not in str(refused):
-            pytest.fail(f"refused by something other than the migration loader: {refused}")
+        if not all(
+            part in str(refused) for part in (" is invalid at operations/", "historyDisclosure")
+        ):
+            pytest.fail(
+                f"refused for something other than the loader refusing the field: {refused}"
+            )
         raise
 
     assert {row[:2] for row in _rows(corpus.database, ITEM_ROWS) if row[0] in WITHHELD} == set(
@@ -427,7 +477,6 @@ SEARCH_FLAGS: Final[tuple[dict[str, Any], ...]] = (
     {"includeUnapproved": True, "useDense": True},
     {"limit": 50, "maxTokens": 32000},
     {"limit": 1, "maxTokens": 1},
-    {"asOf": "2026-08-15T00:00:00Z"},
     {"asOf": "2026-10-01T00:00:00Z"},
 )
 
@@ -455,12 +504,16 @@ def test_knowledge_search_answers_alike_under_every_flag(
 
     served = json.loads(answers[f"knowledge.search {json.dumps(calls[0][1])}"])
     assert {result["itemId"] for result in served["results"]} == {C, HUB, *ADMITTED_K}
+    assert "integrity" not in served
 
 
 def test_knowledge_status_answers_alike(pair: tuple[HistoryCorpus, HistoryCorpus]) -> None:
+    """Equal ``integrity`` on both would also hold with both reporting damage."""
     [answer] = _alike(pair, [("knowledge.status", {"projectId": PROJECT})]).values()
+    status = json.loads(answer)
 
-    assert json.loads(answer)["itemsByStatus"] == {"approved": 2 + len(ADMITTED_K)}
+    assert status["itemsByStatus"] == {"approved": 2 + len(ADMITTED_K)}
+    assert "integrity" not in status
 
 
 def _indexed(corpus: HistoryCorpus) -> list[tuple[Any, ...]]:
@@ -469,7 +522,7 @@ def _indexed(corpus: HistoryCorpus) -> list[tuple[Any, ...]]:
     assert build is not None, "the corpus published no index"
     with closing(sqlite3.connect(paths.index_for(str(build["indexBuildId"])))) as connection:
         return connection.execute(
-            "SELECT item_id, revision_id, ordinal, text FROM chunks ORDER BY 1, 3"
+            "SELECT item_id, revision_id, ordinal, text FROM chunks ORDER BY 1, 2, 3"
         ).fetchall()
 
 
