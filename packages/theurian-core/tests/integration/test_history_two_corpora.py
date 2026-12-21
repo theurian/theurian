@@ -2,9 +2,10 @@
 
 Today's migration schema refuses ``historyDisclosure``, so corpora H and E cannot
 be built until D2c. The live pair is H⁻ against E⁻, each with every declaration
-removed; each default call below answers byte-identically on the two outside
-:data:`EXCLUDED`, under a fixed clock. The opt-in and declared legs are D2b-3's;
-check 5 is not here.
+removed, built with the index last and again with it built between steps 3 and 4
+(#1282 round 1, adversarial M-4); each default call below answers byte-identically
+on the two outside :data:`EXCLUDED`, under a fixed clock. The opt-in and declared
+legs are D2b-3's; check 5 is not here.
 """
 
 from __future__ import annotations
@@ -13,8 +14,10 @@ import asyncio
 import json
 import re
 import sqlite3
+import sys
 from contextlib import closing
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, Final, override
 
@@ -25,6 +28,7 @@ from history_corpus_support import (
     ABSENT,
     ADMITTED_K,
     ALIAS,
+    BORN_WITHHELD,
     HUB,
     ITEMS,
     PROJECT,
@@ -56,6 +60,9 @@ from theurian.domain.context import RequestContext
 from theurian.domain.identifiers import ItemId, ProjectId
 from theurian.infrastructure.sqlite.store import SqliteCanonicalStore
 from theurian.mcp import tools, trace
+
+sys.path.append(str(Path(__file__).parent))
+from test_input_schema_agreement import UNREAD_CONTEXT_KEYS, _derived, _effective_properties
 
 pytestmark = pytest.mark.integration
 
@@ -170,14 +177,26 @@ def _refused(answers: dict[str, str], argument: str) -> set[str]:
     }
 
 
-@pytest.fixture(scope="module")
-def pair(tmp_path_factory: pytest.TempPathFactory) -> tuple[HistoryCorpus, HistoryCorpus]:
+def _pair(base: Path, *, index_between: bool) -> tuple[HistoryCorpus, HistoryCorpus]:
     """(H⁻, E⁻)."""
-    base = tmp_path_factory.mktemp("history")
-    return (
-        build_history_corpus(base / "h-minus", declare=False, withheld=True),
-        build_history_corpus(base / "e-minus", declare=False, withheld=False),
-    )
+    build = partial(build_history_corpus, declare=False, index_between=index_between)
+    return build(base / "h-minus", withheld=True), build(base / "e-minus", withheld=False)
+
+
+@pytest.fixture(scope="module")
+def built_last(tmp_path_factory: pytest.TempPathFactory) -> tuple[HistoryCorpus, HistoryCorpus]:
+    return _pair(tmp_path_factory.mktemp("built-last"), index_between=False)
+
+
+@pytest.fixture(scope="module")
+def built_between(tmp_path_factory: pytest.TempPathFactory) -> tuple[HistoryCorpus, HistoryCorpus]:
+    return _pair(tmp_path_factory.mktemp("built-between"), index_between=True)
+
+
+@pytest.fixture(scope="module", params=["built_last", "built_between"])
+def pair(request: pytest.FixtureRequest) -> tuple[HistoryCorpus, HistoryCorpus]:
+    chosen: tuple[HistoryCorpus, HistoryCorpus] = request.getfixturevalue(request.param)
+    return chosen
 
 
 @pytest.fixture(autouse=True)
@@ -402,16 +421,17 @@ def test_corpus_h_builds_with_its_declarations(tmp_path: Path) -> None:
 # -- checks 1 and 7, default path -------------------------------------------------
 
 
+GET_CALLS: Final[list[Call]] = [
+    ("knowledge.get", {"projectId": PROJECT, "itemId": item, "includeUnapproved": flag})
+    for item in IDS
+    for flag in (False, True)
+]
+
+
 def test_knowledge_get_answers_alike_on_every_id_under_either_flag(
     pair: tuple[HistoryCorpus, HistoryCorpus],
 ) -> None:
-    calls = [
-        ("knowledge.get", {"projectId": PROJECT, "itemId": item, "includeUnapproved": flag})
-        for item in IDS
-        for flag in (False, True)
-    ]
-
-    answers = _alike(pair, calls)
+    answers = _alike(pair, GET_CALLS)
 
     assert _refused(answers, "itemId") == REFUSED
 
@@ -421,23 +441,24 @@ EDGE_TYPES: Final[tuple[dict[str, str], ...]] = (
     {"edgeType": "supersedes"},
     {"edgeType": "superseded_by"},
 )
+TRACE_CALLS: Final[list[Call]] = [
+    ("knowledge.trace", {"projectId": PROJECT, **start, "depth": depth, **edge})
+    for start in [
+        *({"startId": item} for item in IDS),
+        *(
+            {"startId": "src/history.py", "startType": "code", "direction": way}
+            for way in ("outgoing", "incoming", "both")
+        ),
+    ]
+    for depth in range(1, 5)
+    for edge in EDGE_TYPES
+]
 
 
 def test_knowledge_trace_answers_alike_from_every_id(
     pair: tuple[HistoryCorpus, HistoryCorpus],
 ) -> None:
-    starts = [{"startId": item} for item in IDS] + [
-        {"startId": "src/history.py", "startType": "code", "direction": way}
-        for way in ("outgoing", "incoming", "both")
-    ]
-    calls = [
-        ("knowledge.trace", {"projectId": PROJECT, **start, "depth": depth, **edge})
-        for start in starts
-        for depth in range(1, 5)
-        for edge in EDGE_TYPES
-    ]
-
-    answers = _alike(pair, calls)
+    answers = _alike(pair, TRACE_CALLS)
 
     from_c = json.loads(
         answers[f"knowledge.trace {json.dumps({'projectId': PROJECT, 'startId': C, 'depth': 2})}"]
@@ -492,30 +513,44 @@ SEARCH_FLAGS: Final[tuple[dict[str, Any], ...]] = (
     {"limit": 1, "maxTokens": 1},
     {"asOf": "2026-10-01T00:00:00Z"},
 )
+SEARCH_CALLS: Final[list[Call]] = [
+    ("knowledge.search", {"projectId": PROJECT, "query": query, **flags})
+    for query in SEARCH_QUERIES
+    for flags in SEARCH_FLAGS
+]
 
 
-def test_the_search_battery_sends_every_flag_its_input_schema_offers() -> None:
-    schema = json.loads(
-        (REPO / "schemas/mcp/knowledge-search-input.schema.json").read_text(encoding="utf-8")
+@pytest.mark.parametrize(
+    "calls",
+    [SEARCH_CALLS, GET_CALLS, TRACE_CALLS],
+    ids=["knowledge.search", "knowledge.get", "knowledge.trace"],
+)
+def test_the_battery_sends_every_input_its_schema_offers(calls: list[Call], tmp_path: Path) -> None:
+    """Of the unread context keys, only those this tool's own handler does not read are
+    left out, so a new context key and a handler that starts reading one both go RED."""
+    [tool] = {tool for tool, _ in calls}
+    by_id = {
+        document["$id"]: document
+        for document in (
+            json.loads(path.read_text(encoding="utf-8"))
+            for path in (REPO / "schemas/mcp").glob("*.json")
+        )
+    }
+    schema = by_id[f"https://theurian.dev/schemas/mcp/{tool.replace('.', '-')}-input.schema.json"]
+    read = set(_derived(build_server(ProjectRegistry.default(tmp_path)), tool)["properties"])
+    offered = (
+        set(_effective_properties(schema, by_id)) - {"projectId"} - (UNREAD_CONTEXT_KEYS - read)
     )
 
-    assert {flag for flags in SEARCH_FLAGS for flag in flags} == set(schema["properties"]) - {
-        "query"
-    }
+    assert {key for _, arguments in calls for key in arguments} - {"projectId"} == offered
 
 
 def test_knowledge_search_answers_alike_under_every_flag(
     pair: tuple[HistoryCorpus, HistoryCorpus],
 ) -> None:
-    calls = [
-        ("knowledge.search", {"projectId": PROJECT, "query": query, **flags})
-        for query in SEARCH_QUERIES
-        for flags in SEARCH_FLAGS
-    ]
+    answers = _alike(pair, SEARCH_CALLS)
 
-    answers = _alike(pair, calls)
-
-    served = json.loads(answers[f"knowledge.search {json.dumps(calls[0][1])}"])
+    served = json.loads(answers[f"knowledge.search {json.dumps(SEARCH_CALLS[0][1])}"])
     assert {result["itemId"] for result in served["results"]} == {C, HUB, *ADMITTED_K}
     assert "integrity" not in served
 
@@ -529,11 +564,15 @@ def test_knowledge_status_answers_alike(pair: tuple[HistoryCorpus, HistoryCorpus
     assert "integrity" not in status
 
 
-def _indexed(corpus: HistoryCorpus) -> list[tuple[Any, ...]]:
-    paths = ProjectPaths.of(corpus.root)
-    build = read_active_index_pointer(paths).payload
+def _published(corpus: HistoryCorpus) -> str:
+    build = read_active_index_pointer(ProjectPaths.of(corpus.root)).payload
     assert build is not None, "the corpus published no index"
-    with closing(sqlite3.connect(paths.index_for(str(build["indexBuildId"])))) as connection:
+    return str(build["indexBuildId"])
+
+
+def _indexed(corpus: HistoryCorpus, build: str | None = None) -> list[tuple[Any, ...]]:
+    index = ProjectPaths.of(corpus.root).index_for(build or _published(corpus))
+    with closing(sqlite3.connect(index)) as connection:
         return connection.execute(
             "SELECT item_id, revision_id, ordinal, text FROM chunks ORDER BY 1, 2, 3"
         ).fetchall()
@@ -564,14 +603,42 @@ def test_the_index_the_export_and_the_persisted_count_hold_the_same_rows(
 
 
 def test_the_index_builds_secret_scan_finds_alike_and_finds_the_served_plant(
-    pair: tuple[HistoryCorpus, HistoryCorpus],
+    built_last: tuple[HistoryCorpus, HistoryCorpus],
 ) -> None:
     """Check 9's equal half: no withheld row's plant reaches the count."""
-    h, e = (corpus.index_build["secretFindings"] for corpus in pair)
+    h, e = (corpus.index_build["secretFindings"] for corpus in built_last)
 
     assert h == e
     assert h
     assert all(finding.startswith(f"{C}:") for finding in h)
+
+
+def test_a_build_between_withdrawals_indexes_the_rows_steps_4_to_6_withdraw(
+    built_between: tuple[HistoryCorpus, HistoryCorpus],
+) -> None:
+    """The fixture reaches the purge: the step-3 build indexed each withheld row then
+    ``approved``, except ``confidential`` F.
+
+    Check 9's findings differ under this order by construction: they are the step-3
+    build's, which name A's plant in both corpora and withheld rows' plants in H⁻ alone.
+    They stop at ``MAX_FINDINGS``, short of the whole item set, so this leg reads the
+    build's own file, which the purge copies forward rather than edits.
+    """
+    h, e = ({row[0] for row in _indexed(c, c.index_build["indexBuildId"])} for c in built_between)
+    shared = {A, B, C, HUB, *ADMITTED_K}
+
+    assert (h, e) == (shared | (set(WITHHELD) - BORN_WITHHELD - {F}), shared)
+
+
+def test_a_build_between_withdrawals_publishes_the_purge_and_no_rebuild(
+    built_between: tuple[HistoryCorpus, HistoryCorpus],
+) -> None:
+    """The final index rows' equality, which ``pair`` runs under both orders, is the
+    purge's only while the purge published the final index: a rebuild after the second
+    apply hid a purge that kept ``deprecated`` rows (#1287 round 1)."""
+    assert [(c.index_purge["published"], c.index_purge["indexBuildId"]) for c in built_between] == [
+        (True, _published(c)) for c in built_between
+    ]
 
 
 def test_the_tools_that_name_no_item_answer_alike(
@@ -638,7 +705,8 @@ def _drafts(item: str, fix_commit: str) -> list[Call]:
 def test_the_drafting_tools_answer_alike_naming_every_id(
     pair: tuple[HistoryCorpus, HistoryCorpus],
 ) -> None:
-    """Last in the module: a drafted proposal is written into the corpus it drafts against.
+    """Defined last, so it runs last of each order's ``pair`` legs: a drafted proposal is
+    written into the corpus it drafts against.
 
     An id the caller may not read drafts as a first revision, as an absent one does
     (ADR-0032 decision 6); an id it may read is refused as an unguarded update.
