@@ -529,12 +529,12 @@ Phase B slice B4, which registered `knowledge.proposeChange` and
 `knowledge.generateMigrationDraft` as the `WR` node's tools; the edge that node
 draws to Git is the whole of what they reach.
 
-**⑥ was decided otherwise.**
-[ADR-0042](adr/0042-opt-in-historical-access-along-the-supersedes-chain.md),
-accepted, leaves `SURFACEABLE_STATUSES` and `may_surface` unchanged and adds a
-separate history predicate that only the `includeSuperseded` opt-in consults
-(its decision 1). The semantics change the first paragraph names for ⑥ is kept
-as the plan as it stood; its published-surface sentence still holds.
+*Amended at [ADR-0042](adr/0042-opt-in-historical-access-along-the-supersedes-chain.md)'s acceptance:*
+**⑥ was decided otherwise.** ADR-0042 leaves `SURFACEABLE_STATUSES` and
+`may_surface` unchanged and adds a separate history predicate that only the
+`includeSuperseded` opt-in consults (its decision 1). The semantics change the
+first paragraph names for ⑥ is kept as the plan as it stood; its
+published-surface sentence still holds.
 
 ```mermaid
 flowchart TB
@@ -998,9 +998,11 @@ flowchart LR
    accepted: `SURFACEABLE_STATUSES` and `may_surface` stay unchanged; a separate
    predicate serves a `deprecated` or `superseded` item an explicit, reviewed
    write declared disclosable, only along a `supersedes` chain to an item the
-   caller may read. This item's second sentence is the candidate as filed,
-   kept as the record of what ADR-0042 decided against (its decision 1 and
-   alternative (a)); the ADR still came first.
+   caller may read.
+   *Amended at [ADR-0042](adr/0042-opt-in-historical-access-along-the-supersedes-chain.md)'s acceptance:*
+   this item's second sentence is the candidate as filed, kept as the record
+   of what ADR-0042 decided against (its decision 1 and alternative (a)); the
+   ADR still came first.
 3. **The compatibility policy for extending a closed enum** (`kind`,
    `RelationType`, migration operations) — what is additive and what is an
    `apiVersion` or `protocolVersion` bump (before Phase C).

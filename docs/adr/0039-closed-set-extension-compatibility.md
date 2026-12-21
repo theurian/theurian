@@ -684,7 +684,8 @@ change from one written after it.
    change to `SURFACEABLE_STATUSES` would move the three-member `status` enum
    `retrieval-result.schema.json` publishes and `itemsByStatus`'s key set.
    *Amended in Amendment 7 (#273):* candidate 2's ADR, ADR-0042, leaves
-   `SURFACEABLE_STATUSES` unchanged, so it moves neither. Amendment 7 gives it.
+   `SURFACEABLE_STATUSES` unchanged, so it moves neither. Amendment 7 gives the
+   reasoning.
 9. **No change to `kind`, `relationType` or the operation set bumps
    `protocolVersion`**, because *Context*'s scan finds no occurrence of their
    members outside the migration format that closes a value or a key set to one
