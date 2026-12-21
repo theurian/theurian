@@ -16,6 +16,7 @@ import re
 import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, Final, override
 
@@ -174,14 +175,8 @@ def _refused(answers: dict[str, str], argument: str) -> set[str]:
 
 def _pair(base: Path, *, index_between: bool) -> tuple[HistoryCorpus, HistoryCorpus]:
     """(H⁻, E⁻)."""
-    return (
-        build_history_corpus(
-            base / "h-minus", declare=False, withheld=True, index_between=index_between
-        ),
-        build_history_corpus(
-            base / "e-minus", declare=False, withheld=False, index_between=index_between
-        ),
-    )
+    build = partial(build_history_corpus, declare=False, index_between=index_between)
+    return build(base / "h-minus", withheld=True), build(base / "e-minus", withheld=False)
 
 
 @pytest.fixture(scope="module")
@@ -190,9 +185,7 @@ def built_last(tmp_path_factory: pytest.TempPathFactory) -> tuple[HistoryCorpus,
 
 
 @pytest.fixture(scope="module")
-def built_between(
-    tmp_path_factory: pytest.TempPathFactory,
-) -> tuple[HistoryCorpus, HistoryCorpus]:
+def built_between(tmp_path_factory: pytest.TempPathFactory) -> tuple[HistoryCorpus, HistoryCorpus]:
     return _pair(tmp_path_factory.mktemp("built-between"), index_between=True)
 
 
@@ -524,11 +517,11 @@ SEARCH_CALLS: Final[list[Call]] = [
 
 
 @pytest.mark.parametrize(
-    ("calls", "subject"),
-    [(SEARCH_CALLS, "query"), (GET_CALLS, "itemId"), (TRACE_CALLS, "startId")],
+    "calls",
+    [SEARCH_CALLS, GET_CALLS, TRACE_CALLS],
     ids=["knowledge.search", "knowledge.get", "knowledge.trace"],
 )
-def test_the_battery_sends_every_input_its_schema_offers(calls: list[Call], subject: str) -> None:
+def test_the_battery_sends_every_input_its_schema_offers(calls: list[Call]) -> None:
     [tool] = {tool for tool, _ in calls}
     schema = json.loads(
         (REPO / f"schemas/mcp/{tool.replace('.', '-')}-input.schema.json").read_text(
@@ -536,9 +529,9 @@ def test_the_battery_sends_every_input_its_schema_offers(calls: list[Call], subj
         )
     )
 
-    assert {key for _, arguments in calls for key in arguments} - {"projectId", subject} == set(
+    assert {key for _, arguments in calls for key in arguments} - {"projectId"} == set(
         schema["properties"]
-    ) - {subject}
+    )
 
 
 def test_knowledge_search_answers_alike_under_every_flag(
