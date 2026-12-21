@@ -13,6 +13,7 @@ daemon. ADR-0011 rejected full OAuth 2.1 locally for exactly that reason.
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -21,14 +22,18 @@ from typing import Final, override
 
 from mcp.server import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp.types import INVALID_REQUEST, ErrorData, JSONRPCError
 from starlette.applications import Starlette
+from starlette.datastructures import Headers
 from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Mount, Route
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from theurian import __protocol_version__, __version__
+from theurian.daemon.body_scan import scan
 from theurian.security.paths import MAX_SOURCE_FILE_BYTES
 from theurian.security.tokens import (
     AUTHORIZATION_HEADER,
@@ -36,9 +41,17 @@ from theurian.security.tokens import (
     verify_token,
 )
 
-#: Paths reachable without a credential. Deliberately a fixed set rather than a
-#: prefix match: a prefix would let `/healthcheck-admin` through by accident.
+#: Paths reachable without a credential, by the methods below only. Deliberately a
+#: fixed set rather than a prefix match: a prefix would let `/healthcheck-admin`
+#: through by accident.
 UNAUTHENTICATED_PATHS: Final = frozenset({"/health"})
+
+#: ``HEAD`` because Starlette adds it to a ``GET`` route. Exempting by path alone
+#: let an unauthenticated ``POST /health`` fall through to the catch-all mount,
+#: where :class:`PreParseScan` read its body up to the cap.
+UNAUTHENTICATED_METHODS: Final = frozenset({"GET", "HEAD"})
+
+_MCP_PATH: Final = "/mcp"
 
 #: How many bytes of one HTTP request body this daemon reads before answering
 #: ``413``. This is the transport tier's own denial-of-service bound, and until
@@ -229,7 +242,8 @@ class DaemonConfig:
 
 
 class BearerAuthMiddleware(BaseHTTPMiddleware):
-    """Requires a bearer token on everything except ``/health``.
+    """Requires a bearer token on everything except ``GET`` and ``HEAD``
+    ``/health``.
 
     ``/health`` is exempt so that the ``SessionStart`` hook and the
     single-instance probe can run without a credential. It returns liveness and
@@ -244,7 +258,10 @@ class BearerAuthMiddleware(BaseHTTPMiddleware):
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        if request.url.path in UNAUTHENTICATED_PATHS:
+        if (
+            request.method in UNAUTHENTICATED_METHODS
+            and request.scope["path"] in UNAUTHENTICATED_PATHS
+        ):
             return await call_next(request)
 
         presented = extract_bearer(request.headers.get(AUTHORIZATION_HEADER))
@@ -267,6 +284,104 @@ class BearerAuthMiddleware(BaseHTTPMiddleware):
             )
 
         return await call_next(request)
+
+
+async def _read_within_cap(receive: Receive) -> tuple[deque[Message], bool]:
+    """The messages read, and whether they hold the whole body within
+    :data:`MAX_REQUEST_BODY_BYTES`. Reading stops one chunk past it, or when the
+    client leaves."""
+    messages: deque[Message] = deque()
+    size = 0
+    while size <= MAX_REQUEST_BODY_BYTES:
+        message = await receive()
+        messages.append(message)
+        if message["type"] != "http.request":
+            break
+        size += len(message.get("body", b""))
+        if not message.get("more_body", False):
+            return messages, size <= MAX_REQUEST_BODY_BYTES
+    return messages, False
+
+
+def _declared_over_cap(scope: Scope) -> bool:
+    """Whether ``content-length`` declares past :data:`MAX_REQUEST_BODY_BYTES`,
+    parsed as the SDK's ``RequestBodyLimitMiddleware`` parses it before
+    answering ``413`` from the header alone."""
+    try:
+        return int(Headers(scope=scope).get("content-length", "")) > MAX_REQUEST_BODY_BYTES
+    except ValueError:
+        return False
+
+
+class PreParseScan:
+    """Answers an authenticated POST body that
+    :func:`~theurian.daemon.body_scan.scan` refuses before the mounted MCP app
+    parses it (#1256, #1257).
+
+    Mounted inside :class:`BearerAuthMiddleware`, which exempts no ``POST``, so
+    no unauthenticated body is read. It scans every ``POST`` the router hands to
+    the MCP mount, which is every request that can reach either SDK parse. A
+    path the mount does not match gets the router's ``404`` unread: one whose
+    decoded form holds a line feed before its end, such as ``/a%0Ab``, because
+    the mount's ``^/(?P<path>.*)$`` uses ``.``. A refused body to a path the
+    mount matches but no route serves (``/nope``) gets the scan's ``400``, not
+    the router's ``404``, by decision: the refusal discloses nothing, the read is
+    bounded by the same cap, and a guard with no path predicate cannot disagree
+    with the router. An exact ``/mcp`` compare did: Starlette's ``^/mcp$`` also
+    matches ``/mcp%0A`` and routes on the path after ``root_path``, and both
+    reached the SDK's parse unscanned.
+
+    A body whose ``content-length`` declares past
+    :data:`MAX_REQUEST_BODY_BYTES` is passed on unread, and one that only
+    arrives past it is replayed as it came, so the SDK's
+    ``RequestBodyLimitMiddleware`` still gives either the ``413``. A refusal is
+    answered before the session manager sees the request, so it creates no
+    session and leaves the caller's usable.
+
+    It runs ahead of the SDK's Content-Type, Accept, Host and Origin checks, so
+    a body the scan refuses gets its ``400`` where a clean one would get the
+    SDK's ``400``, ``406``, ``421`` or ``403`` (measured 2026-12-19 against
+    ``mcp==2.3.0``); the refusal names only public limits.
+
+    Every body is replayed as the chunks it arrived in, the joined copy dropped
+    after the scan: replaying the join as one chunk kept it alive beside the
+    SDK's own two copies, +23 MiB measured at the cap over uvicorn.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["method"] != "POST" or _declared_over_cap(scope):
+            await self._app(scope, receive, send)
+            return
+        pending, whole = await _read_within_cap(receive)
+        refusal = scan(b"".join(m.get("body", b"") for m in pending)) if whole else None
+        if refusal is not None:
+            await _refused(refusal)(scope, receive, send)
+            return
+
+        async def replay() -> Message:
+            return pending.popleft() if pending else await receive()
+
+        await self._app(scope, replay, send)
+
+
+def _refused(message: str) -> Response:
+    """The SDK's own shape for a request refused before it has an id
+    (``StreamableHTTPServerTransport._create_error_response``).
+
+    ``INVALID_REQUEST`` rather than ``PARSE_ERROR``: the body may be well-formed
+    JSON, and ``-32700`` would say it is not.
+    """
+    error = JSONRPCError(
+        jsonrpc="2.0", id=None, error=ErrorData(code=INVALID_REQUEST, message=message)
+    )
+    return Response(
+        error.model_dump_json(by_alias=True, exclude_unset=True),
+        status_code=400,
+        media_type="application/json",
+    )
 
 
 def build_app(config: DaemonConfig, mcp: MCPServer) -> Starlette:
@@ -304,7 +419,7 @@ def build_app(config: DaemonConfig, mcp: MCPServer) -> Starlette:
     # recorded (#669). :data:`MAX_REQUEST_BODY_BYTES` carries what it is derived
     # from and what it leaves open.
     mcp_app = mcp.streamable_http_app(
-        streamable_http_path="/mcp",
+        streamable_http_path=_MCP_PATH,
         host=config.host,
         max_request_body_size=MAX_REQUEST_BODY_BYTES,
         transport_security=_allowed(config.host, config.port),
@@ -319,7 +434,7 @@ def build_app(config: DaemonConfig, mcp: MCPServer) -> Starlette:
         routes=[
             # Ordered: `/health` must match before the catch-all mount.
             Route("/health", health, methods=["GET"]),
-            Mount("/", app=mcp_app),
+            Mount("/", app=PreParseScan(mcp_app)),
         ],
         middleware=[Middleware(BearerAuthMiddleware, token=config.token)],
         lifespan=lifespan,
