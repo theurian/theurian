@@ -61,8 +61,9 @@ NESTING_REFUSAL: Final = (
     f"deep. {_REMEDY} Send a shallower request."
 )
 STRING_REFUSAL: Final = (
-    f"Request refused before parsing: a string outside params.arguments is longer than "
-    f"{MAX_ENVELOPE_STRING_BYTES} bytes. {_REMEDY} Shorten it."
+    f"Request refused before parsing: a string longer than {MAX_ENVELOPE_STRING_BYTES} bytes "
+    f"is outside params.arguments as spelled on the wire (an escaped spelling of either "
+    f"name, or a body whose root is not an object, counts as outside). {_REMEDY} Shorten it."
 )
 #: A UTF-16 or UTF-32 JSON text holds a NUL byte and a UTF-8 one cannot, and
 #: ``json.loads`` decodes both on the 2026-07-28 path (measured), so refusing a
