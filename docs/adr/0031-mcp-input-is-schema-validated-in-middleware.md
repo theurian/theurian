@@ -603,6 +603,13 @@ test that discharges it:
   `project_list` an unpublished parameter reddens the other direction.
   `::test_the_parametrization_covers_the_tools_the_fixture_serves` pins the
   premise that the parametrization covers the registered set.
+  *Amended 2026-12-21 ([#1303](https://github.com/theurian/theurian/issues/1303)):
+  "no handler reads" is false for `agentId` and `taskId`.
+  `knowledge.proposeChange`, `knowledge.generateMigrationDraft` and
+  `review.generateKnowledgeCandidate` take both, only to refuse a top-level value
+  that disagrees with `evidence` (ADR-0032 decision 4). The excluded keys are the
+  ones at least one handler leaves unread: no handler reads `snapshotId`, and the
+  other six project-scoped tools read none of the three.*
 - **Every published input-side `maxLength` is the live constant it transcribes.**
   Not an item this ADR foresaw, and a member of decision 6's class rather than a
   new one: a hand-transcribed bound drifts from the module it was copied from, in
@@ -723,6 +730,24 @@ Still owed, with the milestone that will satisfy it:
   `test_input_schema_agreement.py::test_the_excluded_context_keys_are_still_the_unread_three`,
   so a fourth such key cannot join it by being excluded and the file goes RED
   whichever way #665 decides. A recorded deferral, not an acceptance.
+  *Amended 2026-12-21 ([#1303](https://github.com/theurian/theurian/issues/1303)):
+  both halves are false. "Read by nothing" fails for `agentId` and `taskId`,
+  which `knowledge.proposeChange`, `knowledge.generateMigrationDraft` and
+  `review.generateKnowledgeCandidate` take (the decision-6 bullet above). And
+  the pin holds the union, over every registered tool, of the keys a tool
+  publishes and its handler does not take, so it goes RED only when that union
+  moves: a key leaves it when the last handler leaving it unread starts taking
+  it or the contract withdraws it, and a new key joins it when any tool
+  publishes one its handler does not take. A change to one handler while another
+  still leaves the key unread moves nothing. Measured at `6f7cc182`: with
+  `knowledge.status` alone taking `snapshotId`, the signature change a #665
+  decision implementing it on that one tool makes, the file is GREEN,
+  70 passed; with `snapshotId` withdrawn from `tool-context.schema.json`, the
+  pin and `::test_every_published_input_field_is_in_the_recorded_population`
+  go RED. PR #1302's perturbation (a), one drafting tool no longer taking the
+  pair, was GREEN the same way. What stays true: no handler reads `snapshotId`,
+  and on the other six project-scoped tools a call that sets any of the three
+  is answered as if it had not.*
 - **`_meta.serverInfo` is absent from a refusal this tier answers.**
   `ServerRunner._serialize` stamps it on a modern-era result from server state no
   middleware is handed, so a refusal from this seat reaches a `2026-07-28` client
