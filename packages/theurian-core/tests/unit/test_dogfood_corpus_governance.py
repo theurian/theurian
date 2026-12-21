@@ -636,13 +636,17 @@ def _requires_git_objects(what: str) -> Index:
 #: four migrations, four bodies and four evidence files joined, so each of the three moved
 #: by four and ``tracked_paths`` by twelve; the two item-level counts did not move, because
 #: all four items already had more than one revision.
+#: Moved on 2026-12-21 by the ADR-0011 re-seed (#1265): one migration, one body and one
+#: evidence file joined, so each of the three moved by one and ``tracked_paths`` by three;
+#: the two item-level counts did not move, because the item already had more than one
+#: revision.
 EXPECTED_CORPUS_POPULATION: Final[Mapping[str, int]] = MappingProxyType(
     {
-        "tracked_migrations": 87,
-        "bodies": 87,
-        "evidence_files": 87,
+        "tracked_migrations": 88,
+        "bodies": 88,
+        "evidence_files": 88,
         "gitkeep_placeholders": 3,
-        "tracked_paths": 264,
+        "tracked_paths": 267,
         "distinct_items": 26,
         "multi_revision_items": 21,
     }
