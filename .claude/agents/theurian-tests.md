@@ -150,9 +150,10 @@ code H1).
   `THEURIAN_DATA_DIR`. A test once wrote into the real `~/.claude.json`; assert
   the real config is untouched when testing anything that shells out.
 - **A test reaching a health probe or a command taking `--port` passes a free
-  port** (`test_daemon.py`'s `_free_port()`), never the default: on a dev
-  machine 7419 is the resident daemon (CLAUDE.md's dev-machine section). #1265
-  probed it (fixed at `c8a4073c`); #1184 reached it through launchd.
+  port** (`daemon_session.free_port()`; the plugin hook's probe reads it from
+  `THEURIAN_PORT`), **never a fixed one**: on a dev machine 7419 may be a
+  resident daemon, and 7420 is where CLAUDE.md puts dev-time daemons. #1265
+  probed 7419 (fixed at `c8a4073c`); #1184 reached that daemon through launchd.
 - **Determinism.** If a result depends on dict order or the wall clock, pin it.
 
 ## Before you report done
