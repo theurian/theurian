@@ -749,10 +749,7 @@ def hybrid_answer(  # noqa: PLR0913 - one keyword per published tool parameter
                     visible_sensitivities=visible_sensitivities,
                     limit=limit,
                     budget_tokens=budget_tokens,
-                    # Priced on the fresh-index note, the longer one, so the reservation
-                    # never varies with `stale`, which ADR-0042 excludes from its battery.
-                    # A stale index over-reserves about 50 tokens, within the estimate's
-                    # "errs high" (`_envelope_tokens`).
+                    # Priced at fresh-index `stale` and note; `_envelope_tokens` says why.
                     reserved_tokens=_envelope_tokens(
                         project_id,
                         query,
@@ -822,8 +819,8 @@ def _response(
 ) -> dict[str, Any]:
     """The whole response, assembled in one place for both answer paths.
 
-    One function, so the envelope that :func:`_envelope_tokens` prices is
-    literally the envelope that is sent — a second construction site is how the
+    One function, so the envelope that :func:`_envelope_tokens` prices is built
+    by the code that builds the one sent — a second construction site is how the
     ``retrieval`` block came to carry different key sets on the two paths.
     """
     return {
@@ -847,7 +844,10 @@ def _envelope_tokens(project_id: str, query: str, retrieval: _Retrieval) -> int:
     be known before the results are: ``mode``, ``usedTokens`` and
     ``droppedForBudget``. Their placeholders differ from the final values by a
     few characters — under one token at four characters per token, on an estimate
-    that already errs high.
+    that already errs high. The ranked path also prices ``stale`` and its note at
+    their fresh-index values, so the reservation never varies with ``stale``, which
+    ADR-0042 excludes from its battery; that note is the longer, so a stale index
+    is over-reserved by about 50 tokens.
 
     Reserved from the budget rather than added to ``usedTokens``, which is
     published as the cost of the *results*. Changing what that number means is a
