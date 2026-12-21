@@ -207,7 +207,16 @@ def test_the_excluded_fields_and_drafting_tools_are_the_ones_adr_0042_names(
     assert len({EXCLUDED[tool] for tool in DRAFTING}) == 1
     assert set(DRAFTING) == registered_write_intent_names(server)
     assert all(f"`{tool}`" in text for tool in DRAFTING)
+    assert [field for field in COMPARED if not field.startswith("recordedEdges")] == [
+        "itemCount",
+        "itemsByStatus",
+        "integrity",
+        "count",
+        "usedTokens",
+        "truncated",
+    ]
     assert len([field for field in COMPARED if field.startswith("recordedEdges")]) == 6
+    assert "the other six `recordedEdges*` fields" in text
 
 
 @pytest.mark.parametrize(
@@ -417,9 +426,13 @@ EDGE_TYPES: Final[tuple[dict[str, str], ...]] = (
 def test_knowledge_trace_answers_alike_from_every_id(
     pair: tuple[HistoryCorpus, HistoryCorpus],
 ) -> None:
+    starts = [{"startId": item} for item in IDS] + [
+        {"startId": "src/history.py", "startType": "code", "direction": way}
+        for way in ("outgoing", "incoming", "both")
+    ]
     calls = [
-        ("knowledge.trace", {"projectId": PROJECT, "startId": item, "depth": depth, **edge})
-        for item in IDS
+        ("knowledge.trace", {"projectId": PROJECT, **start, "depth": depth, **edge})
+        for start in starts
         for depth in range(1, 5)
         for edge in EDGE_TYPES
     ]
