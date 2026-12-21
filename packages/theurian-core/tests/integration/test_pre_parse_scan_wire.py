@@ -5,6 +5,7 @@ refusals it lets through, and the session a refusal lands on.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Callable
 from pathlib import Path
@@ -12,6 +13,8 @@ from typing import Any, Final
 from unittest.mock import Mock, call
 
 import pytest
+from mcp.server.transport_security import RequestBodyLimitMiddleware
+from starlette.types import Message
 
 from theurian.application.project_service import ProjectRegistry
 from theurian.daemon import server as daemon_server
@@ -23,7 +26,7 @@ from theurian.daemon.body_scan import (
     scan,
 )
 from theurian.daemon.runner import build_server
-from theurian.daemon.server import MAX_REQUEST_BODY_BYTES
+from theurian.daemon.server import MAX_REQUEST_BODY_BYTES, PreParseScan
 from theurian.mcp.validation import (
     MAX_ENVELOPE_STRING_BYTES,
     MAX_PARAMS_NESTING,
@@ -234,6 +237,57 @@ def test_a_refused_initialize_opens_no_session(registry: ProjectRegistry, tmp_pa
     assert "mcp-session-id" not in refused.headers
     assert after_refusal == before
     assert after_acceptance == before | {accepted.headers["mcp-session-id"]}
+
+
+CHUNK: Final = 64 * 1024
+
+
+def _drive(headers_: list[tuple[bytes, bytes]], total: int) -> tuple[int, int, int]:
+    """POST ``total`` bytes to ``/mcp`` in :data:`CHUNK`-sized messages through
+    ``PreParseScan`` around the SDK's body-limit middleware, over a counting
+    ``receive``. The status, the bytes ``receive`` handed out, and its calls."""
+    handed = {"bytes": 0, "calls": 0}
+    sent: list[Message] = []
+
+    async def inner(scope: Any, receive: Any, send: Any) -> None:
+        raise AssertionError("an over-cap body reached the MCP app")
+
+    async def receive() -> dict[str, Any]:
+        handed["calls"] += 1
+        size = min(CHUNK, total - handed["bytes"])
+        handed["bytes"] += size
+        return {"type": "http.request", "body": b"a" * size, "more_body": handed["bytes"] < total}
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    app = PreParseScan(RequestBodyLimitMiddleware(inner, MAX_REQUEST_BODY_BYTES))
+    scope = {"type": "http", "method": "POST", "path": "/mcp", "headers": headers_}
+
+    asyncio.run(app(scope, receive, send))
+
+    status = next(m["status"] for m in sent if m["type"] == "http.response.start")
+    return status, handed["bytes"], handed["calls"]
+
+
+def test_a_declared_over_cap_body_reaches_the_sdk_unread() -> None:
+    """The SDK answers ``413`` from ``content-length`` alone; reading the body
+    first to scan it would spend up to the cap on a request it refuses anyway."""
+    total = MAX_REQUEST_BODY_BYTES + CHUNK
+    declared = [(b"content-length", str(total).encode())]
+
+    status, _, calls = _drive(declared, total)
+
+    assert (status, calls) == (413, 0)
+
+
+def test_a_chunked_over_cap_body_is_read_no_further_than_the_cap_plus_one_chunk() -> None:
+    """With no ``content-length`` the cap is only learned by reading, so the
+    bytes ``receive()`` hands out stay at or under the cap plus one chunk."""
+    status, read, _ = _drive([], MAX_REQUEST_BODY_BYTES + 10 * CHUNK)
+
+    assert status == 413
+    assert read <= MAX_REQUEST_BODY_BYTES + CHUNK
 
 
 def test_the_scan_answers_up_to_the_body_cap_and_the_sdks_413_past_it(
