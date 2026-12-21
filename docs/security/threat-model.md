@@ -124,9 +124,9 @@ developer workstation, one user, a repository with many contributors.
 
 Any process running as the user can `curl` the endpoint.
 
-**Controls:** bearer token, ≥256 bits, required on every request except
-`/health`; constant-time comparison; token stored 0600 in a 0700 directory and
-refused if world-readable.
+**Controls:** bearer token, ≥256 bits, required on every request except `GET`
+and `HEAD` `/health`; constant-time comparison; token stored 0600 in a 0700
+directory and refused if world-readable.
 
 **Residual risk:** a process that can already read the user's files can read the
 token. This raises the bar from "any script" to "already has filesystem access";
@@ -1430,12 +1430,27 @@ how big it is:
   657.0 MiB (26.28x) on 3.14.10, Python heap (`tracemalloc`), at `1dd1430a` and
   at `core-v0.6.0` alike. No pre-parse node bound exists yet for a test to hold
   this against; the issue owns it.
+  **Amended 2026-12-19 (#1256, #1257): the bound exists now.** The pre-parse
+  scan below refuses that body before the parse, at 0.1 MiB, and holds what
+  reaches the parse to 201,024 opening braces and brackets, commas and
+  strings: 99,990 `{}` in
+  `params.arguments.query`, 300,096 wire bytes, peak at 13.7 MiB (47.9x) on
+  CPython 3.13.18 and 14.4 MiB (50.3x) on 3.14.10.
   **Corrected 2026-12-19 (#1042 c3): this bullet's 1x, 3x or 5x is what the
   bodies first measured showed, not a rule.** One large string leaf in
   `params.arguments.query` of ASCII filler then one U+00E9 parses at 2.0x on
   CPython 3.13.18 and 1.0x on 3.14.10. What `test_request_memory_model.py`'s
   `PARSE_TERM` pins on each interpreter is item 2 of ADR-0031 Amendment 1's
   addendum of that date.
+  **Amended 2026-12-19 (#1256): "set by the body's widest code point" is false
+  too.** ASCII filler then one U+1F600 parses at 5.0x on CPython 3.13 and 4.0x
+  on 3.14, and ASCII filler then one U+0600 then one U+1F600 at 6.0x on both:
+  the same widest code point, two multiples. `PARSE_TERM` records both, and
+  `test_request_memory_model.py::test_the_parse_term_is_the_multiple_of_the_wire_bytes_the_model_records`
+  holds each to within 0.5 at about a million wire bytes on the running
+  interpreter. A body of many small values pays per-object overhead instead
+  (the note above), and the 2026-07-28 path's `json.loads` first decodes the
+  whole body (the per-path rows below).
 - **`jsonschema`'s message construction — on refusal paths only.** *Most*
   keywords build their message with `{instance!r}` — including every constraint
   the published schemas apply to a string field that a large value can fail
@@ -1493,6 +1508,16 @@ shapes in `params.arguments.query`, measured on both interpreters on 2026-12-16
 at `39425e32`, stand in for the sweep, worst over-prediction −14.86x on 3.13.18
 and −14.85x on 3.14.10. Neither a body of many small values nor a large leaf at
 another request position is among those 15 shapes.
+**Amended 2026-12-19 (#1256, #1257):** both bodies are refused before the parse
+now, at 0.1 MiB. The paragraph's opening, "Read it as an upper bound, not as a
+prediction", and its "Outside that set it over-predicts" hold no wider than the
+clause the note above confines: one large string leaf in
+`params.arguments.query`, on the SDK's default parse path. A body of many small
+values is outside that set too, and there the expression under-predicts: 99,990
+`{}` in `params.arguments.query`, 300,096 wire bytes, peak at 13.7 MiB (47.9x)
+on CPython 3.13.18 and 14.4 MiB (50.3x) on 3.14.10, where it gives about 3x
+with the recorded 1x parse term. It has no term for the 2026-07-28 path's
+decode of the whole body, and that path's rows, recorded below, reach 11.00x.
 
 Three path families follow, and they are the honest unit of this record.
 **(i) Charge-refused shapes** meet `_unbounded` before `iter_errors` is ever
@@ -1565,6 +1590,201 @@ one large leaf in `params.name` or the JSON-RPC `id`, each peak above that
 request positions
 ([#1256](https://github.com/theurian/theurian/issues/1256),
 [#1257](https://github.com/theurian/theurian/issues/1257)).
+**Amended 2026-12-19 (#1256, #1257):** those bodies are refused before the
+parse now, at 0.1 MiB. The ~200 MiB above prices a request whose render term is
+at its bound; it is not a per-request ceiling on either transport path. The rows
+recorded next reach 200.07 MiB on the default path with no render term at all,
+and 275.07 MiB on the 2026-07-28 path. What this decision accepts is the render
+term, at the bound above.
+
+**Since 2026-12-19 a request body is bounded before the SDK parses it, and what
+a request costs is recorded per transport path
+([#1256](https://github.com/theurian/theurian/issues/1256),
+[#1257](https://github.com/theurian/theurian/issues/1257); ADR-0031
+Amendment 2).** The SDK parses the body as written before any of this daemon's
+MCP middleware runs, building every object it describes, and `_unbounded` counts
+only `params.arguments`, so none of the limits above bounded the parse.
+`daemon/body_scan.py`'s `scan`, run by `daemon/server.py`'s `PreParseScan`
+inside `BearerAuthMiddleware`, now reads the raw bytes of every POST the router
+hands to the MCP mount, which is every request that can reach either SDK parse,
+when the body fits within `MAX_REQUEST_BODY_BYTES`. The middleware exempts only
+`GET` and `HEAD` whose decoded `scope["path"]` is exactly `/health` (not
+`URL.path`), so each such POST carries the token, and the scan reads no
+unauthenticated body. **Recorded 2026-12-19:** Starlette's `BaseHTTPMiddleware`,
+and so `BearerAuthMiddleware`, passes a scope that is not `http` through
+unauthenticated. Core declares no websocket implementation: `[daemon]` pins
+`uvicorn==0.56.0` without its `standard` extra, and neither `websockets` nor
+`wsproto` is in `uv.lock`, so uvicorn cannot deliver a websocket scope in the
+dependency set Core declares; PR #1261's round-three security review drove a
+websocket scope into the app directly, and it closed with 0 messages read and 0
+scans. Installing either implementation re-opens this family. Before the parse,
+it refuses a body holding a NUL byte, more than 201,024 opening braces and
+brackets, commas and strings together (`2 × MAX_PARAMS_NODES + 1024`), nesting
+deeper than 34 (`MAX_PARAMS_NESTING + 2`), or a string longer than 65,536 wire
+bytes (`MAX_ENVELOPE_STRING_BYTES`) outside `params.arguments`. The scan reads
+the body differently from both parsers, `pydantic_core.from_json` and
+`json.loads`, in two ways: it compares key bytes raw where they decode a key's
+escapes, and it counts members as written where they keep only the last of
+duplicate keys, at any depth. Any scan limit that lands somewhere `_unbounded`
+never counts, outside the `params.arguments` the parse keeps or where the two
+readings differ, refuses a body 0.6.0 served, including a key repeated until the
+body passes 201,024, an `arguments` or a `params` nested past 34 that a later,
+ordinary one replaces, an escaped spelling of `params` or `arguments`, whose
+strings meet the 65,536-byte limit although the parse decodes it to the same
+key, and the envelope limits themselves. Separately, a string the parse drops,
+because a later duplicate key replaces it or a member that holds it, is built
+and never charged, the first of the cases the mechanism paragraph below names.
+Measured at `8e8962f6`, a branch commit of PR #1264, with the round-four code
+reviewer's `nest_dup.py`, `inner_dup.py` and `deep_dup.py` and this record's
+own driver: the nested duplicate `arguments` and the nested duplicate `params`
+each got `NESTING_REFUSAL` while both parsers kept the ordinary one and
+`_unbounded` admitted it; a 1 MiB `query` followed by `"query":"q"`, a 1 MiB
+`x.y` followed by `"y":1`, and a 1 MiB string in a `params` a later ordinary
+one replaces each passed the scan, and the parse kept only the later value. At
+`9ffd0564`, a branch commit of PR #1264, the round-five code reviewer's
+`probe.py` sent a 70,000-byte `body` under `arguments` with its final `s`
+written as a `\u` escape: it got `STRING_REFUSAL`, where the plain spelling
+passed and both parsers produced the same request from either. The refusal is
+HTTP 400 with JSON-RPC `id: null` and names only the limit:
+`test_pre_parse_scan_wire.py::test_a_refusal_is_byte_identical_across_positions_and_echoes_nothing`
+posts each limit's body at four or five positions and holds one response body
+across them, without the sentinel each body carries.
+
+**The scan has no path predicate, by decision.** A refused body sent to a path
+the mount matches but no route serves, such as `/nope`, gets the scan's 400
+rather than the SDK app's router's 404. That discloses nothing, its buffering
+is bounded by the same cap, and a guard with no path predicate cannot disagree
+with the router about which path a request is for. A path the mount does not
+match gets `build_app`'s own router's 404 unscanned, and neither `PreParseScan`
+nor the SDK app sees it: the mount's pattern is `^/(?P<path>.*)$`, so a path
+without a leading `/` matches nothing, and since Python's `.` does not match a
+line feed, neither does a decoded path holding one before its end. At
+`26ec375c`, a branch commit of PR #1264, an authenticated body the scan refuses
+got 404 at `/a%0Ab` with no call to `scan`, and the scan's 400 at `/nope`,
+`/mcp%0A` and `/health%0A`. Called at the ASGI level with the token, at
+`89406ba2`, a branch commit of PR #1264, the paths `foo`, `*` and `/a\nb` each
+got 404 with no call to `PreParseScan`. An earlier revision on PR #1261's branch
+scanned only a path
+equal to `/mcp`, and Starlette's `^/mcp$` also matches `/mcp\n`, so
+`POST /mcp%0A` reached the parse unscanned, at 650–678 MiB over uvicorn as the
+second-round code reviewer's `uvicorn_path_peak.py` measured it. A non-empty ASGI `root_path`, which only the
+operator sets, was a second face of the same predicate. Deleting the predicate
+closes both; the `root_path` face, being operator-only, is graded LOW.
+
+**Recorded 2026-12-19: a HIGH that PR #1261 introduced and fixed before it
+merged.** `BearerAuthMiddleware` exempted `/health` by path, for every method,
+and the router hands a POST there to the catch-all mount, so `PreParseScan` read
+its body up to the cap with no token. At `20a8152b`, a branch commit of PR #1261,
+an unauthenticated POST to `/health` holding a NUL byte got the scan's 400, and
+one carrying a `ping` was scanned and then answered 404, while `PreParseScan`'s
+docstring said no unauthenticated body is read. The defect came in with the
+pull request's first commit, was found by the theurian-docs pass while measuring
+for this record, and was graded HIGH. Round one's security review had measured
+an unauthenticated body on `/mcp` only. The exemption is now `GET` or `HEAD` and
+a decoded `scope["path"]` exactly `/health` (not `URL.path`): where its path
+test and the router's disagree, the request needs the token, so a mismatch
+refuses more and never admits more.
+`test_request_memory_model.py::test_a_refused_body_is_refused_on_every_path_the_router_might_route`
+posts an at-cap body the scan refuses to `/health` without the token and asserts
+401 and no call to `scan`; its other two arms post it with the token to
+`/mcp%0A` and to `/nope`, a path the mount matches but no route serves, and
+assert the scan's 400.
+
+The SDK parses on two paths. By default it calls `pydantic_core.from_json` on
+the bytes. For a request carrying `MCP-Protocol-Version: 2026-07-28` it calls
+`json.loads` (`mcp/server/_streamable_http_modern.py`), which first decodes the
+whole body into one `str` at the width of its widest code point. Each row below
+is one POST at the 26,214,400-byte cap through `build_server` and an in-process
+`TestClient`, `tracemalloc` over the whole request, one fresh process per row,
+CPython 3.13.18 / 3.14.10, on 2026-12-19. The 200.07 MiB and 2026-07-28 rows
+were measured at `20a8152b`, a branch commit of PR #1261, and the others at
+`75b9175a`, a branch commit of PR #1261 with the same production code:
+
+| Path | Body | Peak | Answer |
+| :-- | :-- | --: | :-- |
+| default | each of the five bodies #1256 and #1257 report | 0.1 / 0.1 MiB | refused before the parse |
+| default | one string of ASCII, or of U+007F filler and one U+1F600, as `jsonrpc`, `id`, `method`, `params.name`, `params._meta.x` or a top-level member | 0.1 / 0.1 MiB | refused before the parse |
+| default | one ASCII string as `params.arguments.query` or `.projectId` | 75.1 / 75.2 MiB | refused after the parse, by the render budget |
+| default | U+007F filler and one U+1F600, at those two positions | 175.1 / 150.2 MiB | refused after the parse, by the render budget |
+| default | ASCII or U+007F filler, one U+0600, one U+1F600, as `params.arguments.query` | 200.07 / 200.07 MiB | refused after the parse, by the render budget |
+| default | 399 strings of U+007F filler and one U+1F600, each exactly 65,536 bytes, in one top-level member | 149.8 / 149.8 MiB | admitted |
+| 2026-07-28 | ASCII filler and one U+1F600, as `params.arguments.query` | 250.07 / 250.08 MiB | admitted by the scan; refused by the SDK's envelope check |
+| 2026-07-28 | one U+1F600, an escaped newline, then ASCII filler, the same position | 275.07 / 275.07 MiB | admitted by the scan; refused by the SDK's envelope check |
+| 2026-07-28 | 399 strings in `params._meta`, each one U+1F600 then ASCII filler, within 65,536 bytes | 249.49 / 249.49 MiB | admitted by the scan; refused by the SDK's envelope check |
+
+The 2026-07-28 rows measure one population: a request that stops at that path's
+envelope check after `json.loads`, its bodies carrying none of the `_meta` keys
+the path requires, so the SDK answers each with `-32602`, and its peak is taken
+inside `json.loads`. A fully formed 2026-07-28 request that reaches dispatch was
+not measured; it is a deferred claim on PR #1261, bounded by the body cap and
+`_unbounded`. The drivers are not in the tree: #1257's `leaf_where.py` for the
+position rows and the U+0600 row, PR #1261's implementer's `body_peak.py` for
+the 399-string row, and PR #1261's first-round adversarial reviewer's
+`adv_era_leaf.py` (`modern`, with `ascii_astral`, `astral_escape_ascii` and
+`env_strings_astral`) for the 2026-07-28 rows. Over uvicorn on 127.0.0.1:7420
+rather than in process, on the default path and CPython 3.13, PR #1261's
+implementer's `real_http.py` measured four of the five bodies (`F1_query`,
+`F2_toplevel`, `F4_name`, `F5_id`) at 50.4 MiB, against 602.2–658.3 MiB at
+`b9c4c08d`, and U+007F filler and one U+1F600 as `params.arguments.query`
+(`query_del_astral`) at 177.3 MiB, as before the scan; the mixed body was not
+run over uvicorn.
+
+**What bounds those rows is a mechanism, and no one ceiling is recorded over
+it.** No body reaches either parse past the token, nesting or envelope-string
+limits, or holding a NUL byte. What reaches it holds at most 201,024 opening
+braces and brackets, commas and strings (99,990 `{}` in
+`params.arguments.query` peak at 13.7 / 14.4 MiB), strings outside
+`params.arguments` of at most 65,536 bytes each, and strings inside it. A
+string the parse builds is charged only if its request reaches `_unbounded`;
+one whose request never reaches it is built and never charged, at the cost of
+one `arguments` leaf, within the recorded rows. That includes a string the parse
+drops because a later duplicate key replaces it or a member that holds it, and
+every string under a method other than `tools/call`, a non-string `name` or a
+non-object `arguments` (`mcp/middleware.py`'s `_refusal` returns before
+`validate`), a tool this daemon does not publish (`InputSchemaSet.validate`
+refuses it before `_unbounded`), or a 2026-07-28 request the SDK's envelope
+check refuses after the parse. At `9ffd0564`, a branch commit of PR #1264, the
+round-five code reviewer's `probe.py` put a 1 MiB `arguments.query` under
+`prompts/get`, under a `name` of `1`, and as an `arguments` array: each passed
+the scan and was built with no call to `_unbounded`, where the same string in a
+`knowledge.search` call made one. At `8e8962f6`, a branch commit of PR #1264,
+the same string sent to tool `nope` got the unknown-tool refusal with none. On
+the default path the largest row is one string inside `params.arguments`: the
+transport's two copies and a 6.00x parse (ADR-0031 Amendment 1, item 3 of the
+2026-12-19 addendum). On the 2026-07-28 path, `json.loads`'s decode of the whole body is
+about 4x the wire bytes once one astral character sits anywhere in it, and the
+strings built from it are as wide again, with `_PyUnicodeWriter`'s 25%
+over-allocation for a string holding an escape: the three 2026-07-28 rows read
+10.00x, 11.00x and 10.00x. Each term grows with the body cap. Of the rows
+above, a test holds only the five #1256 and #1257 bodies:
+`test_request_memory_model.py::test_a_face_of_1256_or_1257_is_refused_before_the_parse_under_the_ceiling`
+posts each at the cap on the default path and holds it to the scan's refusal and
+a peak of at most 200.1 MiB, a bound for those five bodies and no others. The
+one test posting on the 2026-07-28 path is
+`test_request_memory_model.py::test_a_utf16_or_utf32_body_is_refused_before_it_is_decoded`,
+whose UTF-16 and UTF-32 bodies the scan refuses for their NUL bytes, at a peak
+it holds to 1 MiB. That the five bodies meet the same refusal on that path
+follows from the scan running before the SDK chooses a path, read from
+`PreParseScan`'s mount and not asserted.
+
+**Recorded 2026-12-19: the 2026-07-28 path's per-request cost was not recorded
+before this paragraph.** No figure in this entry or in ADR-0031 names that path
+or `json.loads`. It is a pre-existing cost, since `mcp` 2.3.0, which Core 0.6.0
+pins, serves the path. Measured for the population above, and bounded by the
+body cap, it was graded LOW on PR #1261's first review round.
+
+**Accepted residual: strings outside `params.arguments` are bounded one at a
+time, not in total.** Two bodies at the cap measure it, and the scan passes
+both. On the default path, a top-level array of 399 strings, each U+007F filler
+and one U+1F600 at exactly 65,536 bytes, 26,150,195 wire bytes in all
+(`body_peak.py`, `strings_outside`), peaks at 149.8 MiB and is admitted. On the
+2026-07-28 path, 399 strings in `params._meta`, each one U+1F600 then ASCII
+filler at 65,528 bytes, 26,149,291 wire bytes in all (`adv_era_leaf.py`,
+`env_strings_astral`), peak at 249.49 MiB and stop at that path's envelope
+check. It is accepted for this entry's
+reasons above: the surface is loopback-bound and bearer-authenticated, nothing
+about the cost discloses content, and the number of concurrent arrivals that
+multiplies it is the deferral recorded above.
 
 **The MCP SDK parses each message's caller-supplied trace context before
 Theurian's input validation runs
@@ -1580,7 +1800,14 @@ Only a bearer-token holder reaches it: `BearerAuthMiddleware` checks every HTTP
 request to the Starlette app (`daemon/server.py::build_app`) and exempts only
 `/health` ([#690](https://github.com/theurian/theurian/issues/690)), where POST,
 PUT and DELETE answer 404 with no `extract` call (measured 2026-12-03, not
-pinned). The `/mcp` side is pinned by
+pinned). **Amended 2026-12-19 (#1256, #1257):** the middleware now exempts
+only `GET` and `HEAD` whose decoded `scope["path"]` is exactly `/health` (not
+`URL.path`), so POST, PUT and DELETE there
+need the token like any other request and get 401 without it, before the SDK
+and so before any `extract` call.
+`test_request_memory_model.py::test_a_refused_body_is_refused_on_every_path_the_router_might_route`
+holds an unauthenticated POST to `/health` at 401 with no call to the pre-parse
+scan; PUT and DELETE are not driven. The `/mcp` side is pinned by
 `packages/theurian-core/tests/integration/test_daemon.py::test_an_unauthenticated_request_never_reaches_the_sdk_trace_context_parse`:
 an `initialize` carrying `_meta` gets 401 and zero `extract` calls with no token
 and with a wrong one, and 200 and one call, carrying the sent `traceparent`, with
