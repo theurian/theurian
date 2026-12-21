@@ -191,18 +191,18 @@ def test_a_missing_ancestor_is_never_named_unsearchable(
     assert _ls_arguments(remedy) == [[str(plist.parent)]]
 
 
-@pytest.mark.skipif(_CANNOT_BE_REFUSED_BY_A_MODE, reason="root is never refused by a mode")
 @pytest.mark.parametrize("command", ["setup", "doctor", "uninstall"])
 def test_a_working_directory_the_os_cannot_report_gets_a_cd_cure_not_doctor(
     sandbox: Path, monkeypatch: pytest.MonkeyPatch, command: str
 ) -> None:
-    """``os.getcwd()`` raises with no filename, and `theurian doctor` shares that probe."""
-    above = sandbox / "above"
-    (above / "below").mkdir(parents=True)
-    monkeypatch.chdir(above / "below")
+    """A filename-less ``getcwd`` error, injected: Linux reports a cwd under a sealed parent."""
 
-    with _unsearchable(above):
-        document = _refused(command)
+    def getcwd() -> str:
+        raise PermissionError(errno.EACCES, "Permission denied")
+
+    monkeypatch.setattr(os, "getcwd", getcwd)
+
+    document = _refused(command)
 
     assert re.search(r"`cd` to a directory you can read", document["remedy"])
     assert "once the cause is resolved" not in document["remedy"]
