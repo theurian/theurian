@@ -152,7 +152,7 @@ code H1).
 - **A test reaching a health probe or a command taking `--port` passes a free
   port** (`test_daemon.py`'s `_free_port()`), never the default: on a dev
   machine 7419 is the resident daemon (CLAUDE.md's dev-machine section). #1265
-  probed it (fixed in its commit `99aca958`); #1184 reached it through launchd.
+  probed it (fixed at `c8a4073c`); #1184 reached it through launchd.
 - **Determinism.** If a result depends on dict order or the wall clock, pin it.
 
 ## Before you report done
