@@ -319,7 +319,7 @@ def test_uninstall_names_a_refusing_ancestor_link_as_spelled_never_its_target(
     """A home below a link into a sealed directory: the link is the component the user can fix.
 
     Before #1263 round two the walk stopped at the link's parent and named
-    ``lnk/home``, or raised; the target is text the link's author chose.
+    ``lnk/home``; the target is text the link's author chose.
     """
     locked = sandbox / "sealed-ZQ"
     (locked / "TARGETMARK" / "home").mkdir(parents=True)
