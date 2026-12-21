@@ -366,7 +366,8 @@ _OPERATIONS: Final = json.loads(
     )
 )["$defs"]
 
-#: Every leg that builds H or E: strict, and only on the build's refusal (D2c lands the field).
+#: The strict xfail for a leg that builds H or E: only the build's refusal satisfies it,
+#: until the schema admits the field (D2c).
 UNTIL_THE_FIELD: Final = pytest.mark.xfail(
     not all(
         "historyDisclosure" in _OPERATIONS[op]["properties"]

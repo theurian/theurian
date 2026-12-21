@@ -114,7 +114,7 @@ def _leaves(node: Any) -> list[Any]:
 
 
 def _dates(node: Any) -> set[datetime]:
-    """Every timestamp ``node`` carries, under whatever field name D2c gives it."""
+    """Every ISO 8601 leaf ``node`` carries, whatever field D2c names it."""
     found = set()
     for leaf in _leaves(node):
         with contextlib.suppress(TypeError, ValueError):
@@ -140,8 +140,9 @@ OPT_IN_CALLS: Final[list[Call]] = [
 def corpora(
     tmp_path_factory: pytest.TempPathFactory,
 ) -> tuple[HistoryCorpus, HistoryCorpus, HistoryCorpus]:
-    """(H, E, H⁻). An opt-in serving nothing passes every equality on them, so each
-    leg here holds only once the opt-in serves A and B (check 3)."""
+    """(H, E, H⁻), asserting check 3's positive half first: with the field admitted and no
+    opt-in, the equalities between them held (measured), so a leg on them fails until
+    the opt-in serves A and B."""
     base = tmp_path_factory.mktemp("opt-in")
     built = (
         build_declared_corpus(base / "h", withheld=True),
@@ -158,7 +159,7 @@ def corpora(
 def opted(
     corpora: tuple[HistoryCorpus, HistoryCorpus, HistoryCorpus],
 ) -> tuple[dict[str, str], dict[str, str]]:
-    """Check 2's answers on (H, E); module-scoped, so the clock is fixed here too."""
+    """Check 2's answers on (H, E), under the fixed clock."""
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(tools, "datetime", _Frozen)
         return _answers(corpora[0], OPT_IN_CALLS), _answers(corpora[1], OPT_IN_CALLS)
@@ -235,16 +236,17 @@ def test_check_2_every_opt_in_call_answers_alike_on_h_and_e(
 
 
 #: Decision 4's labels: status, the one successor the call admits, and the dates of the
-#: current revision and of the live declaration (A's revision is step 2's; both
-#: declarations are step 4's).
+#: current revision and of the live declaration (A's revision is step 2's; B's revision
+#: and both declarations are step 4's).
 LABELS: Final = {A: ("deprecated", B, {_on(2), _on(4)}), B: ("superseded", C, {_on(4)})}
 
 
 def test_check_3_the_opt_in_serves_a_and_b_labelled_and_the_default_serves_neither(
     corpora: tuple[HistoryCorpus, HistoryCorpus, HistoryCorpus],
 ) -> None:
-    """A successor label is read off ``knowledge.trace``'s nodes: on ``knowledge.get`` the
-    successor's id is in ``relations`` whether or not a label names it."""
+    """The successor label is read off ``knowledge.trace``'s nodes alone: decision 2.2 makes
+    a history row a visible endpoint of its ``supersedes`` relations, so the successor's id
+    reaches ``knowledge.get``'s ``relations`` with or without a label."""
     for corpus in corpora[:2]:
         *got, traced = (
             json.loads(answer)
@@ -252,7 +254,9 @@ def test_check_3_the_opt_in_serves_a_and_b_labelled_and_the_default_serves_neith
                 corpus, [*(_opted(_get(item)) for item in LABELS), _opted(_trace(C, 2))]
             ).values()
         )
-        default = _answers(corpus, [*(_get(item) for item in LABELS), _trace(C, 2)])
+        *refusals, untraced = _answers(
+            corpus, [*(_get(item) for item in LABELS), _trace(C, 2)]
+        ).values()
         nodes = {node["nodeId"]: node for node in traced["nodes"]}
 
         assert [(item["status"], item["revisionId"], _dates(item)) for item in got] == [
@@ -262,11 +266,8 @@ def test_check_3_the_opt_in_serves_a_and_b_labelled_and_the_default_serves_neith
             (_ids(nodes[item]), status in _leaves(nodes[item]), _dates(nodes[item]))
             for item, (status, _, _) in LABELS.items()
         ] == [({item, successor}, True, dates) for item, (_, successor, dates) in LABELS.items()]
-        assert _refused(default, "itemId") == set(LABELS)
-        assert not _ids(json.loads(default[f"knowledge.trace {json.dumps(_trace(C, 2)[1])}"])) & {
-            A,
-            B,
-        }
+        assert [answer.startswith("refused: ") for answer in refusals] == [True] * len(LABELS)
+        assert not _ids(json.loads(untraced)["nodes"]) & set(LABELS)
 
 
 # -- check 4: read discipline ----------------------------------------------------
@@ -314,7 +315,8 @@ def test_check_6_a_walk_reads_no_row_past_the_relations_of_the_rows_it_visits(
     start: str,
     limit: int | None,
 ) -> None:
-    """Both walks visit ``start`` and B; under a limit of 1, A's head C lies past it."""
+    """The bound counts ``start`` and B as visited; under a limit of 1, A's head C lies
+    past the limit."""
     if limit is not None:
         monkeypatch.setattr(WALK_LIMIT, limit)
 
@@ -329,8 +331,7 @@ def test_check_6_a_supersedes_cycle_ends_the_walk_within_its_rows_relations(
     fresh: HistoryCorpus, reads: Counter[tuple[str, str]]
 ) -> None:
     """A state built before INV-6's enforcement may hold a cycle, so it is written to the
-    state directly: no apply admits one. SIDEWAYS lists BARE, the cycle, ahead of its
-    head C, so a walk that does not end the cycle never reaches C."""
+    state directly: ``migrate apply`` refuses this one (measured)."""
     with write_transaction(fresh.database, fresh.root.parent / "write.lock") as connection:
         writer = SqliteWriter(connection)
         for source, target in ((BARE, SIDEWAYS), (SIDEWAYS, BARE), (C, SIDEWAYS)):
@@ -343,6 +344,8 @@ def test_check_6_a_supersedes_cycle_ends_the_walk_within_its_rows_relations(
                     BUILT_AT,
                 )
             )
+    successors = [far for kind, far in _listed(fresh.database, SIDEWAYS) if kind == "superseded_by"]
+    assert successors == [BARE, C], "the cycle lists ahead of the head"
     reads.clear()
 
     [answer] = _answers(fresh, [_opted(_get(BARE))]).values()
@@ -448,9 +451,10 @@ def _accept_a_drafted_declaration(corpus: HistoryCorpus, item: str) -> tuple[int
 def test_check_9_accept_under_block_refuses_a_declaration_over_a_planted_body_or_note(
     fresh: HistoryCorpus,
 ) -> None:
-    """A ``deprecateItem`` lands no body, so only decision 3.7's scan of the body it covers
-    and of its item's ``supersedes`` notes can refuse it: BARE's body is planted, the
-    first admitted (k) row's one note is, and the second's are not."""
+    """Decision 3.7's scan of the body a ``deprecateItem`` covers and of its item's
+    ``supersedes`` notes: today's ``accept`` accepted all three (measured with the field
+    admitted). BARE's body is planted, one of the first admitted (k) row's notes is, and
+    nothing of the second's is."""
     noted, clean = ADMITTED_K[:2]
     apply_step(fresh, 7, lambda s: s.relate(C, S, noted))
     (fresh.root / ".theurian/config.yaml").write_text("security:\n  secretScan: block\n")
@@ -469,8 +473,9 @@ def test_row_j_spends_no_walk_limit_on_the_withheld_successors_listed_first(
     monkeypatch: pytest.MonkeyPatch,
     limit: int,
 ) -> None:
-    """AC5: a limit counting the N withheld successors listed ahead of C stops B short of
-    its head on H alone, for any L ≤ N; A's head is two steps away."""
+    """AC5, for every L ≤ N: B's N withheld successors list ahead of C (D2b-2's
+    ``test_row_j_lists_ahead_of_bs_successor_and_row_k_interleaves_the_admitted_set``),
+    and A's head is two steps away."""
     monkeypatch.setattr(WALK_LIMIT, limit)
 
     answers = _alike(corpora[:2], [_opted(_get(A)), _opted(_get(B)), _opted(_trace(B, 1))])
