@@ -3159,8 +3159,9 @@ def _link_cure(path: Path) -> str:
 def _refused_component(path: Path) -> str:
     """Name the component of ``path`` the OS refused, judged by the path's own spelling.
 
-    The walk examines every lexical prefix in order and names the first that is
-    unsearchable or whose classification the OS refuses. Nothing here resolves a
+    The walk examines every ancestor in order and names the first that is
+    unsearchable or whose classification the OS refuses; a leaf whose
+    classification the OS refuses gets its directory's cure. Nothing here resolves a
     link: the target of a link is text its author chose, and echoing it would
     hand that text to whoever reads the refusal. A link is therefore described
     by the path the user gave. Never raises: it runs on an error path.
@@ -3210,7 +3211,7 @@ def _fail_an_os_refusal(  # noqa: PLR0913 - the two refusal modes are keyword-on
     write refusal. For EACCES/EPERM the cure names the component
     ``_refused_component`` finds; any other errno gets ``ls -ld`` and no cure. An
     error naming no path gets ``no_path_cure`` if the caller knows a cause, else
-    ``theurian doctor``: a caller whose probe doctor shares must supply one.
+    ``theurian doctor``: a caller whose probe doctor would refuse the same way must supply one.
     ``redact`` keeps every path out of the output, for ``doctor --report``.
     """
     message = f"{failure} ({type(exc).__name__})."
