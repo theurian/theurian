@@ -136,8 +136,11 @@ tomorrow joins them by existing.
   registered tool. Its module docstring states the relation and what it excludes:
   the closure axis, which no derived schema carries; value-domain tightening,
   which is the published file's purpose; and `snapshotId`, `agentId` and
-  `taskId`, which the shared context publishes and no handler in this build reads
-  ([#665](https://github.com/theurian/theurian/issues/665)).
+  `taskId`, which the shared context publishes and at least one handler leaves
+  unread ([#665](https://github.com/theurian/theurian/issues/665)). No handler in
+  this build reads `snapshotId`; `knowledge.proposeChange`,
+  `knowledge.generateMigrationDraft` and `review.generateKnowledgeCandidate` read
+  `agentId` and `taskId`, only to check them against `evidence`.
 - `test_schemas.py::test_object_schemas_reject_unknown_properties` holds the
   closure keyword, parametrized over every schema in this tree — for an input
   schema that is `unevaluatedProperties: false`, and for a response schema it is

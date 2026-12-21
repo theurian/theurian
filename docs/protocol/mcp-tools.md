@@ -59,15 +59,20 @@ another agent's project ([ADR-0002](../adr/0002-single-local-daemon-over-streama
 `snapshotId` back as a request pin is designed behavior, not implemented in the
 current MCP tools.
 
-`agentId` and `taskId` are designed proposal provenance fields. Theurian does
-not authenticate agents, and no MCP proposal tool accepts them today.
+`agentId` and `taskId` are proposal provenance fields. Theurian does not
+authenticate agents. `knowledge.proposeChange`, `knowledge.generateMigrationDraft`
+and `review.generateKnowledgeCandidate` require both inside their `evidence`
+object, and that pair is what reaches the proposal's evidence record.
 
-**All three optional fields are *admitted* by the published input schemas and
-read by nothing.** They belong to the shared context every project-scoped tool
-references, so a call that sets `snapshotId`, `agentId` or `taskId` passes
-validation and is then answered exactly as if it had not set it — no refusal, no
-signal. Which of the two cures that gets, implementing them or withdrawing them
-from the contract, is
+**All three optional fields are *admitted* by the published input schemas, and
+no handler reads `snapshotId`.** They belong to the shared context every
+project-scoped tool references. Those three proposal tools read a top-level
+`agentId` or `taskId` only to compare it with `evidence`: a value that
+disagrees is refused, and one that agrees changes nothing. Every other
+project-scoped tool reads none of the three, so a call to one of them that sets
+`snapshotId`, `agentId` or `taskId` passes validation and is then answered
+exactly as if it had not set it — no refusal, no signal. Which of the two cures
+that gets, implementing them or withdrawing them from the contract, is
 [#665](https://github.com/theurian/theurian/issues/665).
 
 Schema: [`tool-context.schema.json`](https://github.com/theurian/theurian/blob/main/schemas/mcp/tool-context.schema.json).
