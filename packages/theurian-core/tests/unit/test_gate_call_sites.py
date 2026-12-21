@@ -633,6 +633,41 @@ def test_every_status_gate_site_is_classified_as_writer_or_reader() -> None:
     )
 
 
+#: Direct readers of ``SURFACEABLE_STATUSES`` outside ``may_surface`` (#842), by class. The
+#: canonical-derived writers are held by ``STATUS_GATE_WRITER_SITES``, not here.
+SURFACEABLE_READ_ONLY_SITES = {
+    ("cli/index_commands.py", "_indexable_items"),
+    ("infrastructure/sqlite/store.py", "SqliteCanonicalStore.count_surfaceable_by_status"),
+    ("infrastructure/sqlite/store.py", "SqliteCanonicalStore.count_surfaceable_items"),
+}
+#: Writes ``project_integrity.expected_surfaceable_count``, recomputed only by ``migrate apply``.
+SURFACEABLE_PERSISTED_SITES = {
+    ("infrastructure/sqlite/store.py", "SqliteWriter.record_expected_surfaceable_count"),
+}
+SURFACEABLE_DIRECT_READERS = SURFACEABLE_READ_ONLY_SITES | SURFACEABLE_PERSISTED_SITES
+
+
+def test_every_direct_reader_of_the_surfaceable_set_is_classified() -> None:
+    """A reader that bypasses ``may_surface`` re-decides the gate's population (#842).
+
+    A persisted member stores its answer, so a change to the set leaves the stored
+    value stale until whatever recomputes it runs.
+    """
+    sites = set(_sites_reaching("SURFACEABLE_STATUSES"))
+
+    assert sites == SURFACEABLE_DIRECT_READERS, (
+        f"unclassified direct readers of SURFACEABLE_STATUSES: "
+        f"{sorted(sites - SURFACEABLE_DIRECT_READERS)}; classified but not a reader: "
+        f"{sorted(SURFACEABLE_DIRECT_READERS - sites)}. Classify each site as read-only or "
+        f"persisted in SURFACEABLE_READ_ONLY_SITES / SURFACEABLE_PERSISTED_SITES; a "
+        f"persisted site must also name what recomputes its stored value."
+    )
+    assert not SURFACEABLE_READ_ONLY_SITES & SURFACEABLE_PERSISTED_SITES, (
+        f"classified as both read-only and persisted: "
+        f"{sorted(SURFACEABLE_READ_ONLY_SITES & SURFACEABLE_PERSISTED_SITES)}"
+    )
+
+
 # -- The scope filter: its axes are the axes the documents publish ------------
 
 #: The shipped WHERE-clause filter (#63) and the two documents that claim to

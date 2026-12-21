@@ -462,6 +462,43 @@ support), slice 1d-2, discharging point 8 as amended, all in
   `test_a_looping_link_at_the_token_name_is_refused_as_a_link` holds the same
   for a self-loop, through `get` alone.
 
+Landed in [#1169](https://github.com/theurian/theurian/issues/1169), discharging
+point 8 for a blank stored token:
+
+- Ruled on #1169 on 2026-12-16: a stored token whose body is empty or
+  whitespace is refused by both routes that mint a token unasked, the daemon's
+  `ensure_token` and setup's `token` step, and neither mints over it. The
+  reason, as ruled: "A blank file is a stored token that is corrupt, not an
+  absent one, so `get` returns `''` rather than `None`. If both routes minted,
+  the regeneration rule would be false by design." `ensure_token` read `''` as
+  absent and minted over it, which `test_ensure_token_never_regenerates` could
+  not see, since it re-reads a token `ensure_token` minted; it now raises
+  `BlankTokenError`, whose remedy is to run `theurian auth rotate` or restore
+  the file. Under the installed service a blank token keeps the daemon down:
+  launchd's `KeepAlive` and systemd's `Restart=on-failure` relaunch the failed
+  start, and each relaunch refuses again while the file stays blank.
+  `tests/blank_token_bodies.py::BLANK_TOKEN_BODIES` holds the bodies that the
+  first two `test_daemon.py` pins and the setup pin below are parametrized
+  over: `''`, `'\n'`, `'   '`, `' \n'`, 40 spaces and 40 × U+3000. The last two
+  are longer than `MIN_TOKEN_LENGTH`, so the setup pin goes RED if the probe's
+  strip is dropped or made ASCII-only.
+  `tests/integration/test_daemon.py::test_a_blank_stored_token_is_refused_not_replaced`
+  asserts a `TheurianError` whose `remedy` names the file and `auth rotate`,
+  with the file's bytes and mtime unchanged;
+  `::test_a_foreground_start_over_a_blank_token_prints_the_remedy_not_a_traceback`
+  asserts, under `--json`, exit 1, an empty stdout and a stderr that parses as
+  one JSON document whose `remedy` names `auth rotate`; and
+  `::test_auth_rotate_replaces_a_blank_stored_token_without_reaching_a_service_manager`
+  runs `auth rotate --json` over a stored `'\n'` and asserts exit 0,
+  `rotated: true`, a new token of at least `MIN_TOKEN_LENGTH` characters at
+  mode 0600 that `ensure_token` then returns, and no `launchctl` or
+  `systemctl` call. `test_ensure_token_never_regenerates` makes its first call
+  over an empty data directory, so it fails if an absent token is refused.
+  Setup's route already refused:
+  `tests/integration/test_probe_storage_claims.py::test_a_blank_stored_token_is_a_conflict_that_setup_does_not_replace`
+  asserts the `token` step is `conflicting` and that a run with
+  `approve_conflicts` leaves the file's contents and mtime unchanged.
+
 Still owed, with the milestone that will satisfy it:
 
 - **Decision 12, the logging sink, is unimplemented** and this section previously

@@ -53,8 +53,8 @@ MAX_BODY_DEPTH: Final = MAX_PARAMS_NESTING + 2
 _REMEDY: Final = "Nothing was read and nothing was changed."
 
 VALUES_REFUSAL: Final = (
-    f"Request refused before parsing: the body holds more than {MAX_PARAMS_NODES} JSON "
-    f"values. {_REMEDY} Send fewer values."
+    f"Request refused before parsing: the body holds more than {MAX_BODY_TOKENS} opening "
+    f"braces and brackets, commas and strings. {_REMEDY} Send fewer values."
 )
 NESTING_REFUSAL: Final = (
     f"Request refused before parsing: the body nests more than {MAX_BODY_DEPTH} levels "
