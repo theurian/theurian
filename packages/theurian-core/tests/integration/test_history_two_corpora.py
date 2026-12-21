@@ -5,7 +5,7 @@ be built until D2c. The live pair is H⁻ against E⁻, each with every declarat
 removed, built with the index last and again with it built between steps 3 and 4
 (#1282 round 1, adversarial M-4); each default call below answers byte-identically
 on the two outside :data:`EXCLUDED`, under a fixed clock. The opt-in and declared
-legs are D2b-3's; check 5 is not here.
+legs are ``test_history_opt_in_battery.py``'s; check 5 is not here.
 """
 
 from __future__ import annotations
@@ -35,13 +35,14 @@ from history_corpus_support import (
     ROWS,
     SECRET,
     SIDEWAYS,
+    UNTIL_THE_FIELD,
     WITHHELD,
     A,
     B,
     C,
-    CorpusRefusedError,
     F,
     HistoryCorpus,
+    build_declared_corpus,
     build_history_corpus,
     rid,
 )
@@ -387,31 +388,9 @@ def test_row_j_lists_ahead_of_bs_successor_and_row_k_interleaves_the_admitted_se
     assert [far in ADMITTED_K for far in hub] == [True, False, True, False, True, False, True]
 
 
-_SCHEMA: Final = json.loads(
-    (REPO / "schemas/migrations/migration.schema.json").read_text(encoding="utf-8")
-)["$defs"]
-
-
-@pytest.mark.xfail(
-    not all(
-        "historyDisclosure" in _SCHEMA[op]["properties"]
-        for op in ("opDeprecateItem", "opUpsertRevision")
-    ),
-    strict=True,
-    raises=CorpusRefusedError,
-    reason="ADR-0042 Compliance 1: the field lands in D2c",
-)
+@UNTIL_THE_FIELD
 def test_corpus_h_builds_with_its_declarations(tmp_path: Path) -> None:
-    try:
-        corpus = build_history_corpus(tmp_path, declare=True, withheld=True)
-    except CorpusRefusedError as refused:
-        if not all(
-            part in str(refused) for part in (" is invalid at operations/", "historyDisclosure")
-        ):
-            pytest.fail(
-                f"refused for something other than the loader refusing the field: {refused}"
-            )
-        raise
+    corpus = build_declared_corpus(tmp_path, withheld=True)
 
     assert {row[:2] for row in _rows(corpus.database, ITEM_ROWS) if row[0] in WITHHELD} == set(
         WITHHELD.items()

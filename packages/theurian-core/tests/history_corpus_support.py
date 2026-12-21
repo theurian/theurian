@@ -11,7 +11,8 @@ so the corpus does too, through the CLI.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -23,6 +24,7 @@ from fakes.clock import FrozenClock
 from git_harness import commit_migrations
 from migration_fixtures import body_pin
 from review_candidate_project import commit_one, git, land_and_build, runner
+from typer.testing import Result
 
 from theurian.application.project_service import ProjectPaths, ProjectRegistry, read_active_state
 from theurian.cli.context import composed_clock
@@ -157,6 +159,12 @@ class _Script:
     def restore(self, item: str) -> None:
         self._add(f"  - op: restoreItem\n    itemId: {item}\n")
 
+    def reclassify(self, item: str, sensitivity: str) -> None:
+        self._add(
+            f"  - op: changeSensitivity\n    itemId: {item}\n    sensitivity: {sensitivity}\n"
+            f"    reason: reclassified\n"
+        )
+
     def relate(self, source: str, relation: str, target: str, *, planted: bool = True) -> None:
         note = f'    note: "{SECRET}"\n' if planted else ""
         self._add(
@@ -282,6 +290,19 @@ def _database(root: Path) -> Path:
     return paths.state / active.database_filename
 
 
+@contextmanager
+def _session(base: Path) -> Iterator[Path]:
+    """In ``base``'s project root, with its own environment and the fixed clock."""
+    root = base / PROJECT
+    with pytest.MonkeyPatch.context() as patch, composed_clock(FrozenClock(BUILT_AT)):
+        for name in ("HOME", "THEURIAN_DATA_DIR", "UV_TOOL_DIR", "UV_CACHE_DIR"):
+            patch.setenv(name, str(base / name.lower()))
+        for name in ("GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"):
+            patch.setenv(name, BUILT_AT.isoformat())
+        patch.chdir(root)
+        yield root
+
+
 def build_history_corpus(
     base: Path, *, declare: bool, withheld: bool, index_between: bool = False
 ) -> HistoryCorpus:
@@ -291,15 +312,9 @@ def build_history_corpus(
     :data:`BORN_WITHHELD` are ``approved``, and applies steps 4 to 6 after it with no
     rebuild, so only the withdrawal purge can take those rows out of the index.
     """
-    root = base / PROJECT
-    root.mkdir(parents=True)
+    (base / PROJECT).mkdir(parents=True)
     script = _script(declare=declare, withheld=withheld)
-    with pytest.MonkeyPatch.context() as patch, composed_clock(FrozenClock(BUILT_AT)):
-        for name in ("HOME", "THEURIAN_DATA_DIR", "UV_TOOL_DIR", "UV_CACHE_DIR"):
-            patch.setenv(name, str(base / name.lower()))
-        for name in ("GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"):
-            patch.setenv(name, BUILT_AT.isoformat())
-        patch.chdir(root)
+    with _session(base) as root:
         git(root, "init", "-q", "-b", "main")
         # The collector's edges. C's comes from a parentless commit both corpora share: a
         # commit carrying C's ref that differed between them moved its `edgeId` and
@@ -343,3 +358,52 @@ def build_history_corpus(
         export=base / "okf",
         fix_commit=fix_commit,
     )
+
+
+_OPERATIONS: Final = json.loads(
+    (Path(__file__).resolve().parents[3] / "schemas/migrations/migration.schema.json").read_text(
+        encoding="utf-8"
+    )
+)["$defs"]
+
+#: Every leg that builds H or E: strict, and only on the build's refusal (D2c lands the field).
+UNTIL_THE_FIELD: Final = pytest.mark.xfail(
+    not all(
+        "historyDisclosure" in _OPERATIONS[op]["properties"]
+        for op in ("opDeprecateItem", "opUpsertRevision")
+    ),
+    strict=True,
+    raises=CorpusRefusedError,
+    reason="ADR-0042 Compliance 1: the field lands in D2c",
+)
+
+
+def build_declared_corpus(base: Path, *, withheld: bool) -> HistoryCorpus:
+    """H, or E with ``withheld=False``, failing any refusal but the loader's of the field."""
+    try:
+        return build_history_corpus(base, declare=True, withheld=withheld)
+    except CorpusRefusedError as refused:
+        if not all(
+            part in str(refused) for part in (" is invalid at operations/", "historyDisclosure")
+        ):
+            pytest.fail(
+                f"refused for something other than the loader refusing the field: {refused}"
+            )
+        raise
+
+
+def apply_step(corpus: HistoryCorpus, step: int, write: Callable[[_Script], None]) -> None:
+    """``migrate apply`` one more document, step ``step``'s, with what ``write`` adds to it."""
+    script = _Script(declare=True, withheld=True)
+    script.at(step, held=False)
+    write(script)
+    with _session(corpus.root.parent) as root:
+        for name, text in script.documents(lambda _: True).items():
+            (root / ".theurian/migrations" / name).write_text(text)
+        _cli("migrate", "apply")
+
+
+def cli(corpus: HistoryCorpus, *args: str) -> Result:
+    """``theurian <args> --json`` in ``corpus``'s root and environment, whatever its exit."""
+    with _session(corpus.root.parent):
+        return runner.invoke(app, [*args, "--json"], catch_exceptions=False)
