@@ -2,9 +2,10 @@
 
 Today's migration schema refuses ``historyDisclosure``, so corpora H and E cannot
 be built until D2c. The live pair is H⁻ against E⁻, each with every declaration
-removed; each default call below answers byte-identically on the two outside
-:data:`EXCLUDED`, under a fixed clock. The opt-in and declared legs are D2b-3's;
-check 5 is not here.
+removed, built with the index last and again with it built between steps 3 and 4
+(#1282 round 1, adversarial M-4); each default call below answers byte-identically
+on the two outside :data:`EXCLUDED`, under a fixed clock. The opt-in and declared
+legs are D2b-3's; check 5 is not here.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from history_corpus_support import (
     ABSENT,
     ADMITTED_K,
     ALIAS,
+    BORN_WITHHELD,
     HUB,
     ITEMS,
     PROJECT,
@@ -170,14 +172,34 @@ def _refused(answers: dict[str, str], argument: str) -> set[str]:
     }
 
 
-@pytest.fixture(scope="module")
-def pair(tmp_path_factory: pytest.TempPathFactory) -> tuple[HistoryCorpus, HistoryCorpus]:
+def _pair(base: Path, *, index_between: bool) -> tuple[HistoryCorpus, HistoryCorpus]:
     """(H⁻, E⁻)."""
-    base = tmp_path_factory.mktemp("history")
     return (
-        build_history_corpus(base / "h-minus", declare=False, withheld=True),
-        build_history_corpus(base / "e-minus", declare=False, withheld=False),
+        build_history_corpus(
+            base / "h-minus", declare=False, withheld=True, index_between=index_between
+        ),
+        build_history_corpus(
+            base / "e-minus", declare=False, withheld=False, index_between=index_between
+        ),
     )
+
+
+@pytest.fixture(scope="module")
+def built_last(tmp_path_factory: pytest.TempPathFactory) -> tuple[HistoryCorpus, HistoryCorpus]:
+    return _pair(tmp_path_factory.mktemp("built-last"), index_between=False)
+
+
+@pytest.fixture(scope="module")
+def built_between(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> tuple[HistoryCorpus, HistoryCorpus]:
+    return _pair(tmp_path_factory.mktemp("built-between"), index_between=True)
+
+
+@pytest.fixture(scope="module", params=["built_last", "built_between"])
+def pair(request: pytest.FixtureRequest) -> tuple[HistoryCorpus, HistoryCorpus]:
+    chosen: tuple[HistoryCorpus, HistoryCorpus] = request.getfixturevalue(request.param)
+    return chosen
 
 
 @pytest.fixture(autouse=True)
@@ -564,14 +586,29 @@ def test_the_index_the_export_and_the_persisted_count_hold_the_same_rows(
 
 
 def test_the_index_builds_secret_scan_finds_alike_and_finds_the_served_plant(
-    pair: tuple[HistoryCorpus, HistoryCorpus],
+    built_last: tuple[HistoryCorpus, HistoryCorpus],
 ) -> None:
     """Check 9's equal half: no withheld row's plant reaches the count."""
-    h, e = (corpus.index_build["secretFindings"] for corpus in pair)
+    h, e = (corpus.index_build["secretFindings"] for corpus in built_last)
 
     assert h == e
     assert h
     assert all(finding.startswith(f"{C}:") for finding in h)
+
+
+def test_a_build_between_withdrawals_indexes_the_rows_steps_4_to_6_withdraw(
+    built_between: tuple[HistoryCorpus, HistoryCorpus],
+) -> None:
+    """The fixture reaches the purge: the step-3 build indexed each withheld row then
+    ``approved``, except ``confidential`` F.
+
+    Counted in chunks, because the build's findings stop at ``MAX_FINDINGS`` short of
+    the last plant; check 9's findings differ under this order by construction. The
+    final index rows' equality, which ``pair`` runs under both orders, is the purge's.
+    """
+    h, e = (corpus.index_build["chunks"] for corpus in built_between)
+
+    assert h - e == len(set(WITHHELD) - BORN_WITHHELD - {F})
 
 
 def test_the_tools_that_name_no_item_answer_alike(
