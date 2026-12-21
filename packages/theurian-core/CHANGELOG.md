@@ -347,8 +347,8 @@ Nothing yet.
   Now `conflicting`: exit 5 at consent, or `degraded` with `--approve-conflicts`.
   Cure: "Remove it and run `theurian setup` again". More under *Fixed*, below.
 
-- **On the paths below, a symbolic-link loop is now an error, not "not there",
-  on every Python version**
+- **BREAKING — On the paths below, a symbolic-link loop is now an error, not
+  "not there", on every Python version**
   ([#1042](https://github.com/theurian/theurian/issues/1042)). The paths are the
   state database, the state pointers (`active.json`, `active-index.json`), the
   published index build (`.theurian/state/theurian-index-<id>.sqlite`), the
@@ -606,9 +606,10 @@ Nothing yet.
     `params` nested deeper than 34 levels was parsed to the later, ordinary
     one.
 
-  Not BREAKING, because no measured client sends any of them. The largest
-  envelope measured, a 2026-07-28 `tools/call` with every capability and a trace
-  context, holds 54 tokens and nests 6 deep. RFC 8259 §4 says the names within
+  Not BREAKING: no documented contract promises that any of these bodies is
+  accepted, and no measured client sends one. The largest envelope measured,
+  a 2026-07-28 `tools/call` with every capability and a trace context, holds
+  54 tokens and nests 6 deep. RFC 8259 §4 says the names within
   an object SHOULD be unique, and that software receiving duplicate names
   behaves unpredictably, so an object that repeats a key is not interoperable.
   Inside the `params.arguments` the parse keeps, nesting past these limits was
