@@ -12,6 +12,10 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [0.7.0] - 2026-12-21
+
 ### Security
 
 - **`[daemon]` now pins `opentelemetry-api` exactly, at 1.45.2 or later**
@@ -343,8 +347,8 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   Now `conflicting`: exit 5 at consent, or `degraded` with `--approve-conflicts`.
   Cure: "Remove it and run `theurian setup` again". More under *Fixed*, below.
 
-- **On the paths below, a symbolic-link loop is now an error, not "not there",
-  on every Python version**
+- **BREAKING — On the paths below, a symbolic-link loop is now an error, not
+  "not there", on every Python version**
   ([#1042](https://github.com/theurian/theurian/issues/1042)). The paths are the
   state database, the state pointers (`active.json`, `active-index.json`), the
   published index build (`.theurian/state/theurian-index-<id>.sqlite`), the
@@ -540,8 +544,8 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   - `retrieval.embeddingModel` drops its account of an earlier version (entry
     above), and names the unranked scan among the reasons it is `""`.
 
-- **The daemon refuses an MCP request body past a token, nesting or string
-  limit before the SDK parses it**
+- **BREAKING — The daemon refuses an MCP request body past a token, nesting or
+  string limit before the SDK parses it**
   ([#1256](https://github.com/theurian/theurian/issues/1256),
   [#1257](https://github.com/theurian/theurian/issues/1257); ADR-0031
   Amendment 2). `daemon/body_scan.py` reads the raw bytes of every POST the
@@ -602,9 +606,14 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
     `params` nested deeper than 34 levels was parsed to the later, ordinary
     one.
 
-  Not BREAKING, because no measured client sends any of them. The largest
-  envelope measured, a 2026-07-28 `tools/call` with every capability and a trace
-  context, holds 54 tokens and nests 6 deep. RFC 8259 §4 says the names within
+  BREAKING for one of these bodies: a string over 65,536 bytes under an escaped
+  `params` or `arguments` spelling, which the published input schemas allow
+  (`knowledge.proposeChange`'s `body`, for one, has a `maxLength` of 26,214,400
+  code points) and no measured client sends. Not BREAKING for the others: no
+  documented contract promises that any of them is accepted, and no measured
+  client sends one. The largest envelope measured,
+  a 2026-07-28 `tools/call` with every capability and a trace context, holds
+  54 tokens and nests 6 deep. RFC 8259 §4 says the names within
   an object SHOULD be unique, and that software receiving duplicate names
   behaves unpredictably, so an object that repeats a key is not interoperable.
   Inside the `params.arguments` the parse keeps, nesting past these limits was
@@ -12752,7 +12761,8 @@ error is the one reading the release notes to decide whether to upgrade.
 - Migration `contentFile` paths are rejected at both schema and runtime level if
   they escape the project root.
 
-[Unreleased]: https://github.com/theurian/theurian/compare/core-v0.6.0...main
+[Unreleased]: https://github.com/theurian/theurian/compare/core-v0.7.0...main
+[0.7.0]: https://github.com/theurian/theurian/compare/core-v0.6.0...core-v0.7.0
 [0.6.0]: https://github.com/theurian/theurian/compare/core-v0.5.3...core-v0.6.0
 [0.5.3]: https://github.com/theurian/theurian/compare/core-v0.5.2...core-v0.5.3
 [0.5.2]: https://github.com/theurian/theurian/compare/core-v0.5.1...core-v0.5.2
