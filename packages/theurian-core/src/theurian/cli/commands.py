@@ -3174,7 +3174,7 @@ def _refused_component(path: Path) -> str:
             try:
                 is_link = stat.S_ISLNK(os.lstat(ancestor).st_mode)
             except OSError:
-                break
+                is_link = False
             return _link_cure(ancestor) if is_link else _search_cure(ancestor)
         # `os.access` calls a missing component unsearchable; `is_dir` skips it.
         if unsearchable:
@@ -3207,9 +3207,8 @@ def _fail_an_os_refusal(  # noqa: PLR0913 - the two refusal modes are keyword-on
     """Refuse an ``OSError`` with the path it names and its errno's cure (#1157).
 
     The path travels in the remedy and not the message, as in ``auth rotate``'s
-    write refusal. For EACCES/EPERM the cure names the first unsearchable
-    ancestor of the path, else the link or the unreadable leaf itself
-    (``_refused_component``); any other errno gets ``ls -ld`` and no cure. An
+    write refusal. For EACCES/EPERM the cure names the component
+    ``_refused_component`` finds; any other errno gets ``ls -ld`` and no cure. An
     error naming no path gets ``no_path_cure`` if the caller knows a cause, else
     ``theurian doctor``: a caller whose probe doctor shares must supply one.
     ``redact`` keeps every path out of the output, for ``doctor --report``.
