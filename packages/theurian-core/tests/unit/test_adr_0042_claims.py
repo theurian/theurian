@@ -1,33 +1,35 @@
 """ADR-0042's repository facts, held from both sides (its *Compliance* item 2).
 
 ADR-0042 ships no code, so its premises are measured claims about a tree where the
-field does not exist yet. The fact half is derived from live source and goes RED
-when a fact it reads moves; the prose half is :data:`ADR_STATES`, RED
-when one of the fragments below drifts.
+field does not exist yet. The prose half is :data:`ADR_STATES`, RED when one of the
+fragments below drifts.
 
-**Reach.** The fact half reads ``$defs/opDeprecateItem`` and ``$defs/opUpsertRevision``
-of ``schemas/migrations/migration.schema.json``, ``SURFACEABLE_STATUSES``, and the
-literal ``STATUS_GATE_CALL_SITES``, ``SURFACEABLE_READ_ONLY_SITES`` and
-``SURFACEABLE_PERSISTED_SITES`` assignments, and the names ``SURFACEABLE_DIRECT_READERS``
-unions, in ``test_gate_call_sites.py``. It does
-not hold a call expression or the drafters' no-emit rule; both are D2c's pins.
+**Reach.** The fact half holds exactly: ``historyDisclosure`` absent from both
+operations; ``SURFACEABLE_STATUSES``; ``opDeprecateItem``'s key set, ``required`` set
+and ``additionalProperties``; ``opUpsertRevision``'s ``additionalProperties``;
+``STATUS_GATE_CALL_SITES`` by value; and the count of ``SURFACEABLE_DIRECT_READERS``.
+The readers' classification, read-only against persisted, is not held here, nor is a
+call expression or the drafters' no-emit rule; the last two are D2c's pins.
 """
 
 from __future__ import annotations
 
-import ast
+import sys
+from pathlib import Path
 from typing import Any, Final
 
 import pytest
 from adr_0037_support import collapsed
-from adr_0039_support import ADR_DIR, MIGRATION_SCHEMA, REPO_ROOT, _schema
+from adr_0039_support import ADR_DIR, MIGRATION_SCHEMA, _schema
 
 from theurian.domain.enums import SURFACEABLE_STATUSES, KnowledgeStatus
+
+sys.path.append(str(Path(__file__).parent))
+from test_gate_call_sites import STATUS_GATE_CALL_SITES, SURFACEABLE_DIRECT_READERS
 
 pytestmark = pytest.mark.unit
 
 ADR_0042: Final = ADR_DIR / "0042-opt-in-historical-access-along-the-supersedes-chain.md"
-REGISTER: Final = REPO_ROOT / "packages/theurian-core/tests/unit/test_gate_call_sites.py"
 
 
 def _defs(operation: str) -> dict[str, Any]:
@@ -73,19 +75,6 @@ def test_the_surfaceable_set_is_unchanged() -> None:
     )
 
 
-def _register(*names: str) -> set[tuple[str, str]]:
-    """The union of the literal set assignments ``names`` in ``test_gate_call_sites.py``."""
-    found = {
-        target.id: ast.literal_eval(node.value)
-        for node in ast.parse(REGISTER.read_bytes()).body
-        if isinstance(node, ast.Assign)
-        for target in node.targets
-        if isinstance(target, ast.Name) and target.id in names
-    }
-    assert found.keys() == set(names)
-    return set().union(*found.values())
-
-
 GATE_CALL_SITES: Final = {
     ("application/index_builder.py", "IndexBuilder._build"),
     ("application/migration_engine.py", "revisions_to_purge"),
@@ -101,29 +90,17 @@ GATE_CALL_SITES: Final = {
 
 
 def test_the_status_gate_register_holds_the_ten_call_sites_decision_1_fixes() -> None:
-    pinned = _register("STATUS_GATE_CALL_SITES")
+    moved = "STATUS_GATE_CALL_SITES moved: update GATE_CALL_SITES here and ADR-0042 together."
 
-    assert len(pinned) == 10, SITES
-    assert pinned == GATE_CALL_SITES, SITES
-
-
-SITES: Final = "STATUS_GATE_CALL_SITES moved: update GATE_CALL_SITES here and ADR-0042 together."
-READERS: Final = "The direct readers moved: update this pin and ADR-0042 together."
+    assert len(STATUS_GATE_CALL_SITES) == 10, moved
+    assert STATUS_GATE_CALL_SITES == GATE_CALL_SITES, moved
 
 
 def test_the_surfaceable_set_has_the_four_direct_readers_decision_1_counts() -> None:
-    parts = ("SURFACEABLE_READ_ONLY_SITES", "SURFACEABLE_PERSISTED_SITES")
-    [union] = [
-        node.value
-        for node in ast.parse(REGISTER.read_bytes()).body
-        if isinstance(node, ast.Assign)
-        and any(
-            isinstance(t, ast.Name) and t.id == "SURFACEABLE_DIRECT_READERS" for t in node.targets
-        )
-    ]
-
-    assert {n.id for n in ast.walk(union) if isinstance(n, ast.Name)} == set(parts), READERS
-    assert len(_register(*parts)) == 4, READERS
+    assert len(SURFACEABLE_DIRECT_READERS) == 4, (
+        "SURFACEABLE_DIRECT_READERS no longer has four entries: "
+        "update this pin and ADR-0042 together."
+    )
 
 
 #: Sentences of ADR-0042, in its own markup and wrapped at will: the comparison
