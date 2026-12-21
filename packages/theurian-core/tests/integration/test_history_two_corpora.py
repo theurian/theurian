@@ -7,13 +7,17 @@ removed.
 
 from __future__ import annotations
 
+import asyncio
 import json
+import re
 import sqlite3
 from contextlib import closing
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, override
 
 import pytest
+from fakes.clock import FrozenClock
 from history_corpus_support import (
     ADMITTED_K,
     ALIAS,
@@ -31,15 +35,107 @@ from history_corpus_support import (
     build_history_corpus,
     rid,
 )
+from mcp.server.mcpserver.exceptions import ToolError as SdkToolError
+from tool_result import structured_payload
 
+from theurian.daemon.runner import build_server
 from theurian.domain.context import RequestContext
 from theurian.domain.identifiers import ItemId, ProjectId
 from theurian.infrastructure.sqlite.store import SqliteCanonicalStore
+from theurian.mcp import tools
 
 pytestmark = pytest.mark.integration
 
 REPO: Final = Path(__file__).resolve().parents[4]
+ADR: Final = REPO / "docs/adr/0042-opt-in-historical-access-along-the-supersedes-chain.md"
+NOW: Final = datetime(2026, 11, 1, tzinfo=UTC)
 S: Final = "supersedes"
+
+DRAFTING: Final = (
+    "knowledge.proposeChange",
+    "knowledge.generateMigrationDraft",
+    "review.generateKnowledgeCandidate",
+)
+#: The fields naming the state, commit, build, location or draft a response came from.
+EXCLUDED: Final[dict[str, tuple[str, ...]]] = {
+    "knowledge.status": ("stateHash", "appliedMigrations"),
+    "knowledge.search": ("retrieval.snapshotId", "retrieval.indexBuildId"),
+    "knowledge.trace": ("recordedEdgesCommit",),
+    "project.list": ("rootPath",),
+    **dict.fromkeys(
+        DRAFTING,
+        (
+            "proposalId",
+            "proposalDirectory",
+            "migrationId",
+            "migrationFile",
+            "revisionId",
+            "bodyFile",
+            "evidenceFile",
+            "contentFile",
+            "bodyDestination",
+        ),
+    ),
+}
+
+type Call = tuple[str, dict[str, Any]]
+
+
+class _Frozen(datetime):
+    @override
+    @classmethod
+    def now(cls, tz: Any = None) -> _Frozen:
+        return cls.fromtimestamp(NOW.timestamp(), tz)
+
+
+def _masked(node: Any, paths: frozenset[tuple[str, ...]]) -> Any:
+    if isinstance(node, list):
+        return [_masked(value, paths) for value in node]
+    if not isinstance(node, dict):
+        return node
+    return {
+        key: _masked(value, paths | {p[1:] for p in paths if len(p) > 1 and p[0] == key})
+        for key, value in node.items()
+        if (key,) not in paths
+    }
+
+
+def _wire(tool: str, payload: dict[str, Any]) -> str:
+    paths = frozenset(tuple(field.split(".")) for field in EXCLUDED.get(tool, ()))
+    return json.dumps(_masked(payload, paths))
+
+
+def _answers(corpus: HistoryCorpus, calls: list[Call]) -> dict[str, str]:
+    """Each call's response outside :data:`EXCLUDED`, or its refusal, keyed by the call."""
+
+    async def run() -> dict[str, str]:
+        server = build_server(corpus.registry, search_clock=FrozenClock(NOW))
+        answers: dict[str, str] = {}
+        for tool, arguments in calls:
+            key = f"{tool} {json.dumps(arguments)}"
+            try:
+                result = await server.call_tool(tool, arguments)
+            except SdkToolError as refused:
+                answers[key] = f"refused: {refused}"
+            else:
+                answers[key] = _wire(tool, structured_payload(result))
+        return answers
+
+    return asyncio.run(run())
+
+
+def _alike(pair: tuple[HistoryCorpus, HistoryCorpus], calls: list[Call]) -> dict[str, str]:
+    probe, control = (_answers(corpus, calls) for corpus in pair)
+    assert probe == control
+    return probe
+
+
+def _refused(answers: dict[str, str], argument: str) -> set[str]:
+    return {
+        json.loads(key.split(" ", 1)[1])[argument]
+        for key, answer in answers.items()
+        if answer.startswith("refused: ")
+    }
 
 
 @pytest.fixture(scope="module")
@@ -50,6 +146,85 @@ def pair(tmp_path_factory: pytest.TempPathFactory) -> tuple[HistoryCorpus, Histo
         build_history_corpus(base / "h-minus", declare=False, withheld=True),
         build_history_corpus(base / "e-minus", declare=False, withheld=False),
     )
+
+
+@pytest.fixture(autouse=True)
+def _frozen(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``knowledge.get`` prices ``freshness`` on ``datetime.now(UTC)`` itself (``mcp/tools.py``)."""
+    monkeypatch.setattr(tools, "datetime", _Frozen)
+
+
+# -- the comparator -----------------------------------------------------------
+
+
+def test_the_excluded_fields_are_the_ones_adr_0042_names() -> None:
+    text = ADR.read_text(encoding="utf-8")
+    passage = text[text.index("differ between any two corpora:") : text.index("Every other field")]
+    named = [token for token in re.findall(r"`([^`]+)`", passage) if not token.startswith("mcp/")]
+    listed = [
+        part
+        for tool, fields in EXCLUDED.items()
+        if tool not in DRAFTING
+        for part in (tool, *fields)
+    ]
+
+    assert named == [*listed, *EXCLUDED[DRAFTING[0]]]
+    assert len({EXCLUDED[tool] for tool in DRAFTING}) == 1
+
+
+@pytest.mark.parametrize(
+    ("tool", "left", "right", "alike"),
+    [
+        (
+            "knowledge.search",
+            {"retrieval": {"snapshotId": 1}},
+            {"retrieval": {"snapshotId": 2}},
+            True,
+        ),
+        (
+            "knowledge.search",
+            {"retrieval": {"stale": False}},
+            {"retrieval": {"stale": True}},
+            False,
+        ),
+        (
+            "knowledge.search",
+            {"results": [{"revisionId": 1}]},
+            {"results": [{"revisionId": 2}]},
+            False,
+        ),
+        (
+            "project.list",
+            {"projects": [{"rootPath": "/h"}]},
+            {"projects": [{"rootPath": "/e"}]},
+            True,
+        ),
+        (
+            "project.list",
+            {"projects": [{"projectId": "h"}]},
+            {"projects": [{"projectId": "e"}]},
+            False,
+        ),
+        ("knowledge.proposeChange", {"revisionId": 1}, {"revisionId": 2}, True),
+        (
+            "knowledge.status",
+            {"stateHash": 1, "itemCount": 1},
+            {"stateHash": 2, "itemCount": 2},
+            False,
+        ),
+        (
+            "knowledge.status",
+            {"itemCount": 1, "schemaVersion": 5},
+            {"schemaVersion": 5, "itemCount": 1},
+            False,
+        ),
+    ],
+)
+def test_the_comparator_masks_the_excluded_fields_and_nothing_else(
+    tool: str, left: dict[str, Any], right: dict[str, Any], alike: bool
+) -> None:
+    """Key order counts: *alike* is byte-identical, not equal as a mapping."""
+    assert (_wire(tool, left) == _wire(tool, right)) is alike
 
 
 # -- the corpora --------------------------------------------------------------
