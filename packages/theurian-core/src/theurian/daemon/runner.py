@@ -34,6 +34,7 @@ from theurian.daemon.instance import (
     check_can_start,
 )
 from theurian.daemon.server import DaemonConfig, build_app
+from theurian.domain.errors import SecurityError
 from theurian.domain.ports.determinism import Clock
 from theurian.infrastructure.determinism import SystemClock
 from theurian.infrastructure.filesystem.migration_loader import validate_migration_document
@@ -53,16 +54,32 @@ from theurian.security.tokens import generate_token
 LOG_LEVEL: Final = "warning"
 
 
+class BlankTokenError(SecurityError):
+    """The stored token exists and is blank: corrupt, not absent (#1169)."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.remedy = (
+            f"{path} is blank. Run `theurian auth rotate` to replace it, "
+            f"or restore the file's contents."
+        )
+        super().__init__(f"The stored token at {path} is blank.")
+
+
 async def ensure_token(data_dir: Path) -> str:
     """Read the local access token, minting one if absent.
 
     Never regenerates an existing token. Rotation is an explicit act
     (``theurian auth rotate``), because silently replacing a token breaks every
-    configured client at once with no explanation (ADR-0011).
+    configured client at once with no explanation (ADR-0011). A blank stored
+    token is corrupt, not absent: it raises :class:`BlankTokenError` and
+    writes nothing.
     """
     store = FileSecretStore(data_dir)
     existing = await store.get(TOKEN_KEY)
-    if existing:
+    if existing is not None:
+        if not existing:
+            raise BlankTokenError(data_dir / "auth" / TOKEN_KEY)
         return existing
 
     token = generate_token()
@@ -181,6 +198,8 @@ def serve(
             :func:`~theurian.application.authorization.load_serving_profile`
             gives: a malformed ceiling that fell back to the built-in one would
             serve *more* than its operator asked for.
+        BlankTokenError: The stored token file is blank. Refused rather than
+            re-minted, because a corrupt token is not an absent one (#1169).
     """
     check, lock, resolved = prepare(data_dir, host, port)
 
