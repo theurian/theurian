@@ -573,11 +573,13 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   path; else its directory. Any other errno, a loop included, is named with no
   cure. Paths in the printed `ls -ld` commands are shell-quoted. Under
   `doctor --report` the refusal carries no path and points to `theurian doctor`
-  without `--report`. For a working directory below a directory at mode
-  `0o000`, where the OS names no path, `setup`, `uninstall` and `doctor`
-  without `--report` say to `cd` to a directory you can read. `uninstall`'s
-  read of `~/.claude.json` that fails with no path, EIO for example, points to
-  `theurian doctor` instead. #1157's refusals
+  without `--report`. When the OS cannot report the working directory and names
+  no path, as macOS's `getcwd` does below a directory at mode `0o000`, `setup`,
+  `uninstall` and `doctor` without `--report` say to `cd` to a directory you
+  can read. Linux's `getcwd` succeeds there, so the refusal names the path the
+  probe was refused at instead (measured in CI on macOS and Ubuntu).
+  `uninstall`'s read of `~/.claude.json` that fails with no path, EIO for
+  example, points to `theurian doctor` instead. #1157's refusals
   in `daemon start`, `daemon stop`, `daemon status` and `auth rotate` build
   their remedy the same way, so their cure changes for a link, an unsearchable
   directory above the path's parent, or an unreadable path (measured for
