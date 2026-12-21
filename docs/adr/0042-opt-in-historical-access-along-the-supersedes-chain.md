@@ -74,7 +74,7 @@ ways out: a new `upsertRevision` for a finding in a body, a title or an anchor;
   the migration, not when it was written. A revision's `created_at` is its
   migration's `createdAt` (`:677`), which every document carries.
 - **What the two secret-scan controls read.** `propose accept` scans every body
-  it would land and the document's author-written fields (T-15, #336), and a
+  it would land and the document's author-written fields (T-15; landed by #336), and a
   `deprecateItem` lands no body. A migration written into
   `.theurian/migrations/` by hand never passes `accept`, and `index build` scans
   only what it indexes, so no retired body is scanned (`SECURITY.md:516-528`).
