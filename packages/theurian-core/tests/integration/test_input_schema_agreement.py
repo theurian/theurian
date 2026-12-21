@@ -65,8 +65,8 @@ answered as though it had not, which is the silence SEC-12 exists to end.
 decided, and :func:`test_the_excluded_context_keys_are_still_the_unread_three`
 is the pin that makes this exclusion shrink or disappear when it is: the
 exclusion is asserted to be *exactly* the set that is published-and-underived,
-so a fourth such key does not join it silently and a key that starts being read
-takes this file RED.
+so a fourth such key does not join it silently, and a key the last handler
+leaving it unread starts reading takes this file RED.
 """
 
 from __future__ import annotations
