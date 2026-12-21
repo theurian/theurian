@@ -683,6 +683,8 @@ change from one written after it.
    before that member too. The concrete case is roadmap §9 candidate 2, whose
    change to `SURFACEABLE_STATUSES` would move the three-member `status` enum
    `retrieval-result.schema.json` publishes and `itemsByStatus`'s key set.
+   *Amended in Amendment 7 (#273):* candidate 2's ADR, ADR-0042, leaves
+   `SURFACEABLE_STATUSES` unchanged, so it moves neither. Amendment 7 gives it.
 9. **No change to `kind`, `relationType` or the operation set bumps
    `protocolVersion`**, because *Context*'s scan finds no occurrence of their
    members outside the migration format that closes a value or a key set to one
@@ -1233,3 +1235,37 @@ published 30 {'definition-name': 1, 'enumerated': 17, 'key-closure': 3, 'non-clo
 > `knowledge_trace`'s `_closed_value` call for `startType`
 > (`mcp/tools.py:2592-2594`). ADR-0040 decision 9's row 9 holds the
 > decode-before-gate face of the store's two, as Amendment 1 says.
+
+## Amendment 7 — Roadmap §9 candidate 2 is decided without moving `status` (2026-12-21, ADR-0042, #273)
+
+> **This is an append-only amendment.**
+> [ADR-0042](0042-opt-in-historical-access-along-the-supersedes-chain.md),
+> accepted, is roadmap §9 candidate 2's ADR. Two passages of this record
+> expected it to change `SURFACEABLE_STATUSES`. It does not, and both keep
+> their sentences; decision 8's carries a marker pointing here, and
+> *Compliance* item 6, the last line this record had at `5ad30799`, can take
+> none, since ADR-0040's claims pin admits nothing after that line but an
+> amendment.
+>
+> **Decision 8's last sentence** names candidate 2 as the concrete case of a
+> `status` change, one that "would move the three-member `status` enum
+> `retrieval-result.schema.json` publishes and `itemsByStatus`'s key set".
+> ADR-0042's decision 1 leaves `SURFACEABLE_STATUSES` and `may_surface`
+> unchanged and adds a separate history predicate, consulted only by
+> `knowledge.get` and `knowledge.trace` under `includeSuperseded`. So neither
+> published set moves, and no `status` member is added, which leaves the
+> decode-before-gate clause decision 8 attaches to a new member out of play.
+> Decision 8's route was taken all the same: ADR-0042 is the ADR, written
+> before implementation, and its decision 3.9 sends any later change to its
+> own value set, `{disclosable}`, down that route.
+>
+> ***Compliance* item 6 is discharged.** ADR-0042 states the effect on
+> `protocolVersion`: none. Its decision 4 publishes a history row's `status`
+> as a string, in no closing construct, leaves `retrieval-result.schema.json`'s
+> `status` enum and `itemsByStatus`'s keys as they are, and makes
+> `includeSuperseded` an optional input field, additive under
+> `docs/protocol/mcp-tools.md`'s *Changing this contract*. Its decision 3.9
+> applies decision 9's test to the new migration field: no schema outside the
+> migration format closes a value set to `{disclosable}`. Both are decisions.
+> D2c implements them, and the schema changes that make them true of the wire
+> are listed in ADR-0042's *Compliance* item 3.

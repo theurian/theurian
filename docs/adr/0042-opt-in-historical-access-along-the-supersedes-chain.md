@@ -641,6 +641,17 @@ Still owed, with the slice that will satisfy it:
    item 6, answered by decision 4. The docstring of the test in the first bullet
    above (lines 97-103) names candidate 2 as the change that should turn it red;
    it is the tests specialist's to amend.
+
+   > **Amended at acceptance, 2026-12-21
+   > ([#273](https://github.com/theurian/theurian/issues/273)).** Landed in
+   > the pull request that moves this record to accepted: each roadmap
+   > sentence and the ADR-0037 sentence named above carries an amendment that
+   > names this record, and ADR-0039 carries Amendment 7, for decision 8's last
+   > sentence and for its *Compliance* item 6. Every original sentence is kept.
+   > The roadmap's four citations of this record as proposed now read
+   > accepted. The test docstring is the tests specialist's, in the same pull
+   > request.
+
 5. **D2d**: add `historyDisclosure: disclosable` to the `upsertRevision` of M027
    and of M028, one field each, enable `q-hist-ttl-evolution`
    (`tests/fixtures/eval/queries.yaml:190`) and record its baseline.

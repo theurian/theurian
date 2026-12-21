@@ -688,6 +688,18 @@ that the slice which takes it has nothing to re-derive — `deprecated` and
 export that emitted a `deprecated` concept today would be a disclosure defect,
 not a mapping gap.
 
+> **Amended 2026-12-21, at the acceptance of
+> [ADR-0042](0042-opt-in-historical-access-along-the-supersedes-chain.md)
+> ([#273](https://github.com/theurian/theurian/issues/273)).** Roadmap §9
+> candidate 2 did not change that constant. ADR-0042 leaves
+> `SURFACEABLE_STATUSES` and `may_surface` unchanged (its decision 1). Once
+> its slice D2c ships, a `deprecated` or `superseded` row becomes readable only
+> through `knowledge.get` and `knowledge.trace` with `includeSuperseded`, under
+> a separate history predicate, and `OkfExporter._walk` keeps its
+> `may_surface` call. So `stable` is still the only status the export can emit, and the
+> `deprecated` mapping above stays reserved (ADR-0042's *Neutral*
+> consequence).
+
 **The path is derived from the item id, and `namespace` is never a path
 component.** `domain/proposal.py::body_relative_path` already refuses to use
 `namespace` for this, and its reason transfers unchanged to a bundle: `namespace`
