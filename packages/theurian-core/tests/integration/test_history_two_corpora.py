@@ -599,6 +599,36 @@ def test_after_the_last_shared_write_unmasked_search_differs_in_stale_and_its_no
     ]
 
 
+#: From one served result to all six. Pricing the envelope on the note sent moved at
+#: least two of these budgets below each cut (#1296 round 1, security HIGH-1).
+BUDGET_CALLS: Final[list[Call]] = [
+    ("knowledge.search", {"projectId": PROJECT, "query": "history", "limit": 50, "maxTokens": n})
+    for n in range(100, 2401, 20)
+]
+
+
+def test_knowledge_search_answers_alike_at_every_budget_across_the_result_boundary(
+    built_after_shared: tuple[HistoryCorpus, HistoryCorpus],
+) -> None:
+    answers = [json.loads(answer) for answer in _alike(built_after_shared, BUDGET_CALLS).values()]
+
+    assert any(a["count"] and a["retrieval"]["droppedForBudget"] for a in answers)
+
+
+def test_stale_compares_the_published_build_state_with_the_canonical_state(
+    pair: tuple[HistoryCorpus, HistoryCorpus],
+) -> None:
+    """ADR-0042's derivation for excluding it, which the mask cannot see (#1296 round 1,
+    code-review M-1)."""
+    calls: list[Call] = [("knowledge.status", {"projectId": PROJECT}), SEARCH_CALLS[0]]
+    for corpus in pair:
+        status, search = (json.loads(a) for a in _answers(corpus, calls, masked=False).values())
+
+        assert search["retrieval"]["stale"] is (
+            _published(corpus, "stateHash") != status["stateHash"]
+        )
+
+
 def test_knowledge_status_answers_alike(pair: tuple[HistoryCorpus, HistoryCorpus]) -> None:
     """Equal ``integrity`` on both would also hold with both reporting damage."""
     [answer] = _alike(pair, [("knowledge.status", {"projectId": PROJECT})]).values()
@@ -608,10 +638,10 @@ def test_knowledge_status_answers_alike(pair: tuple[HistoryCorpus, HistoryCorpus
     assert "integrity" not in status
 
 
-def _published(corpus: HistoryCorpus) -> str:
+def _published(corpus: HistoryCorpus, field: str = "indexBuildId") -> str:
     build = read_active_index_pointer(ProjectPaths.of(corpus.root)).payload
     assert build is not None, "the corpus published no index"
-    return str(build["indexBuildId"])
+    return str(build[field])
 
 
 def _indexed(corpus: HistoryCorpus, build: str | None = None) -> list[tuple[Any, ...]]:
