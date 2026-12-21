@@ -15,6 +15,7 @@ the function and its one call site), which is what made the change available.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -137,6 +138,6 @@ def test_no_artifact_is_written_when_none_was_asked_for(tmp_path: Path) -> None:
     )
     options = _options(tmp_path / "unused.json")
 
-    mutate._persist([outcome], Options(**{**vars(options), "json_path": None}))
+    mutate._persist([outcome], replace(options, json_path=None))
 
     assert list(tmp_path.iterdir()) == []
