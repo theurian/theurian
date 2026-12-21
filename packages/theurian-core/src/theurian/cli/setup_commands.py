@@ -641,19 +641,26 @@ def uninstall_command(
     data directory holds only derived state and the local token; removing it is
     a separate, explicit choice.
     """
+    refused = "Uninstall could not examine a path it needs"
     try:
         context = build_context(port=port)
-        installed_entry = context.mcp_config.installed_entry()
     except OSError as exc:
         _fail_an_os_refusal(
             exc,
-            failure="Uninstall could not examine a path it needs",
+            failure=refused,
             rerun="theurian uninstall --dry-run",
             as_json=as_json,
             no_path_cure=(
                 "Theurian could not read the directory you ran it in, or one above it. "
                 "`cd` to a directory you can read, then run `theurian uninstall --dry-run` again."
             ),
+        )
+        raise  # unreached: `_fail_an_os_refusal` raises `typer.Exit`
+    try:
+        installed_entry = context.mcp_config.installed_entry()
+    except OSError as exc:
+        _fail_an_os_refusal(
+            exc, failure=refused, rerun="theurian uninstall --dry-run", as_json=as_json
         )
         raise  # unreached: `_fail_an_os_refusal` raises `typer.Exit`
     removed: list[str] = []

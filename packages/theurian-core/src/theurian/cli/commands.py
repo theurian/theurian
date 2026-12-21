@@ -3142,12 +3142,28 @@ def _require_daemon_extra(exc: ModuleNotFoundError, *, as_json: bool) -> None:
     )
 
 
+def _search_cure(path: Path) -> str:
+    return (
+        f"Check that you can search {path}: `ls -ld {shlex.quote(str(path))}` "
+        f"shows its mode and owner."
+    )
+
+
+def _link_cure(path: Path) -> str:
+    return (
+        f"{path} is a link, and the target, or a directory on the way to it, may be the one "
+        f"refused: `ls -ld {shlex.quote(str(path))}` shows the link and its target."
+    )
+
+
 def _refused_component(path: Path) -> str:
     """Name the component of ``path`` the OS refused, judged by the path's own spelling.
 
-    Nothing here resolves a link: the target of a link is text its author chose,
-    and echoing it would hand that text to whoever reads the refusal. A link is
-    therefore described by the path the user gave, and the walk stops at it.
+    The walk examines every lexical prefix in order and names the first that is
+    unsearchable or whose classification the OS refuses. Nothing here resolves a
+    link: the target of a link is text its author chose, and echoing it would
+    hand that text to whoever reads the refusal. A link is therefore described
+    by the path the user gave. Never raises: it runs on an error path.
     """
     for ancestor in reversed(path.parents):
         if ancestor == Path():
@@ -3155,31 +3171,28 @@ def _refused_component(path: Path) -> str:
         try:
             unsearchable = is_dir(ancestor) and not os.access(ancestor, os.X_OK)
         except OSError:
-            break  # an error path must not raise; the parent cure below stands
+            try:
+                is_link = stat.S_ISLNK(os.lstat(ancestor).st_mode)
+            except OSError:
+                break
+            return _link_cure(ancestor) if is_link else _search_cure(ancestor)
         # `os.access` calls a missing component unsearchable; `is_dir` skips it.
         if unsearchable:
-            return (
-                f"Check that you can search {ancestor}: `ls -ld {shlex.quote(str(ancestor))}` "
-                f"shows its mode and owner."
-            )
-    quoted = shlex.quote(str(path))
+            return _search_cure(ancestor)
     try:
         is_link = stat.S_ISLNK(os.lstat(path).st_mode)
     except OSError:
         is_link = False
     if is_link:
-        return (
-            f"{path} is a link, and the directory it points into may be the one refused: "
-            f"`ls -ld {quoted}` shows the link and its target."
-        )
+        return _link_cure(path)
     try:
         unreadable = exists(path) and not os.access(path, os.R_OK)
     except OSError:
         unreadable = False
     if unreadable:
+        quoted = shlex.quote(str(path))
         return f"Check that you can read {path}: `ls -ld {quoted}` shows its mode and owner."
-    parent = shlex.quote(str(path.parent))
-    return f"Check that you can search {path.parent}: `ls -ld {parent}` shows its mode and owner."
+    return _search_cure(path.parent)
 
 
 def _fail_an_os_refusal(  # noqa: PLR0913 - the two refusal modes are keyword-only flags of one cure
@@ -3203,8 +3216,9 @@ def _fail_an_os_refusal(  # noqa: PLR0913 - the two refusal modes are keyword-on
     """
     message = f"{failure} ({type(exc).__name__})."
     if redact:
+        what = "which path" if isinstance(exc.filename, str) else "the cause"
         remedy = (
-            "Run `theurian doctor` without `--report` to see which path; that output is not "
+            f"Run `theurian doctor` without `--report` to see {what}; that output is not "
             f"redacted. Then run `{rerun}` again."
         )
     elif not isinstance(exc.filename, str):
