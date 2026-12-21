@@ -565,15 +565,19 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
 
   The remedy names the path in the error. For EACCES or EPERM it then names,
   from that path's own components and never from where a link points: the
-  first existing directory on the way down to it that you cannot search; else,
-  if the path is a link, that link, adding that the directory it points into
+  first component on the way down to it that is an existing directory you
+  cannot search, or whose type the OS refuses to report while `lstat` still
+  reads it, the latter named as a link when it is one; else, if the path is a
+  link, that link, adding that the target, or a directory on the way to it,
   may be the one refused; else, if the path exists but cannot be read, the
   path; else its directory. Any other errno, a loop included, is named with no
   cure. Paths in the printed `ls -ld` commands are shell-quoted. Under
   `doctor --report` the refusal carries no path and points to `theurian doctor`
   without `--report`. For a working directory below a directory at mode
   `0o000`, where the OS names no path, `setup`, `uninstall` and `doctor`
-  without `--report` say to `cd` to a directory you can read. #1157's refusals
+  without `--report` say to `cd` to a directory you can read. `uninstall`'s
+  read of `~/.claude.json` that fails with no path, EIO for example, points to
+  `theurian doctor` instead. #1157's refusals
   in `daemon start`, `daemon stop`, `daemon status` and `auth rotate` build
   their remedy the same way, so their cure changes for a link, an unsearchable
   directory above the path's parent, or an unreadable path (measured for
