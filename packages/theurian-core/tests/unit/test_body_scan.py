@@ -19,7 +19,14 @@ from hypothesis import assume, given, seed, settings
 from hypothesis import strategies as st
 from hypothesis.strategies import DrawFn
 
-from theurian.daemon.body_scan import NESTING_REFUSAL, STRING_REFUSAL, VALUES_REFUSAL, scan
+from theurian.daemon.body_scan import (
+    ENCODING_REFUSAL,
+    MAX_BODY_DEPTH,
+    NESTING_REFUSAL,
+    STRING_REFUSAL,
+    VALUES_REFUSAL,
+    scan,
+)
 from theurian.daemon.server import MAX_REQUEST_BODY_BYTES
 from theurian.mcp.validation import (
     MAX_ENVELOPE_STRING_BYTES,
@@ -107,6 +114,14 @@ def test_the_nesting_budget_admits_max_params_nesting_plus_two_levels_and_no_mor
 
     assert scan(nested(MAX_PARAMS_NESTING + 2)) is None
     assert scan(nested(MAX_PARAMS_NESTING + 3)) == NESTING_REFUSAL
+
+
+def test_the_scan_ends_at_a_stray_close_and_only_the_nul_check_reads_past_it() -> None:
+    """mcp-tools.md, tenth exemption: the reach ends at a close with nothing open."""
+    envelope = _encoded(_call())
+
+    assert scan(envelope + b"]" + b"[" * (MAX_BODY_DEPTH + 1)) is None
+    assert scan(envelope + b"]\x00") == ENCODING_REFUSAL
 
 
 @pytest.mark.parametrize("ensure_ascii", [False, True])
