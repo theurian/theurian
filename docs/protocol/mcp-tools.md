@@ -1482,8 +1482,10 @@ Those figures are recorded on `_ENVELOPE_TOKENS`, `MAX_BODY_DEPTH` and
 require UTF-8, as RFC 8259 §8.1 does of JSON exchanged between systems; RFC 8259
 §4 makes an object that repeats a name non-interoperable; and the refusal fails
 closed, as above. **Scoped to the shapes refused before the parse.** At a path
-the SDK app's router neither serves nor redirects, such as `/nope`, a refused
-body gets the same 400 where 0.6.0 answered 404, refusal to refusal. At one it
+the mount matches but the SDK app's router neither serves nor redirects, such
+as `/nope`, a refused body gets the same 400 where 0.6.0 answered 404, refusal
+to refusal; a path the mount does not match, such as `/a%0Ab`, gets the outer
+router's 404 unscanned, as in 0.6.0. At one it
 redirects with a 307 to a path it serves, such as `/mcp/` to `/mcp` (0.6.0 too,
 under the same pins, `mcp` 2.3.0 and `starlette` 1.10.0), a refused body now
 gets the 400 where 0.6.0's redirect led to the served path, which the SDK's own
