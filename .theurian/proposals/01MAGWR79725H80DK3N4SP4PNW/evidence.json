@@ -1,0 +1,17 @@
+{
+  "proposalId": "01MAGWR79725H80DK3N4SP4PNW",
+  "migrationId": "01MAGWR79725H80DK3N4SP4PNX",
+  "itemId": "architecture.sqlite-schema-versioning",
+  "agentId": "claude-code-theurian-tests",
+  "taskId": "reseed-0017",
+  "model": "claude-sonnet-5-5",
+  "reasoning": "the revision this supersedes pins the body as it stood at 6229275f, and ffefdb76 (#1304) moved the source since",
+  "sourceAnchors": [
+    {
+      "provider": "git",
+      "sourceUri": "https://github.com/theurian/theurian.git",
+      "commitSha": "ffefdb762cb93d531e92dbebbd37a55f1469cd92",
+      "filePath": "docs/adr/0017-sqlite-schema-versioning.md"
+    }
+  ]
+}
