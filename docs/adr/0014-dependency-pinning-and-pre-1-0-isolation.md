@@ -68,7 +68,21 @@ Several dependencies are also young:
 
 ### Positive
 
-- A given Theurian release behaves identically everywhere it is installed.
+- A given Theurian release installs the same version of every dependency its
+  `pyproject.toml` pins, everywhere it is installed.
+
+  > **Amended 2026-12-23 ([#1307](https://github.com/theurian/theurian/issues/1307)).**
+  > This bullet said a release "behaves identically everywhere it is installed".
+  > A transitive dependency `pyproject.toml` does not pin resolves at install,
+  > and `uv.lock` does not reach users: the risk Context names, which this
+  > section did not record. `mcp` requires Starlette, which `uv.lock` holds at
+  > 1.10.0 and a fresh `theurian[daemon]` resolution took at 1.11.2, and the two
+  > route `/mcp%0A` differently (T-6). `pyproject.toml` records one pin taken
+  > for a transitive dependency's behaviour so far: `opentelemetry-api`, by
+  > [#1129](https://github.com/theurian/theurian/pull/1129).
+  > [#1308](https://github.com/theurian/theurian/issues/1308), a CI leg that
+  > would install from a fresh resolution, was closed not planned under YAGNI
+  > on 2026-12-23; this narrowing is its closure.
 - A dependency-caused regression is isolated to one merged upgrade pull request.
 - A pre-1.0 dependency's breakage is confined to one adapter with a tested fallback.
 - Reproducible builds (OSS-14) are a property of the committed lock file.
