@@ -852,7 +852,6 @@ REFUSED_PATHS: Final = {
     "/nope": (True, 400, 1),
     "/health": (False, 401, 0),
 }
-OUTER_404_PATHS: Final = {"/mcp%0A"}
 
 
 @pytest.mark.parametrize("path", sorted(REFUSED_PATHS))
@@ -879,9 +878,9 @@ def test_a_refused_body_is_refused_on_every_path_the_router_might_route(
         scanned = spy.call_count
         whole = _peak_of(lambda: client.post(path, content=raw, headers=sent))
 
-    if path in OUTER_404_PATHS and scanned == 0:
-        # Not scanned is only safe when the SDK app was never reached: the router's
-        # own 404 is plain text, where anything the SDK answers is JSON.
+    if path == "/mcp%0A" and scanned == 0:
+        # Unscanned is safe only as a Starlette router 404, at either layer: it
+        # means no handler read the body, while the SDK's handler answers JSON or SSE.
         assert (answer.status_code, answer.text) == (404, "Not Found"), answer.text[:300]
         assert answer.headers["content-type"].startswith("text/plain")
     else:
