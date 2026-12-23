@@ -89,8 +89,8 @@ loss. Because it is not, it is a cache miss.
   — the version is stored in the database and matches the constant on creation.
 - `tests/integration/test_canonical_store_corruption.py::test_a_pre_integrity_database_is_refused_unread_by_every_tool`
   — decision 3 and the rejected "compatibility window" alternative, asserted on
-  all three MCP read tools at once, because `_resolve` is shared and a window
-  opened for one would be open for the others. Parametrised over
+  every MCP read tool in `TOOL_CALLS` at once, because `_resolve` is shared and a
+  window opened for one would be open for the others. Parametrised over
   `PRE_INTEGRITY_SCHEMA_VERSIONS` — exactly 1 and 2, the versions that predate
   `project_integrity`. Landed in Milestone 6 with a bump of this constant (2 →
   3, `project_integrity` and the composite pointer key,
@@ -108,6 +108,12 @@ loss. Because it is not, it is a cache miss.
   population whose whole premise is "predates the table". The constant is now
   a fixed tuple for that reason, pinned by its own test
   (`test_the_pre_integrity_schema_versions_are_exactly_one_and_two`).
+
+  > **Amended 2026-12-23 ([#1304](https://github.com/theurian/theurian/issues/1304)).**
+  > This item said the test asserts on "all three MCP read tools at once". It
+  > iterates `TOOL_CALLS`, which has held `knowledge.trace` as a fourth since
+  > [#1155](https://github.com/theurian/theurian/pull/1155); `knowledge.trace`
+  > resolves through the same `_resolve`, so the reason given covers it.
 
 That bump was measured against a database the previous release really wrote, not
 only against a stamped version cell: `0.1.0.dev3` built a state database at

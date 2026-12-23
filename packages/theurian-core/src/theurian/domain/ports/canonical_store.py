@@ -294,9 +294,9 @@ class CanonicalStore(Protocol):
 
         The same **status** population :meth:`count_surfaceable_by_status`
         groups, without the breakdown and **without that method's disclosure
-        axis**. It is the live half of the ``#30`` integrity comparison, which
-        ``knowledge.search``, ``knowledge.get`` and ``knowledge.status`` each check
-        against :meth:`expected_surfaceable_count` on every request.
+        axis**. It is the live half of the MCP layer's ``#30`` integrity
+        comparison, which checks it against the recorded expectation,
+        :meth:`expected_surfaceable_count`.
 
         **It takes no grant, and that is the decision rather than an omission**
         (#119 phase 6). Its number is never published; it is compared against a

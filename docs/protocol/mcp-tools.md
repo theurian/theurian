@@ -402,15 +402,17 @@ guard (#24, #30), not by this count. Neither
 count is a checksum, so two damaged cells that cancel out are invisible, as is a
 corrupt `title` or `body` the response hands over directly.
 
-**A corrupt `status` cell reaches the three tools differently, and a client
-should expect all three answers.** Measured on a sandbox project, one approved
+**A corrupt `status` cell reaches the read tools differently, and a client
+should expect every answer below.** Measured on a sandbox project, one approved
 item's `status` overwritten: `knowledge.status` answers a shrunken `itemCount`
 with this key present; `knowledge.search` answers `count: 0` with the key present
 when the project has no published index and the substring fallback is answering,
 and *refuses* when a published index makes the ranked path answer, because the
 canonical gate parses each candidate's status and an uninterpretable one raises
 rather than being skipped; `knowledge.get` refuses for the same reason as soon as
-it reads that row. The refusals are the state-database message naming
+it reads that row, and `knowledge.trace` does too as soon as its walk reads that
+row, at its start or at a hop.
+The refusals are the state-database message naming
 delete-and-rebuild, not the `integrity` key.
 
 **The remedy names a fallback because the first command does not cure every

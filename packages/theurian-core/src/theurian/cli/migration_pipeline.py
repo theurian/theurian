@@ -190,8 +190,8 @@ def apply_migration_set(  # noqa: PLR0913 -- everything that differs between a r
             # How many of this project's items are surfaceable after this apply,
             # ceiling-blind, recorded by the writer that produced them and inside
             # its transaction (#30 PR2).
-            # Three MCP tools compare their own live count against it and
-            # disclose a difference as damage.
+            # Every MCP tool that reaches `_measure_integrity` compares a live
+            # count against it and discloses a difference as damage.
             #
             # **Not on every apply, and the condition is the honest half.**
             # `migrate apply` is step one of the remedy those tools publish. An
