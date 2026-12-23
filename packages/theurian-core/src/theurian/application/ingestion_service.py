@@ -33,18 +33,20 @@ from theurian.domain.ingestion import (
     IngestionReport,
     ParseFailure,
     ParseWarning,
+    SkippedSource,
 )
 from theurian.domain.knowledge import SourceAnchor
 from theurian.domain.ports import NormalizedDocument, SourceParser
 from theurian.domain.values import ContentHash, MediaType
 from theurian.normalization.projection import project
-from theurian.security.existence import is_dir, is_file
+from theurian.security.existence import is_dir, is_file, is_symlink
 from theurian.security.paths import read_source_file
 
 #: Directories under `.theurian/` that hold ingestible sources. Derived
 #: directories are excluded: ingesting `generated/` would feed Theurian's own
 #: output back into itself as though it were a source (ADR-0004).
 INGESTIBLE_SUBDIRECTORIES: tuple[str, ...] = ("knowledge", "specifications")
+DIRECTORY_LINK_REASON = "a directory link, which ingest does not follow"
 
 
 class ParserResolver(Protocol):
@@ -131,7 +133,7 @@ class IngestionService:
 
         media_type = self._resolver.detect(PurePosixPath(relative), data)
         if media_type is None:
-            report.skipped.append(relative)
+            report.skipped.append(SkippedSource(relative, "unrecognised media type"))
             return
 
         parser = self._resolver.for_media_type(media_type)
@@ -186,9 +188,31 @@ class IngestionService:
             if not walkable:
                 continue
             for path in sorted(root.rglob("*")):
-                if path.name.startswith(".") or not _is_candidate(path):
+                if path.name.startswith("."):
+                    continue
+                if _is_directory_link(path):
+                    report.skipped.append(
+                        SkippedSource(
+                            path.relative_to(request.project_root).as_posix(),
+                            DIRECTORY_LINK_REASON,
+                        )
+                    )
+                    continue
+                if not _is_candidate(path):
                     continue
                 yield path
+
+
+def _is_directory_link(path: Path) -> bool:
+    """A symbolic link to a directory, which ``rglob`` does not descend into (#1306).
+
+    A link the OS will not examine answers ``False`` so ``_is_candidate`` yields
+    it and the read fails that path alone.
+    """
+    try:
+        return is_symlink(path) and is_dir(path)
+    except OSError:
+        return False
 
 
 def _is_candidate(path: Path) -> bool:
@@ -201,8 +225,9 @@ def _is_candidate(path: Path) -> bool:
     ``failures`` in a run that succeeded at exit 0 (#1042). A dangling link
     answers absent by ``existence``'s ENOENT rule and is not reported, whereas a
     self-loop raises ELOOP and is.
-    A symbolic link is followed here and refused by ``read_source_file`` if it
-    escapes.
+    A symbolic link to a file is followed here and refused by ``read_source_file``
+    if it escapes; a link to a directory never reaches this function
+    (``_is_directory_link``).
     """
     try:
         return is_file(path)

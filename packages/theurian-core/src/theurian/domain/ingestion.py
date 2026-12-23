@@ -104,6 +104,14 @@ class IngestedDocument:
         return f"{self.body}\n\n{self.text_projection}" if self.body else self.text_projection
 
 
+@dataclass(frozen=True, slots=True)
+class SkippedSource:
+    """A discovered source ingest did not read, and why."""
+
+    path: str
+    reason: str
+
+
 @dataclass(slots=True)
 class IngestionReport:
     """The outcome of one ingestion run."""
@@ -111,7 +119,7 @@ class IngestionReport:
     documents: list[IngestedDocument] = field(default_factory=list)
     failures: list[ParseFailure] = field(default_factory=list)
     unchanged: list[str] = field(default_factory=list)
-    skipped: list[str] = field(default_factory=list)
+    skipped: list[SkippedSource] = field(default_factory=list)
 
     @property
     def succeeded(self) -> bool:

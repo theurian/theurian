@@ -320,6 +320,7 @@ _ABSENT_ROOT_STDOUT = """\
   "failures": [],
   "ingested": 1,
   "skipped": 0,
+  "skippedSources": [],
   "succeeded": true,
   "unchanged": 0,
   "warnings": []
@@ -479,7 +480,9 @@ def test_a_landed_review_evidence_file_is_not_discovered(project: Path) -> None:
         f"the walk discovered {report.total_discovered} files where one document "
         f"was planted under an ingestible subdirectory"
     )
-    assert "review" not in " ".join([*report.skipped, *(f.path for f in report.failures)])
+    assert "review" not in " ".join(
+        [*(s.path for s in report.skipped), *(f.path for f in report.failures)]
+    )
 
 
 def test_unknown_formats_are_skipped_not_failed(project: Path) -> None:
@@ -488,7 +491,9 @@ def test_unknown_formats_are_skipped_not_failed(project: Path) -> None:
 
     report = _ingest(project)
 
-    assert report.skipped == [".theurian/knowledge/architecture/notes.txt"]
+    [skipped] = report.skipped
+    assert skipped.path == ".theurian/knowledge/architecture/notes.txt"
+    assert skipped.reason == "unrecognised media type"
     assert report.succeeded
 
 
