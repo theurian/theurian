@@ -1649,8 +1649,8 @@ class SqliteWriter:
         Called inside ``migrate apply``'s write transaction, after the apply, so
         the number is counted over the rows this transaction itself wrote and
         no reader outside it can observe an intermediate value. It is the
-        expectation the MCP layer's #30 integrity comparison checks a live count
-        against; a difference is damage its callers disclose rather than answer around.
+        expectation the MCP layer's #30 integrity comparison checks a live count against;
+        a difference is damage the tools that make it disclose rather than answer around.
 
         **One statement, and nothing is read back.** The count is computed by the
         ``INSERT ... SELECT`` rather than fetched and re-bound, so this method

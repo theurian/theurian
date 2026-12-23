@@ -7493,13 +7493,13 @@ meets all three, but named apart below:
 > request they answer; `:2557` is `knowledge.get` on every item it answers, and
 > `:2519`, through `:1386`, on every id it refuses as absent or withheld; `:2609`
 > is `knowledge.trace`'s refused start. No test pins this census, and the command is
-> its re-check. The residual's reasoning is unchanged: an absent start and a
-> withheld start each run the count once, at the same 4.0 VM steps per
+> its re-check. The residual's reasoning is unchanged: an absent knowledge start
+> and a withheld one each run the count once, at the same 4.0 VM steps per
 > above-ceiling row, so the term does not tell them apart, and a visible start,
 > which runs none, is already told apart by the response itself. Nor does
 > trace's differential pair add a bit. Two requests over one state, a
 > non-knowledge or visible start (no count) and an absent knowledge start (one
-> count), offer nothing `knowledge.get`'s pair did not already offer: a malformed
+> count), move with the same quantity as `knowledge.get`'s pair: a malformed
 > `itemId`, refused before the store opens, and an absent id. What the difference
 > moves with is still the above-ceiling row count, at the same slope. A spy on
 > `count_surfaceable_items` counted 0 calls for a visible knowledge start, an
