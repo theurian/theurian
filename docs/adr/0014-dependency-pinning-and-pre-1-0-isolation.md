@@ -77,13 +77,17 @@ Several dependencies are also young:
   > and `uv.lock` does not reach users: the risk Context names, which this
   > section did not record. `mcp` requires Starlette, which `uv.lock` holds at
   > 1.10.0 and a fresh `theurian[daemon]` resolution took at 1.11.2, and the two
-  > route `/mcp%0A` differently (T-6). `pyproject.toml` records one pin taken
-  > for a transitive dependency's behaviour so far: `opentelemetry-api`, by
-  > [#1129](https://github.com/theurian/theurian/pull/1129).
+  > route `/mcp%0A` differently (T-6).
+  > [#1129](https://github.com/theurian/theurian/pull/1129) pinned
+  > `opentelemetry-api`, which `mcp` brings in, for its behaviour. The same
+  > root cause narrows the next bullet, which said "a dependency-caused
+  > regression is isolated to one merged upgrade pull request": the Starlette
+  > move reached a fresh install with no pull request.
   > [#1308](https://github.com/theurian/theurian/issues/1308), a CI leg that
   > would install from a fresh resolution, was closed not planned under YAGNI
-  > on 2026-12-23; this narrowing is its closure.
-- A dependency-caused regression is isolated to one merged upgrade pull request.
+  > on 2026-12-23; these two narrowings are its closure.
+- A regression caused by a dependency `pyproject.toml` pins is isolated to one
+  merged upgrade pull request.
 - A pre-1.0 dependency's breakage is confined to one adapter with a tested fallback.
 - Reproducible builds (OSS-14) are a property of the committed lock file.
 
