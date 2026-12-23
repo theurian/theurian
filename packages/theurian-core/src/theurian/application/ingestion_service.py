@@ -210,9 +210,15 @@ class IngestionService:
 def _is_directory_link(path: Path) -> bool:
     """A symbolic link to a directory, which ``rglob`` does not descend into (#1306).
 
-    A link the OS will not examine answers ``False`` so ``_is_candidate`` yields
-    it and the read fails that path alone, except for ENOENT/ENOTDIR (a link
-    that vanishes mid-walk), which ``_is_candidate`` drops unreported.
+    A path whose kind the OS will not report, such as a link whose target it
+    will not examine, answers ``False``. One not dot-named reaches
+    ``_is_candidate``, which passes it, so the read fails that path alone; a
+    dot-named one is dropped unreported by the dot-name rule, as is every
+    dot-named entry that is not an identifiable directory link. ``existence``
+    answers ENOENT and ENOTDIR as absent rather than raising, so a dangling link
+    or a link through a non-directory never reaches the ``except`` arm; both are
+    dropped unreported, by ``_is_candidate`` or, when dot-named, by the dot-name
+    rule.
     """
     try:
         return is_symlink(path) and is_dir(path)
@@ -229,11 +235,11 @@ def _is_candidate(path: Path) -> bool:
     3.14's answered ``False``, which left the path out of both ``documents`` and
     ``failures`` in a run that succeeded at exit 0 (#1042). A dangling link
     answers absent by ``existence``'s ENOENT rule and is not reported, whereas a
-    self-loop raises ELOOP and is.
+    self-loop raises ELOOP and, when not dot-named, is.
     A symbolic link to a file is followed here and refused by ``read_source_file``
     if it escapes. A link the OS identifies as a directory link never reaches
-    this function (``_is_directory_link``); one whose target the OS will not
-    examine does, and fails at the read.
+    this function (``_is_directory_link``); a link not dot-named whose target the
+    OS will not examine does, and fails at the read.
     """
     try:
         return is_file(path)
