@@ -106,7 +106,7 @@ class IngestedDocument:
 
 @dataclass(frozen=True, slots=True)
 class SkippedSource:
-    """A discovered source ingest did not read, and why."""
+    """A discovered source ingest did not ingest, and why."""
 
     path: str
     reason: str

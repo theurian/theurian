@@ -47,6 +47,7 @@ from theurian.security.paths import read_source_file
 #: output back into itself as though it were a source (ADR-0004).
 INGESTIBLE_SUBDIRECTORIES: tuple[str, ...] = ("knowledge", "specifications")
 DIRECTORY_LINK_REASON = "a directory link, which ingest does not follow"
+UNRECOGNISED_MEDIA_TYPE_REASON = "unrecognised media type"
 
 
 class ParserResolver(Protocol):
@@ -133,7 +134,7 @@ class IngestionService:
 
         media_type = self._resolver.detect(PurePosixPath(relative), data)
         if media_type is None:
-            report.skipped.append(SkippedSource(relative, "unrecognised media type"))
+            report.skipped.append(SkippedSource(relative, UNRECOGNISED_MEDIA_TYPE_REASON))
             return
 
         parser = self._resolver.for_media_type(media_type)
@@ -188,8 +189,9 @@ class IngestionService:
             if not walkable:
                 continue
             for path in sorted(root.rglob("*")):
-                if path.name.startswith("."):
-                    continue
+                # Before the dot-name rule: that rule drops dot-named files, but
+                # ``rglob`` still descends a real dot directory, so only a
+                # dot-named directory *link* would otherwise vanish unreported.
                 if _is_directory_link(path):
                     report.skipped.append(
                         SkippedSource(
@@ -197,6 +199,8 @@ class IngestionService:
                             DIRECTORY_LINK_REASON,
                         )
                     )
+                    continue
+                if path.name.startswith("."):
                     continue
                 if not _is_candidate(path):
                     continue
@@ -207,7 +211,8 @@ def _is_directory_link(path: Path) -> bool:
     """A symbolic link to a directory, which ``rglob`` does not descend into (#1306).
 
     A link the OS will not examine answers ``False`` so ``_is_candidate`` yields
-    it and the read fails that path alone.
+    it and the read fails that path alone, except for ENOENT/ENOTDIR (a link
+    that vanishes mid-walk), which ``_is_candidate`` drops unreported.
     """
     try:
         return is_symlink(path) and is_dir(path)
@@ -226,8 +231,9 @@ def _is_candidate(path: Path) -> bool:
     answers absent by ``existence``'s ENOENT rule and is not reported, whereas a
     self-loop raises ELOOP and is.
     A symbolic link to a file is followed here and refused by ``read_source_file``
-    if it escapes; a link to a directory never reaches this function
-    (``_is_directory_link``).
+    if it escapes. A link the OS identifies as a directory link never reaches
+    this function (``_is_directory_link``); one whose target the OS will not
+    examine does, and fails at the read.
     """
     try:
         return is_file(path)
