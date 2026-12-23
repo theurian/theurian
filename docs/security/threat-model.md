@@ -1721,8 +1721,8 @@ refuses more and never admits more.
 posts an at-cap body the scan refuses to `/health` without the token and asserts
 401 and no call to `scan`; its other two arms post it with the token. At
 `/nope`, a path the mount matches but no route serves, it asserts the scan's
-400; at `/mcp%0A`, either the scan's 400 or, with no call to `scan`, a
-plain-text `Not Found` 404, Starlette 1.10.0's answer and 1.11.2's.
+400; at `/mcp%0A`, either the scan's 400, Starlette 1.10.0's answer, or, with
+no call to `scan`, a plain-text `Not Found` 404, 1.11.2's.
 
 The SDK parses on two paths. By default it calls `pydantic_core.from_json` on
 the bytes. For a request carrying `MCP-Protocol-Version: 2026-07-28` it calls
