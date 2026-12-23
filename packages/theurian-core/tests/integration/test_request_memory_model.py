@@ -840,11 +840,11 @@ def test_a_face_of_1256_or_1257_is_refused_before_the_parse_under_the_ceiling(
 
 
 #: Per path: whether the post carries the token, its status, and how many times
-#: it is scanned. ``build_app``'s router hands both to the MCP mount; unscanned,
-#: the SDK app's router would serve ``/mcp%0A`` (``scope["path"]`` ``"/mcp\n"``)
-#: as ``/mcp`` and answer ``/nope`` with its 404. ``/mcp%0A`` has two answers:
+#: it is scanned. ``build_app``'s router hands ``/nope`` to the MCP mount;
+#: unscanned, the SDK app's router would answer it with its 404. ``/mcp%0A`` has
+#: two answers:
 #: Starlette 1.10.0 (``uv.lock``) matches the mount's pattern with ``$``, which
-#: accepts a trailing newline, so the scan refuses it; 1.11 anchors with ``\Z``,
+#: accepts a trailing newline, so the scan refuses it; 1.11.2 anchors with ``\Z``,
 #: so ``build_app``'s own router answers a plain-text 404 and the SDK app never
 #: sees the body. Either way the body is not parsed unscanned.
 REFUSED_PATHS: Final = {
