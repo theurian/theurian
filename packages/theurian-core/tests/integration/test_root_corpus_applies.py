@@ -325,7 +325,12 @@ _RESEED_PAYLOAD_MARKERS: Final[tuple[_PayloadMarker, ...]] = (
     # in all three earlier corpus bodies and at each of the five source commits
     # before 6ea86078; it is the issue reference of the amendment block the revision
     # added.
-    _PayloadMarker(ItemId("architecture.dependency-pinning-and-pre-1-0-isolation"), "#1130", 2),
+    # Re-measured 2026-12-23 for the ADR-0014 re-seed, after #1307 (36861d55) moved
+    # ADR-0014 again: `#1130` counts 2 in both the new body and the revision it
+    # replaced, so it stopped discriminating. `#1307` counts 1 in the new body and 0
+    # in all four earlier corpus bodies and at each of the six source commits before
+    # 36861d55; it is the issue reference of the amendment the revision added.
+    _PayloadMarker(ItemId("architecture.dependency-pinning-and-pre-1-0-isolation"), "#1307", 1),
     _PayloadMarker(ItemId("architecture.dco-over-cla"), "30/30", 1),
     # Re-measured 2026-12-04 for the #1120 re-seed: `ADR-0040` counts 4 in the
     # revision it replaced, so the old pin stopped discriminating. It stays the key
