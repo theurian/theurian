@@ -17,6 +17,7 @@ import pytest
 from typer.testing import CliRunner
 
 from theurian.application.ingestion_service import (
+    DIRECTORY_LINK_REASON,
     INGESTIBLE_SUBDIRECTORIES,
     IngestionRequest,
     IngestionService,
@@ -604,6 +605,33 @@ def test_a_directory_link_under_a_source_root_is_disclosed_not_dropped(project: 
     [skipped] = report.skipped
     assert skipped.path == f"{prefix}/viadir"
     assert "directory link" in skipped.reason
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows")
+def test_a_dot_named_directory_link_is_disclosed_while_a_real_dot_directory_is_walked(
+    project: Path,
+) -> None:
+    """#1306 round 1: ``_discover``'s dot-name rule ran before the directory-link check,
+    so ``.archive -> <dir>`` still dropped its documents with ``skipped == []``.
+
+    The real ``.drafts/`` directory is the control: ``rglob`` descends into it today,
+    and that walk must not change.
+    """
+    domain = project / ".theurian/knowledge/domain"
+    elsewhere = project / "docs-elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "linked.md").write_text("# Linked\n", encoding="utf-8")
+    (domain / ".archive").symlink_to(elsewhere, target_is_directory=True)
+    _write(project, "knowledge/domain/.drafts/real.md", "# Real\n")
+
+    report = _ingest(project)
+
+    prefix = ".theurian/knowledge/domain"
+    assert [d.path for d in report.documents] == [f"{prefix}/.drafts/real.md"]
+    assert report.failures == [] and report.succeeded
+    [skipped] = report.skipped
+    assert skipped.path == f"{prefix}/.archive"
+    assert skipped.reason == DIRECTORY_LINK_REASON
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows")
