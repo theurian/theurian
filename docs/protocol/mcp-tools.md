@@ -410,7 +410,8 @@ when the project has no published index and the substring fallback is answering,
 and *refuses* when a published index makes the ranked path answer, because the
 canonical gate parses each candidate's status and an uninterpretable one raises
 rather than being skipped; `knowledge.get` refuses for the same reason as soon as
-it reads that row, and `knowledge.trace` does too when that item is its start.
+it reads that row, and `knowledge.trace` does too as soon as its walk reads that
+row, at its start or at a hop.
 The refusals are the state-database message naming
 delete-and-rebuild, not the `integrity` key.
 

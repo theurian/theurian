@@ -891,9 +891,9 @@ class SqliteCanonicalStore:
     def count_surfaceable_items(self, context: RequestContext) -> int:
         # The same *status* population `count_surfaceable_by_status` groups,
         # totalled in SQL and **not narrowed by any deployment ceiling**, for the
-        # one comparison that must stay ceiling-blind at both ends: every caller
-        # of `_measure_integrity` checks it against `project_integrity`'s recorded
-        # count (#30 PR2), and that record is written by `migrate apply` from
+        # one comparison that must stay ceiling-blind at both ends: the MCP
+        # layer's integrity comparison checks it against `project_integrity`'s
+        # recorded count (#30 PR2), and that record is written by `migrate apply` from
         # the rows it wrote, knowing no ceiling.
         #
         # `knowledge.status` used to skip this read and pass the sum of its own
@@ -1649,8 +1649,8 @@ class SqliteWriter:
         Called inside ``migrate apply``'s write transaction, after the apply, so
         the number is counted over the rows this transaction itself wrote and
         no reader outside it can observe an intermediate value. It is the
-        expectation `_measure_integrity` compares a live count against; a
-        difference is damage its callers disclose rather than answer around.
+        expectation the MCP layer's #30 integrity comparison checks a live count
+        against; a difference is damage its callers disclose rather than answer around.
 
         **One statement, and nothing is read back.** The count is computed by the
         ``INSERT ... SELECT`` rather than fetched and re-bound, so this method

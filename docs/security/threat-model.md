@@ -5340,8 +5340,7 @@ the database still holds.** `expected` is `project_integrity.expected_surfaceabl
 — one row per project, written by `theurian migrate apply` inside its own write
 transaction and counted over the rows that transaction had just written. `live` is
 a `status IN (SURFACEABLE_STATUSES)` count over `idx_items_status`,
-`count_surfaceable_items`, which `_measure_integrity` reads for every caller
-(T-22 records which requests of which tool make one).
+`count_surfaceable_items`, which `_measure_integrity` reads for every caller.
 Neither side is narrowed by the deployment's ceiling, so `knowledge.status` reads
 this count rather than reusing its own ceiling-narrowed breakdown, a query bought
 back in #119 phase 6 (`infrastructure/sqlite/store.py:891-897`).
@@ -5473,10 +5472,10 @@ is not refused. Measured on a sandbox project holding one applied migration:
 
 | Pointer | Live rows | What every surface does |
 | :-- | :-- | :-- |
-| `-5` | 1 | every read tool refuses, naming the pointer remedy |
+| `-5` | 1 | every read tool refuses, naming the pointer remedy (trace measured 2026-12-23, #1304) |
 | `2` | 1 | `integrity` on each tool that publishes it; `knowledge.status` publishes `appliedMigrations: 2` |
 | `0` | 1 | `integrity` on each tool that publishes it; `knowledge.status` publishes `appliedMigrations: 0` |
-| `0` | 0 (row deleted) | **nothing fires anywhere** — every read tool answers as on a healthy project, `appliedMigrations: 0`, and `migrate status`, `migrate apply` and `index build` all exit 0 |
+| `0` | 0 (row deleted) | **nothing fires anywhere** — every read tool answers as on a healthy project (trace measured 2026-12-23, #1304), `appliedMigrations: 0`, and `migrate status`, `migrate apply` and `index build` all exit 0 |
 
 The last row is the limit: the signal is a disagreement between two numbers, so
 corrupting both in the same direction silences it, and `appliedMigrations` then
@@ -5484,7 +5483,8 @@ publishes a false count with no key beside it. The middle two are detected but n
 *attributed* — the key says the state and its pointer disagree, never which of them
 is wrong, while `appliedMigrations` publishes the pointer's number either way.
 `knowledge.trace` publishes no key: over the middle two it refuses a withheld or
-absent start as damage and answers a visible one unflagged (measured 2026-12-23, #1153).
+absent knowledge start as damage and answers a visible one unflagged (measured
+2026-12-23, #1153).
 Nothing here asserts a clean pointer; absence continues to assert nothing, which is
 what keeps this a limit rather than a false claim.
 
@@ -5534,8 +5534,8 @@ wherever the detector runs.** Measured on a sandbox project with
 `knowledge.search` refuse, each with the `StateDatabaseUnreadableError` message that
 names the state database as derived and Git-ignored and prints the cure — delete
 `.theurian/state/` and run `theurian migrate apply`. `knowledge.trace` refuses an
-absent or withheld start the same way but answers a visible one, because it runs
-no #30 detector on its answer path (#1153). Also measured: with the index
+absent or withheld knowledge start the same way but answers a visible one, because
+it runs no #30 detector on its answer path (#1153). Also measured: with the index
 dropped, `migrate status`, `migrate apply` and `index build` all exit 0, and a bare
 `migrate apply` leaves the index absent and the tools still refusing, because there
 is no migration left to apply and therefore no rebuild. So the deletion is what
@@ -5653,7 +5653,7 @@ CLI refuses, and `DISCLOSED_AS_INTEGRITY` is the cells the detector fires on; a
 cell that every surface ignores is in neither, so no exact set holds it and this
 record is what carries it. A corrupt `migration_history.applied_at` or `.sequence`
 is invisible to every shipped surface. Measured — every read tool answers
-cleanly with no `integrity`, and
+cleanly with no `integrity` (trace measured at a visible start 2026-12-23, #1304), and
 `migrate status`, `migrate apply` and `index build` all exit 0; applying a *new*
 migration over the damaged cell also exits 0, because that path rebuilds the
 database from the Git-tracked migrations and discards the corrupt row rather than
@@ -7467,7 +7467,7 @@ meets all three, but named apart below:
 | :-- | :-- | :-- |
 | `SqliteCanonicalStore.list_items_by_status` | `mcp/search.py`'s `substring_answer` — the unranked scan, which answers when a project has no index or when the published build's flavor does not match the grant (`serving-profile-mismatch`) | 6.0 SQLite VM steps, **0.198–0.204 µs** |
 | `SqliteCanonicalStore.count_surfaceable_by_status` | `knowledge.status`, on **every** call — this is not a fallback path | 17.0 VM steps, **0.54 µs** |
-| `SqliteCanonicalStore.count_surfaceable_items` — *distinct class, see below* | every call of `_measure_integrity` (#30); the note below says which requests of which tool make one | 4.0 VM steps, **≈0.13 µs** |
+| `SqliteCanonicalStore.count_surfaceable_items` — *distinct class, see below* | every call of `_measure_integrity` (#30) | 4.0 VM steps, **≈0.13 µs** |
 
 > **Corrected 2026-12-23 ([#1304](https://github.com/theurian/theurian/issues/1304)).**
 > This row said "all three tools (`knowledge.search`, `knowledge.get` including
@@ -7496,7 +7496,15 @@ meets all three, but named apart below:
 > its re-check. The residual's reasoning is unchanged: an absent start and a
 > withheld start each run the count once, at the same 4.0 VM steps per
 > above-ceiling row, so the term does not tell them apart, and a visible start,
-> which runs none, is already told apart by the response itself.
+> which runs none, is already told apart by the response itself. Nor does
+> trace's differential pair add a bit. Two requests over one state, a
+> non-knowledge or visible start (no count) and an absent knowledge start (one
+> count), offer nothing `knowledge.get`'s pair did not already offer: a malformed
+> `itemId`, refused before the store opens, and an absent id. What the difference
+> moves with is still the above-ceiling row count, at the same slope. A spy on
+> `count_surfaceable_items` counted 0 calls for a visible knowledge start, an
+> absent `requirement` and an absent `code` start and a malformed `itemId`, and 1
+> for an absent or withheld knowledge start and an absent `itemId` (2026-12-23).
 
 The first two are this entry's own class. The third is named by its root cause --
 **#30's integrity comparison counts rows the ceiling withholds**, not *the

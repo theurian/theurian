@@ -1118,10 +1118,10 @@ def _measure_integrity(
     (the #30 comparison must be, at both ends), so it counts the above-ceiling
     rows in a surfaceable status and carries a measured, corpus-bounded slope --
     4.0 SQLite VM steps per above-ceiling row, exact and linear, on every call
-    here, and T-22 records which requests of which tool make one. That term is a
-    distinct class from T-22's -- it is *ceiling-blind counting*, not a
-    ``sensitivity`` predicate over an index that lacks the column -- and is
-    recorded there as the third statement carrying it, Medium and accepted.
+    here. That term is a distinct class from T-22's -- it is *ceiling-blind
+    counting*, not a ``sensitivity`` predicate over an index that lacks the
+    column -- and is recorded there as the third statement carrying it, Medium
+    and accepted.
 
     Called with the store already open, so a tool pays one connection for its
     answer and its integrity check together.
