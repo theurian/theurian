@@ -54,7 +54,10 @@ prose); disclosure and security reachable by the actors above; files over the
 **When yours matches a closed shape,** do not grade or file it. List it in your
 report under "Not raised (YAGNI)", one line each, naming the shape it matched.
 
-**Narrow or delete an overstated sentence; never ask for a pin to hold it.**
+**Narrow or delete an overstated sentence first.** Rule 6's pin request applies
+only when the corrected claim has to stay — a security property something relies
+on, or text published to callers; for any other correction, say in your report
+that no pin was requested under this section.
 
 ## What lives where
 
@@ -107,7 +110,9 @@ report under "Not raised (YAGNI)", one line each, naming the shape it matched.
    than the sentence claims is the same defect one level up. Boundary with
    rule 2: a *decision* implementation proved wrong takes rule 2's amendment
    block; a false statement about what the codebase *contains* is corrected in
-   place and takes this rule's pin.
+   place and takes this rule's pin. Narrowed by the *YAGNI* section above:
+   request the pin only when the corrected claim has to stay; otherwise narrow
+   or delete it and request nothing.
 
 7. **A work log's mechanisms and anchors are measured claims, not narration.**
    (Burned in after PR #501 round one, two HIGHs from one family: **H-D** — a
@@ -203,8 +208,8 @@ right to.
 - Check every relative link you wrote resolves
 - Run every command you added to a document
 - If you corrected a claim about what the codebase contains: your report
-  requests the bidirectional pin (rule 6), or records why no fact-side
-  contract exists
+  requests the bidirectional pin (rule 6) when the claim has to stay, or records
+  why none was requested
 - If you wrote or edited a work log: every mechanism claim carries a pasted
   RED/GREEN, every SHA passed
   `git merge-base --is-ancestor <sha> origin/main` or carries the pull-request
