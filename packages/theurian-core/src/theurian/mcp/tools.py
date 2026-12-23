@@ -973,8 +973,8 @@ def _parse_as_of(raw: str) -> datetime:
 
 
 #: How to rebuild a project's derived state from its Git-tracked migrations,
-#: named by every ``integrity`` signal. One string so the three tools cannot
-#: drift on the remedy they publish.
+#: named by every ``integrity`` signal and by `_refuse_unreadable_item`. One
+#: string so no tool reaching `_measure_integrity` drifts on the remedy it names.
 #:
 #: **Two steps, because one does not cure every shape this signal fires on.**
 #: ``migrate apply`` is the cheap cure and comes first: for a *lost* row it
@@ -1094,10 +1094,10 @@ def _measure_integrity(
 ) -> dict[str, Any] | None:
     """Take both measurements against ``store`` and report what they say (#30).
 
-    The one place a tool asks the question, so the three that publish the answer
-    cannot drift on what "damage" means, on which pointer the migration count is
-    compared against, or on **which population the surfaceable comparison runs
-    over**.
+    The one place a tool asks the question, so no tool that asks it, directly or
+    through `_refuse_unreadable_item`, can drift on what "damage" means, on which
+    pointer the migration count is compared against, or on **which population the
+    surfaceable comparison runs over**.
 
     That last one used to be the caller's choice: ``knowledge.status`` passed the
     sum of the breakdown it had already read, one query cheaper and identical
@@ -1117,11 +1117,11 @@ def _measure_integrity(
     of the corpus, though: ``count_surfaceable_items`` is ceiling-blind by design
     (the #30 comparison must be, at both ends), so it counts the above-ceiling
     rows in a surfaceable status and carries a measured, corpus-bounded slope --
-    4.0 SQLite VM steps per above-ceiling row, exact and linear, reached on every
-    request of all three tools. That term is a distinct class from T-22's -- it is
-    *ceiling-blind counting*, not a ``sensitivity`` predicate over an index that
-    lacks the column -- and is recorded there as the third statement carrying it,
-    Medium and accepted.
+    4.0 SQLite VM steps per above-ceiling row, exact and linear, on every call
+    here, and T-22 records which requests of which tool make one. That term is a
+    distinct class from T-22's -- it is *ceiling-blind counting*, not a
+    ``sensitivity`` predicate over an index that lacks the column -- and is
+    recorded there as the third statement carrying it, Medium and accepted.
 
     Called with the store already open, so a tool pays one connection for its
     answer and its integrity check together.
