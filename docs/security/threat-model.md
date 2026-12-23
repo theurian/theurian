@@ -5340,7 +5340,8 @@ the database still holds.** `expected` is `project_integrity.expected_surfaceabl
 — one row per project, written by `theurian migrate apply` inside its own write
 transaction and counted over the rows that transaction had just written. `live` is
 a `status IN (SURFACEABLE_STATUSES)` count over `idx_items_status`,
-`count_surfaceable_items`, which all three tools read through `_measure_integrity`.
+`count_surfaceable_items`, which `_measure_integrity` reads for every caller
+(T-22 records which requests of which tool make one).
 Neither side is narrowed by the deployment's ceiling, so `knowledge.status` reads
 this count rather than reusing its own ceiling-narrowed breakdown, a query bought
 back in #119 phase 6 (`infrastructure/sqlite/store.py:891-897`).
@@ -5370,7 +5371,7 @@ build that records — no version-2 file, and no version-1 file, reaches the
 detector. A missing row therefore means the record was lost rather than that the
 file predates the table — the ambiguity is unreachable rather than unlikely.
 `test_a_pre_integrity_database_is_refused_unread_by_every_tool` asserts that
-premise on all three tools, swept over `PRE_INTEGRITY_SCHEMA_VERSIONS` — exactly
+premise on every tool in `TOOL_CALLS`, swept over `PRE_INTEGRITY_SCHEMA_VERSIONS` — exactly
 1 and 2, the versions that predate `project_integrity` — including that none of
 them reports an old database as a damaged one, and
 `test_a_missing_integrity_record_is_damage_and_not_silence` asserts the inference
@@ -5387,6 +5388,12 @@ derived; rebuild with `theurian migrate apply` rather than migrating this
 file", and one `theurian migrate apply` rebuilds it (`databaseCreated: true`, a
 new state hash `2e8880bf25be…` under a new filename, `schemaVersion: 3`, and no
 `integrity` key from any tool).
+
+> **Corrected 2026-12-23 ([#1304](https://github.com/theurian/theurian/issues/1304)).**
+> This paragraph said the test asserts the premise "on all three tools". It
+> iterates `TOOL_CALLS`, which has held `knowledge.trace` as a fourth since
+> [#1155](https://github.com/theurian/theurian/pull/1155). The `0.1.0.dev3`
+> measurement predates trace and is unchanged.
 
 **Both sides of the new comparison filter on status, and neither on the
 deployment's ceiling.** Both
@@ -5453,9 +5460,11 @@ schema declaring `minimum: 0`. Measured before the fix, `migrationCount: -5`
 reached the wire verbatim, so the response violated its own contract and a strict
 client discards the whole of it — including the `integrity` key on that same
 response saying the state is damaged. It is now a `DomainError` converted to the
-`ProjectError` a corrupt pointer already produced, and all three read tools refuse
-with `ACTIVE_POINTER_REMEDY`'s delete-and-re-apply cure
-(`test_a_negative_migration_count_is_refused_by_every_read_tool`).
+`ProjectError` a corrupt pointer already produced, and every read tool refuses in
+the shared `_resolve` with `ACTIVE_POINTER_REMEDY`'s delete-and-re-apply cure
+(`test_a_negative_migration_count_is_refused_by_every_read_tool` sweeps
+`knowledge.search`, `knowledge.get` and `knowledge.status`; `knowledge.trace`'s
+refusal at a visible, a withheld and an absent start is measured, not pinned).
 
 **What that leaves is a one-way limit, recorded and not claimed closed.** The
 check compares two derived numbers against each other and neither against the
@@ -5464,16 +5473,18 @@ is not refused. Measured on a sandbox project holding one applied migration:
 
 | Pointer | Live rows | What every surface does |
 | :-- | :-- | :-- |
-| `-5` | 1 | all three tools refuse, naming the pointer remedy |
-| `2` | 1 | `integrity` on all three; `knowledge.status` publishes `appliedMigrations: 2` |
-| `0` | 1 | `integrity` on all three; `knowledge.status` publishes `appliedMigrations: 0` |
-| `0` | 0 (row deleted) | **nothing fires anywhere** — all three tools answer, `appliedMigrations: 0`, and `migrate status`, `migrate apply` and `index build` all exit 0 |
+| `-5` | 1 | every read tool refuses, naming the pointer remedy |
+| `2` | 1 | `integrity` on each tool that publishes it; `knowledge.status` publishes `appliedMigrations: 2` |
+| `0` | 1 | `integrity` on each tool that publishes it; `knowledge.status` publishes `appliedMigrations: 0` |
+| `0` | 0 (row deleted) | **nothing fires anywhere** — every read tool answers as on a healthy project, `appliedMigrations: 0`, and `migrate status`, `migrate apply` and `index build` all exit 0 |
 
 The last row is the limit: the signal is a disagreement between two numbers, so
 corrupting both in the same direction silences it, and `appliedMigrations` then
 publishes a false count with no key beside it. The middle two are detected but not
 *attributed* — the key says the state and its pointer disagree, never which of them
 is wrong, while `appliedMigrations` publishes the pointer's number either way.
+`knowledge.trace` publishes no key: over the middle two it refuses a withheld or
+absent start as damage and answers a visible one unflagged (measured 2026-12-23, #1153).
 Nothing here asserts a clean pointer; absence continues to assert nothing, which is
 what keeps this a limit rather than a false claim.
 
@@ -5517,11 +5528,14 @@ also requires a fourth, `status=?`, which `AND +status IN` fails. The reversal
 fails two of the three on the migration index and the third on
 `idx_items_status`, which plans `(status=? AND project_id=?)` instead.
 
-**Fail-loudly is the chosen behaviour when the index is gone, and it is loud.**
-Measured on a sandbox project with `idx_migration_history_sequence` dropped: all
-three read tools refuse, each with the `StateDatabaseUnreadableError` message that
+**Fail-loudly is the chosen behaviour when the index is gone, and it is loud
+wherever the detector runs.** Measured on a sandbox project with
+`idx_migration_history_sequence` dropped: `knowledge.status`, `knowledge.get` and
+`knowledge.search` refuse, each with the `StateDatabaseUnreadableError` message that
 names the state database as derived and Git-ignored and prints the cure — delete
-`.theurian/state/` and run `theurian migrate apply`. Also measured: with the index
+`.theurian/state/` and run `theurian migrate apply`. `knowledge.trace` refuses an
+absent or withheld start the same way but answers a visible one, because it runs
+no #30 detector on its answer path (#1153). Also measured: with the index
 dropped, `migrate status`, `migrate apply` and `index build` all exit 0, and a bare
 `migrate apply` leaves the index absent and the tools still refusing, because there
 is no migration left to apply and therefore no rebuild. So the deletion is what
@@ -5582,20 +5596,26 @@ displayed. It is a real reduction in what the read tools notice.
 
 **That split is now an exact set rather than a paragraph.**
 `ANSWERED_CLEAN_OVER_A_DAMAGED_CELL` in
-`tests/integration/test_canonical_store_corruption.py` names six positions — all
-three read tools over `migration_history.migration_id` and over `.checksum` — and
+`tests/integration/test_canonical_store_corruption.py` names eight positions — every
+tool in `TOOL_CALLS` over `migration_history.migration_id` and over `.checksum` — and
 `test_exactly_these_positions_answer_cleanly_over_a_cell_the_cli_calls_tampering`
 holds it against the CLI sweep in the same run, so the population is "cells a tool
 ignores *and* the CLI refuses" rather than "cells a tool ignores". The read tools'
 silence is green only while that exit code exists: a `migrate status` that stopped
-refusing empties the CLI half and fails the test. All three tools rather than
-`knowledge.status` alone, because `knowledge.search` and `knowledge.get` run the
-same `COUNT` on every request, and a set naming only the tool whose behaviour
-changed would let the other two start refusing unremarked.
+refusing empties the CLI half and fails the test. Every swept tool rather than
+`knowledge.status` alone: `knowledge.search` and `knowledge.get` run the same
+`COUNT` on every request, `knowledge.trace` reads the migration history only
+through it, to refuse a start, and a set naming only the tool whose behaviour
+changed would let the others start refusing unremarked.
 `test_exactly_these_positions_disclose_damage_as_integrity` is what stops that set
 going vacuous — a build with the detector unplugged would make every
 migration-history position "clean" and grow the set rather than fail — by holding
 `DISCLOSED_AS_INTEGRITY` at every position that must fire the key.
+
+> **Corrected 2026-12-23 ([#1304](https://github.com/theurian/theurian/issues/1304)).**
+> This paragraph said the set "names six positions — all three read tools". It
+> names eight: [#1155](https://github.com/theurian/theurian/pull/1155) added
+> `knowledge.trace` over the same two `migration_history` cells.
 
 **PR2 replaced `SILENTLY_EMPTIED` with three sets that partition the same
 question, and the partition is the point.** `DISCLOSED_AS_INTEGRITY` holds nine
@@ -5632,7 +5652,7 @@ rather than under-report and is refused at read time by the read-back guard
 CLI refuses, and `DISCLOSED_AS_INTEGRITY` is the cells the detector fires on; a
 cell that every surface ignores is in neither, so no exact set holds it and this
 record is what carries it. A corrupt `migration_history.applied_at` or `.sequence`
-is invisible to every shipped surface. Measured — all three read tools answer
+is invisible to every shipped surface. Measured — every read tool answers
 cleanly with no `integrity`, and
 `migrate status`, `migrate apply` and `index build` all exit 0; applying a *new*
 migration over the damaged cell also exits 0, because that path rebuilds the
@@ -7447,7 +7467,36 @@ meets all three, but named apart below:
 | :-- | :-- | :-- |
 | `SqliteCanonicalStore.list_items_by_status` | `mcp/search.py`'s `substring_answer` — the unranked scan, which answers when a project has no index or when the published build's flavor does not match the grant (`serving-profile-mismatch`) | 6.0 SQLite VM steps, **0.198–0.204 µs** |
 | `SqliteCanonicalStore.count_surfaceable_by_status` | `knowledge.status`, on **every** call — this is not a fallback path | 17.0 VM steps, **0.54 µs** |
-| `SqliteCanonicalStore.count_surfaceable_items` — *distinct class, see below* | all three tools (`knowledge.search`, `knowledge.get` including its refusal path, and `knowledge.status`), on **every** request, through `_measure_integrity` (#30) | 4.0 VM steps, **≈0.13 µs** |
+| `SqliteCanonicalStore.count_surfaceable_items` — *distinct class, see below* | every call of `_measure_integrity` (#30); the note below says which requests of which tool make one | 4.0 VM steps, **≈0.13 µs** |
+
+> **Corrected 2026-12-23 ([#1304](https://github.com/theurian/theurian/issues/1304)).**
+> This row said "all three tools (`knowledge.search`, `knowledge.get` including
+> its refusal path, and `knowledge.status`), on **every** request".
+> `knowledge.trace` ([#1140](https://github.com/theurian/theurian/pull/1140))
+> also reaches the count, through `_refuse_unreadable_item`, on each start it
+> refuses as absent or withheld, and never on a start it answers. The census, at
+> `0566a260`:
+>
+> ```text
+> $ git grep -n "_measure_integrity(\|_refuse_unreadable_item(" -- packages/theurian-core/src/theurian/mcp/tools.py
+> packages/theurian-core/src/theurian/mcp/tools.py:1090:def _measure_integrity(
+> packages/theurian-core/src/theurian/mcp/tools.py:1351:def _refuse_unreadable_item(
+> packages/theurian-core/src/theurian/mcp/tools.py:1386:    if _measure_integrity(store, context, active) is not None:
+> packages/theurian-core/src/theurian/mcp/tools.py:2434:            integrity = _measure_integrity(
+> packages/theurian-core/src/theurian/mcp/tools.py:2519:                _refuse_unreadable_item(store, context, active, projectId, itemId)
+> packages/theurian-core/src/theurian/mcp/tools.py:2557:            integrity = _measure_integrity(store, context, active)
+> packages/theurian-core/src/theurian/mcp/tools.py:2609:                _refuse_unreadable_item(store, context, active, projectId, startId)
+> packages/theurian-core/src/theurian/mcp/tools.py:2664:            integrity = _measure_integrity(store, context, active)
+> ```
+>
+> `:2434` and `:2664` are `knowledge.search` and `knowledge.status` on every
+> request they answer; `:2557` is `knowledge.get` on every item it answers, and
+> `:2519`, through `:1386`, on every id it refuses as absent or withheld; `:2609`
+> is `knowledge.trace`'s refused start. No test pins this census, and the command is
+> its re-check. The residual's reasoning is unchanged: an absent start and a
+> withheld start each run the count once, at the same 4.0 VM steps per
+> above-ceiling row, so the term does not tell them apart, and a visible start,
+> which runs none, is already told apart by the response itself.
 
 The first two are this entry's own class. The third is named by its root cause --
 **#30's integrity comparison counts rows the ceiling withholds**, not *the
