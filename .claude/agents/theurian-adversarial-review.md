@@ -47,7 +47,7 @@ same defect reached through a committed symlink is #1306.
 | Shape | Closed examples |
 | :-- | :-- |
 | A same-UID process plants, swaps or races Theurian's own files: a FIFO, a symlink loop, a hard link, a swap between check and use | #589, #593, #616, #1160 |
-| A self-broken environment: own directories at mode 000, invalid bytes hand-written into the registry, token or env file, a rare non-UTF-8 locale, or a non-UTF-8 name the user created on their own disk, exotic git filter or partial-clone settings | #622, #629, #1063, #1064, #1164, #1178, #1309 |
+| A self-broken environment: own directories at mode 000, invalid bytes hand-written into the registry, token or env file, a rare non-UTF-8 locale, a non-UTF-8 name the user created on their own disk, or exotic git filter or partial-clone settings | #622, #629, #1063, #1064, #1164, #1178, #1309 |
 | Code that does not exist yet: a future writer, fetch path or multi-hop reader | #264, #883, #1085 |
 | A check whose only object is prose, records or other tests, while shipped behaviour is correct and the claim is not a security one: pins, ratchets, census checkers, "nothing pins X" | #692, #706, #831, #881, #894, #895 |
 | A move or refactor with no present defect | #666, #886 |
