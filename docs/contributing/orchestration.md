@@ -584,8 +584,8 @@ not knowledge. Before any issue is opened, four questions:
    account? A trigger that needs a same-UID process acting against the user, or
    a setup the user broke on purpose, is a NO. The shapes already closed on this
    question are tabled in the *YAGNI* section of every
-   `.claude/agents/theurian-*.md`, which is kept identical across the eight
-   files.
+   `.claude/agents/theurian-*.md`, whose shared part — everything above its
+   closing role line — is kept identical across the eight files.
 
 **Three NOs on questions 1–3, or a NO on question 4 alone, means do not file.**
 Record it where it lives instead:
