@@ -1678,21 +1678,27 @@ across them, without the sentinel each body carries.
 and one posted to `/mcp/` the 400 where a clean one gets that router's 307 to
 `/mcp`. That discloses nothing, its buffering is bounded by the same cap, and a
 guard with no path predicate cannot disagree with the router about which path a
-request is for. `/a%0Ab` gets `build_app`'s own router's 404 unscanned, and
-neither `PreParseScan` nor the SDK app sees it: the mount's pattern is
-`^/(?P<path>.*)$`, and Python's `.` does not match the line feed its decoded
-path holds before its end. `/mcp%0A/`, which the mount does not match either,
-gets `build_app`'s router's 307 to `/mcp%0A` unscanned, a refused body and a
-clean one alike. These were measured at `1b4e3536`, a branch commit of
-PR #1294, in process with a spy on `scan`, posting a `tools/list` with and
-without a 70,000-byte `id`. At
-`26ec375c`, a branch commit of PR #1264, an authenticated body the scan refuses
-got 404 at `/a%0Ab` with no call to `scan`, and the scan's 400 at `/nope`,
-`/mcp%0A` and `/health%0A`. Called at the ASGI level with the token, at
+request is for. Under Starlette 1.10.0 and 1.11.2 alike, a POST to a path the
+mount does not match is answered by `build_app`'s own router, and neither
+`PreParseScan` nor the SDK app sees it. `/a%0Ab` gets that router's 404: the
+mount's pattern is `^/(?P<path>.*)`, closed by `$` in 1.10.0, which `uv.lock`
+holds, and by `\Z` in 1.11.2, which a fresh `theurian[daemon]` resolution took
+on #1307, and Python's `.` does not match the line feed its decoded path holds
+before its end. Python's `$` also matches before a final line feed and `\Z` does
+not, so the mount matches `/mcp%0A` under 1.10.0 only. `/mcp%0A/`, which it
+matches under neither, gets that router's 307 to `/mcp%0A` under 1.10.0 and its
+404 under 1.11.2, a refused body and a clean one alike. These were measured in
+process with a spy on `scan`, posting a `tools/list` with and without a
+70,000-byte `id`: under 1.10.0 at `1b4e3536`, a branch commit of PR #1294, and
+under 1.11.2 on #1307, where `/mcp%0A` too got that 404 with no call to `scan`.
+At `26ec375c`, a branch commit of PR #1264, under Starlette 1.10.0, an
+authenticated body the scan refuses got 404 at `/a%0Ab` with no call to `scan`,
+and the scan's 400 at `/nope`, `/mcp%0A` and `/health%0A`. Called at the ASGI
+level with the token, at
 `89406ba2`, a branch commit of PR #1264, the paths `foo`, `*` and `/a\nb` each
 got 404 with no call to `PreParseScan`. An earlier revision on PR #1261's branch
 scanned only a path
-equal to `/mcp`, and Starlette's `^/mcp$` also matches `/mcp\n`, so
+equal to `/mcp`, and Starlette 1.10.0's `^/mcp$` also matches `/mcp\n`, so
 `POST /mcp%0A` reached the parse unscanned, at 650–678 MiB over uvicorn as the
 second-round code reviewer's `uvicorn_path_peak.py` measured it. A non-empty ASGI `root_path`, which only the
 operator sets, was a second face of the same predicate. Deleting the predicate
@@ -1713,9 +1719,10 @@ test and the router's disagree, the request needs the token, so a mismatch
 refuses more and never admits more.
 `test_request_memory_model.py::test_a_refused_body_is_refused_on_every_path_the_router_might_route`
 posts an at-cap body the scan refuses to `/health` without the token and asserts
-401 and no call to `scan`; its other two arms post it with the token to
-`/mcp%0A` and to `/nope`, a path the mount matches but no route serves, and
-assert the scan's 400.
+401 and no call to `scan`; its other two arms post it with the token. At
+`/nope`, a path the mount matches but no route serves, it asserts the scan's
+400; at `/mcp%0A`, either the scan's 400, Starlette 1.10.0's answer, or, with
+no call to `scan`, a plain-text `Not Found` 404, 1.11.2's.
 
 The SDK parses on two paths. By default it calls `pydantic_core.from_json` on
 the bytes. For a request carrying `MCP-Protocol-Version: 2026-07-28` it calls

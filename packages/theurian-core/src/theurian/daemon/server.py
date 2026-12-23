@@ -330,8 +330,8 @@ class PreParseScan:
     to ``/mcp/`` the ``400`` where a clean one gets that router's ``307`` to
     ``/mcp``. That is by decision: the refusal discloses nothing, the read is
     bounded by the same cap, and a guard with no path predicate cannot disagree
-    with the router. An exact ``/mcp`` compare did: Starlette's ``^/mcp$`` also
-    matches ``/mcp%0A`` and routes on the path after ``root_path``, and both
+    with the router. An exact ``/mcp`` compare did: Starlette 1.10.0's ``^/mcp$``
+    also matches ``/mcp%0A`` and routes on the path after ``root_path``, and both
     reached the SDK's parse unscanned.
 
     A body whose ``content-length`` declares past

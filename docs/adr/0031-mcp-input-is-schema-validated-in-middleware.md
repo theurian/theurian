@@ -1438,6 +1438,15 @@ leaf, the `query` argument of a `knowledge.search` call
 > process at `1b4e3536`, a branch commit of PR #1294; T-6 states the scan as it
 > is now.*
 >
+> *Amended 2026-12-23 (#1307): the 307 at `/mcp%0A/` above is Starlette
+> 1.10.0's, the version `uv.lock` holds. Under 1.11.2, which a fresh
+> `theurian[daemon]` resolution took, that router answers `/mcp%0A/` 404, as the
+> decision says. Under both, a POST to a path the mount does not match
+> is answered by `build_app`'s own router, and neither `PreParseScan` nor the
+> SDK app sees it. What moved is which paths the mount matches: its pattern ends
+> in `$` under 1.10.0 and `\Z` under 1.11.2, so it matches `/mcp%0A` under
+> 1.10.0 only. T-6 records both versions' answers.*
+>
 > **Why this rather than the alternatives measured before it.** A count of
 > opening braces and brackets and commas that ignores position refuses #1256's
 > bodies and not #1257's: #1257's `id` body, one large string in an ordinary

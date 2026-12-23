@@ -840,9 +840,13 @@ def test_a_face_of_1256_or_1257_is_refused_before_the_parse_under_the_ceiling(
 
 
 #: Per path: whether the post carries the token, its status, and how many times
-#: it is scanned. ``build_app``'s router hands both to the MCP mount; unscanned,
-#: the SDK app's router would serve ``/mcp%0A`` (``scope["path"]`` ``"/mcp\n"``)
-#: as ``/mcp`` and answer ``/nope`` with its 404.
+#: it is scanned. ``build_app``'s router hands ``/nope`` to the MCP mount;
+#: unscanned, the SDK app's router would answer it with its 404. ``/mcp%0A`` has
+#: two answers:
+#: Starlette 1.10.0 (``uv.lock``) matches the mount's pattern with ``$``, which
+#: accepts a trailing newline, so the scan refuses it; 1.11.2 anchors with ``\Z``,
+#: so ``build_app``'s own router answers a plain-text 404 and the SDK app never
+#: sees the body. Either way the body is not parsed unscanned.
 REFUSED_PATHS: Final = {
     "/mcp%0A": (True, 400, 1),
     "/nope": (True, 400, 1),
@@ -874,9 +878,15 @@ def test_a_refused_body_is_refused_on_every_path_the_router_might_route(
         scanned = spy.call_count
         whole = _peak_of(lambda: client.post(path, content=raw, headers=sent))
 
-    assert (answer.status_code, scanned) == (status, scans), answer.text[:300]
-    if authenticated:
-        assert answer.json() == refusal_envelope(refusal)
+    if path == "/mcp%0A" and scanned == 0:
+        # Unscanned is safe only as a Starlette router 404, at either layer: it
+        # means no handler read the body, while the SDK's handler answers JSON or SSE.
+        assert (answer.status_code, answer.text) == (404, "Not Found"), answer.text[:300]
+        assert answer.headers["content-type"].startswith("text/plain")
+    else:
+        assert (answer.status_code, scanned) == (status, scans), answer.text[:300]
+        if authenticated:
+            assert answer.json() == refusal_envelope(refusal)
     assert whole <= 2**20, f"a refused body to {path} peaks at {whole / 2**20:.1f} MiB"
 
 
