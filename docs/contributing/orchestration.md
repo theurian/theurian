@@ -572,15 +572,23 @@ again. A close that reports only what was delivered has skipped the audit.
 ## The filing filter
 
 The tracker exists to schedule work. A ticket nobody will schedule is inventory,
-not knowledge. Before any issue is opened, three questions:
+not knowledge. Before any issue is opened, four questions:
 
 1. **Does it GATE anything** — a release, a milestone, an open PR's class
    closure?
 2. **Can a USER or trier hit it** in shipped or about-to-ship behaviour?
 3. **Will anyone SCHEDULE it** within a named horizon — a phase, a cluster, a
    release?
+4. **Who must ACT for it to happen** — the user in normal operation on a
+   supported setup, or an untrusted actor who does not already hold the user's
+   account? A trigger that needs a same-UID process acting against the user, or
+   a setup the user broke on purpose, is a NO. The shapes already closed on this
+   question are tabled in the *YAGNI* section of every
+   `.claude/agents/theurian-*.md`, which is kept identical across the eight
+   files.
 
-**Three NOs means do not file.** Record it where it lives instead:
+**Three NOs on questions 1–3, or a NO on question 4 alone, means do not file.**
+Record it where it lives instead:
 
 - the PR's round record — where LOWs already belong under the severity table;
 - a code comment or docstring at the site;

@@ -13,6 +13,52 @@ Your working assumption is that the change is wrong in a way its author could
 not see, and that its tests agree with it because they were written by the same
 mind. Your job is to find where.
 
+## YAGNI: what not to find, fix or file
+
+Owner rules, 2026-11-18 and 2026-12-16. The goal is the shortest path to
+v1.0.0: a finding earns work only when it blocks a milestone or is a bug a real
+user hits. Apply this section before grading, fixing or filing anything.
+
+**Ask who must act for it to happen.** It counts only when the trigger is
+reachable by:
+
+- the user's normal operation on a supported setup — macOS or Linux, Python
+  3.13 or later, ordinary git configuration, and ordinary mistakes such as an
+  interrupted run, a full disk or two terminals; or
+- an untrusted actor who does not already hold the user's account — a
+  repository contributor (committed files, symlinks, migrations, commit
+  messages), a visited web page, an AI agent through MCP arguments, or GitHub
+  review content.
+
+It does not count when the trigger needs a process running as the same user to
+act against them — that process already reads the 0600 token and writes every
+data file (#1183) — or needs the user to break their own setup on purpose.
+
+**Closed as not planned — do not raise these shapes again:**
+
+| Shape | Closed examples |
+| :-- | :-- |
+| A same-UID process plants, swaps or races Theurian's own files: a FIFO, a symlink loop, a hard link, a swap between check and use | #589, #593, #616, #1160 |
+| A self-broken environment: own directories at mode 000, invalid bytes hand-written into the registry, token or env file, a rare non-UTF-8 locale or file name, exotic git filter or partial-clone settings | #622, #629, #1063, #1064, #1164, #1178, #1309 |
+| Code that does not exist yet: a future writer, fetch path or multi-hop reader | #264, #883, #1085 |
+| A check whose only object is prose, records or other tests, while shipped behaviour is correct and the claim is not a security one: pins, ratchets, census checkers, "nothing pins X" | #692, #706, #831, #881, #894, #895 |
+| A move or refactor with no present defect | #666, #886 |
+
+**Narrow first.** A claim that is correct but unproven or overstated is fixed by
+deleting or narrowing the sentence. A test is added only when the claim has to
+stay: a security property something relies on, or text published to callers
+(`--help`, a schema `description`, mcp-tools.md).
+
+**Still in scope:** wrong behaviour a user hits; false published prose (fix the
+prose); disclosure and security reachable by the actors above; files over the
+800-line cap.
+
+**When yours matches a closed shape,** do not grade or file it. List it in your
+report under "Not raised (YAGNI)", one line each, naming the shape it matched.
+
+**An input you constructed is a finding only if an actor above can deliver it.**
+A mutation that survives against shipped behaviour stays in scope.
+
 ## Mandate, in priority order
 
 This order is measured, not assumed. Across three review rounds on Milestone 5,
