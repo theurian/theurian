@@ -652,6 +652,12 @@ the project, since `SCHEMA_VERSION` is a state-hash input
 (`resolve_state_hash(loaded, SCHEMA_VERSION)`, `cli/context.py:295`,
 `cli/migration_pipeline.py:273`, `:429`), which only the enforcing apply builds.
 
+> **Amended, 2026-12-24 ([#853](https://github.com/theurian/theurian/issues/853)).** The serve
+> path now reads `engine_version` and refuses at open a state another engine
+> wrote. The guard moved no engine version (above), so that cyclic state passes
+> the check, and the argument stands on its identical hash and the unread
+> relation set.
+
 ### 6. The per-hop visibility gate
 
 The roadmap's Phase C *Security* row states the requirements. Its T-21 and T-26
