@@ -17,6 +17,7 @@ import pytest
 from typer.testing import CliRunner
 
 from theurian.application.ingestion_service import (
+    DIRECTORY_LINK_REASON,
     INGESTIBLE_SUBDIRECTORIES,
     IngestionRequest,
     IngestionService,
@@ -320,6 +321,7 @@ _ABSENT_ROOT_STDOUT = """\
   "failures": [],
   "ingested": 1,
   "skipped": 0,
+  "skippedSources": [],
   "succeeded": true,
   "unchanged": 0,
   "warnings": []
@@ -479,7 +481,9 @@ def test_a_landed_review_evidence_file_is_not_discovered(project: Path) -> None:
         f"the walk discovered {report.total_discovered} files where one document "
         f"was planted under an ingestible subdirectory"
     )
-    assert "review" not in " ".join([*report.skipped, *(f.path for f in report.failures)])
+    assert "review" not in " ".join(
+        [*(s.path for s in report.skipped), *(f.path for f in report.failures)]
+    )
 
 
 def test_unknown_formats_are_skipped_not_failed(project: Path) -> None:
@@ -488,7 +492,9 @@ def test_unknown_formats_are_skipped_not_failed(project: Path) -> None:
 
     report = _ingest(project)
 
-    assert report.skipped == [".theurian/knowledge/architecture/notes.txt"]
+    [skipped] = report.skipped
+    assert skipped.path == ".theurian/knowledge/architecture/notes.txt"
+    assert skipped.reason == "unrecognised media type"
     assert report.succeeded
 
 
@@ -562,6 +568,91 @@ def test_a_symlink_that_leaves_the_project_and_returns_is_not_ingested(project: 
         "which is a truer sentence than 'escapes the permitted root' for a route that "
         "comes back inside"
     )
+
+
+def _plant_the_three_link_shapes(project: Path) -> None:
+    """A file link, a directory link and a real subdirectory, all inside the project."""
+    architecture = project / ".theurian/knowledge/architecture"
+    _write(project, "knowledge/architecture/a.md", "# A\n")
+    elsewhere = project / "docs-elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "linked.md").write_text("# Linked\n", encoding="utf-8")
+    (architecture / "alias.md").symlink_to(elsewhere / "linked.md")
+    (architecture / "viadir").symlink_to(elsewhere, target_is_directory=True)
+    _write(project, "knowledge/architecture/sub/real.md", "# Real\n")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows")
+def test_a_directory_link_under_a_source_root_is_disclosed_not_dropped(project: Path) -> None:
+    """#1306. ``rglob`` does not descend into a directory link and ``_is_candidate`` drops
+    the link itself, so the run published ``succeeded: true`` with documents silently
+    missing. The link must reach ``skipped`` with a reason, and stay no failure.
+
+    The file link and the real subdirectory are the controls: both are still ingested
+    and neither is skipped, so this pins one disclosure and not a walk that skips links.
+    """
+    _plant_the_three_link_shapes(project)
+
+    report = _ingest(project)
+
+    prefix = ".theurian/knowledge/architecture"
+    assert sorted(d.path for d in report.documents) == [
+        f"{prefix}/a.md",
+        f"{prefix}/alias.md",
+        f"{prefix}/sub/real.md",
+    ]
+    assert report.failures == [] and report.succeeded
+    [skipped] = report.skipped
+    assert skipped.path == f"{prefix}/viadir"
+    assert "directory link" in skipped.reason
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows")
+def test_a_dot_named_directory_link_is_disclosed_while_a_real_dot_directory_is_walked(
+    project: Path,
+) -> None:
+    """#1306 round 1: ``_discover``'s dot-name rule ran before the directory-link check,
+    so ``.archive -> <dir>`` still dropped its documents with ``skipped == []``.
+
+    The real ``.drafts/`` directory is the control: ``rglob`` descends into it today,
+    and that walk must not change.
+    """
+    domain = project / ".theurian/knowledge/domain"
+    elsewhere = project / "docs-elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "linked.md").write_text("# Linked\n", encoding="utf-8")
+    (domain / ".archive").symlink_to(elsewhere, target_is_directory=True)
+    _write(project, "knowledge/domain/.drafts/real.md", "# Real\n")
+
+    report = _ingest(project)
+
+    prefix = ".theurian/knowledge/domain"
+    assert [d.path for d in report.documents] == [f"{prefix}/.drafts/real.md"]
+    assert report.failures == [] and report.succeeded
+    [skipped] = report.skipped
+    assert skipped.path == f"{prefix}/.archive"
+    assert skipped.reason == DIRECTORY_LINK_REASON
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows")
+def test_ingest_json_lists_a_skipped_directory_link_with_its_reason(
+    cli_project: tuple[Path, CliRunner],
+) -> None:
+    """#1306: ``skipped`` stays a count for existing readers; ``skippedSources`` names
+    each skipped source and why."""
+    root, runner = cli_project
+    elsewhere = root / "docs-elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "linked.md").write_text("# Linked\n", encoding="utf-8")
+    (root / ".theurian/knowledge/viadir").symlink_to(elsewhere, target_is_directory=True)
+
+    result = runner.invoke(app, ["ingest", "--json"], catch_exceptions=False)
+
+    payload = json.loads(result.stdout)
+    assert (result.exit_code, payload["succeeded"], payload["skipped"]) == (0, True, 1)
+    [entry] = payload["skippedSources"]
+    assert entry["path"] == ".theurian/knowledge/viadir"
+    assert "directory link" in entry["reason"]
 
 
 def test_warnings_reach_the_report(project: Path) -> None:
