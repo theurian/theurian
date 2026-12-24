@@ -32,9 +32,7 @@ _QUOTE: Final = ord('"')
 _COMMA: Final = ord(",")
 _BRACE: Final = ord("{")
 
-#: Tokens the envelope outside ``params.arguments`` may spend: the most measured
-#: is 54, a 2026-07-28 ``tools/call`` from the SDK's own client with every
-#: capability advertised and a trace context in ``_meta``; this is ~19x that.
+#: Tokens the envelope outside ``params.arguments`` may spend.
 _ENVELOPE_TOKENS: Final = 1024
 
 #: Opens, commas and strings together never exceed ``2 * values - 1`` in a JSON

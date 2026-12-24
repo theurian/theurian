@@ -637,9 +637,8 @@ Nothing yet.
   (`knowledge.proposeChange`'s `body`, for one, has a `maxLength` of 26,214,400
   code points) and no measured client sends. Not BREAKING for the others: no
   documented contract promises that any of them is accepted, and no measured
-  client sends one. The largest envelope measured,
-  a 2026-07-28 `tools/call` with every capability and a trace context, holds
-  54 tokens and nests 6 deep. RFC 8259 §4 says the names within
+  client sends one. A measured 2026-07-28 `tools/call` with every capability
+  and a trace context nests 6 deep. RFC 8259 §4 says the names within
   an object SHOULD be unique, and that software receiving duplicate names
   behaves unpredictably, so an object that repeats a key is not interoperable.
   Inside the `params.arguments` the parse keeps, nesting past these limits was

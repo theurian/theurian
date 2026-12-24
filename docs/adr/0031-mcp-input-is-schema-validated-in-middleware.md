@@ -1492,6 +1492,11 @@ row (`body_peak.py`); neither driver is in the tree:
 | the deepest envelope | 6 | 34: `params.arguments`' own 32 and the two levels above it |
 | one string at the envelope cap as `id`, and as `params.name` | 1.7 MiB, 1.8 MiB | — |
 
+*Amended 2026-12-24 (#1318): the figure in the "most tokens" row is withdrawn.
+It was the default-capability envelope; the SDK's own client sends more with
+every capability, and its `extensions=` is open-ended. The row's third column,
+the 1,024 tokens of slack, stands.*
+
 `PreParseScan` replays the body in the chunks it arrived in. Replaying the
 joined copy the scan read, as one chunk, kept that copy alive beside the SDK's
 own two: over uvicorn on 127.0.0.1:7420, U+007F filler and one U+1F600 as

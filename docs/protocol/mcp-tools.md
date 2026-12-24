@@ -1478,12 +1478,12 @@ none sends any of these shapes, and the SDK's own client, the one client
 measured, does not either. The clients the plugins configure, Claude Code and
 Codex (`git grep -l -E '127\.0\.0\.1:7419|/mcp"' -- plugins`), build their own
 bodies outside this repository and are not measured here; for them this
-exemption rests on the pre-1.0 leg above. The largest
-envelope measured, a 2026-07-28 `tools/call` from the SDK's own client with every
-capability and a trace context, holds 54 tokens and nests 6 deep; outside
+exemption rests on the pre-1.0 leg above. A measured
+2026-07-28 `tools/call` from the SDK's own client with every capability and a
+trace context nests 6 deep; outside
 `arguments`, the longest string that client sends is `_meta.tracestate`, 16,447
 characters and up to 24,639 wire bytes against `MAX_ENVELOPE_STRING_BYTES`.
-Those figures are recorded on `_ENVELOPE_TOKENS`, `MAX_BODY_DEPTH` and
+Those figures are recorded on `MAX_BODY_DEPTH` and
 `MAX_ENVELOPE_STRING_BYTES`, and in the changelog entry. The MCP transports
 require UTF-8, as RFC 8259 §8.1 does of JSON exchanged between systems; RFC 8259
 §4 makes an object that repeats a name non-interoperable; and the refusal fails
