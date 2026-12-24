@@ -111,6 +111,7 @@ from theurian.infrastructure.git.committed_check import CommittedMigrationCheck,
 from theurian.infrastructure.git.first_parent_walk import GitWalkRefusedError, walk_first_parent
 from theurian.infrastructure.raptor.extractive import ExtractiveSummarizer
 from theurian.infrastructure.sqlite.connection import (
+    EngineVersionMismatchError,
     SchemaVersionMismatchError,
     StateDatabaseNotAFileError,
     StateDatabaseUnreadableError,
@@ -123,7 +124,11 @@ from theurian.infrastructure.sqlite.connection import (
 )
 from theurian.infrastructure.sqlite.index_store import SqliteIndexStore
 from theurian.infrastructure.sqlite.schema import SCHEMA_VERSION
-from theurian.infrastructure.sqlite.store import SqliteCanonicalStore, SqliteWriter
+from theurian.infrastructure.sqlite.store import (
+    SqliteCanonicalStore,
+    SqliteWriter,
+    applied_migrations_of_any_engine,
+)
 from theurian.security.existence import exists, is_dir
 from theurian.security.json_loading import load_json
 from theurian.security.no_follow import (
@@ -532,8 +537,13 @@ def _applied_migration_ids(paths: ProjectPaths, project_id: ProjectId) -> frozen
     ids: set[MigrationId] = set()
     for database in sorted(paths.state.glob(_STATE_DATABASE_GLOB)):
         try:
-            with SqliteCanonicalStore(database) as store:
-                ids.update(migration_id for migration_id, _ in store.applied_migrations(project_id))
+            try:
+                with SqliteCanonicalStore(database) as store:
+                    applied = store.applied_migrations(project_id)
+            except EngineVersionMismatchError:
+                # Another engine's history still records what was applied (#853);
+                # another schema's is skipped below.
+                applied = applied_migrations_of_any_engine(database, project_id)
         except (
             SchemaVersionMismatchError,
             StateDatabaseNotAFileError,
@@ -557,6 +567,7 @@ def _applied_migration_ids(paths: ProjectPaths, project_id: ProjectId) -> frozen
             # migration ids recorded in the others. Neither is reported from a
             # helper whose only job is choosing a remedy string.
             continue
+        ids.update(migration_id for migration_id, _ in applied)
     return frozenset(ids)
 
 
@@ -3771,11 +3782,16 @@ def _verify_history(  # noqa: PLR0911 -- one early return per distinguishable ou
         return
 
     try:
-        with SqliteCanonicalStore(previous) as store:
-            # Kept in application order (``ORDER BY sequence``) for the removal
-            # check below, which names the earliest gone; the edit check reads
-            # it as a dict for O(1) lookup while iterating the migration set.
-            applied = store.applied_migrations(context.project_id)
+        try:
+            with SqliteCanonicalStore(previous) as store:
+                # Kept in application order (``ORDER BY sequence``) for the removal
+                # check below, which names the earliest gone; the edit check reads
+                # it as a dict for O(1) lookup while iterating the migration set.
+                applied = store.applied_migrations(context.project_id)
+        except EngineVersionMismatchError:
+            # Read, not skipped (#853): the schema alone fixes the history's form, so
+            # another engine's is still evidence. Skipping it let an edit through a bump.
+            applied = applied_migrations_of_any_engine(previous, context.project_id)
     except SchemaVersionMismatchError:
         # A previous state written by another schema version tells us nothing
         # about this one. Not an error: it is simply not evidence (ADR-0017).

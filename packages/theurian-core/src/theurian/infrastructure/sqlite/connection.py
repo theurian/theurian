@@ -26,10 +26,10 @@ import sqlite3
 import sys
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Final
+from typing import ClassVar, Final
 
 if sys.platform == "win32":  # pragma: no cover - Windows is not a 1.0 target
     # Checked before the import, or `import fcntl` raises first with a message
@@ -42,6 +42,7 @@ if sys.platform == "win32":  # pragma: no cover - Windows is not a 1.0 target
 import fcntl  # must follow the platform guard above
 
 from theurian.domain.errors import TheurianError
+from theurian.domain.migration import MIGRATION_ENGINE_VERSION
 from theurian.infrastructure.sqlite.schema import (
     CONNECTION_PRAGMAS,
     DDL,
@@ -92,15 +93,29 @@ class SchemaVersionMismatchError(TheurianError):
     (ADR-0017). The remedy is always to replay the Git-tracked migrations.
     """
 
+    version: ClassVar[str] = "schema version"
+
     def __init__(self, path: Path, found: int, expected: int) -> None:
         self.path = path
         self.found = found
         self.expected = expected
         super().__init__(
-            f"{path.name} was written at schema version {found}, but this build uses "
+            f"{path.name} was written at {self.version} {found}, but this build uses "
             f"{expected}. State databases are derived; rebuild with "
             f"`theurian migrate apply` rather than migrating this file."
         )
+
+
+class EngineVersionMismatchError(SchemaVersionMismatchError):
+    """The database was written by a different migration engine (ADR-0007, #853).
+
+    A subclass, so an ``except SchemaVersionMismatchError`` answers it as derived
+    state to rebuild. ``migrate apply`` reads the previous state under one, and a
+    type that escaped it would block its own remedy
+    (``test_apply_replaces_a_state_another_engine_built_and_the_item_is_served_again``).
+    """
+
+    version = "engine version"
 
 
 class WriteLockTimeoutError(TheurianError):
@@ -920,7 +935,7 @@ def _configure(connection: sqlite3.Connection) -> None:
     connection.row_factory = sqlite3.Row
 
 
-def _prepare(connection: sqlite3.Connection, database_path: Path) -> None:
+def _prepare(connection: sqlite3.Connection, database_path: Path, *, engine: bool = True) -> None:
     """Make a fresh connection usable, answering for what the file may hold.
 
     Both of these lines interpret bytes that came out of the database.
@@ -985,7 +1000,7 @@ def _prepare(connection: sqlite3.Connection, database_path: Path) -> None:
     """
     try:
         _configure(connection)
-        _assert_schema_version(connection, database_path)
+        _assert_schema_version(connection, database_path, engine=engine)
     except SchemaVersionMismatchError:
         # The header was interpreted *successfully* and said a number this build
         # does not support. It already names the same remedy family and carries
@@ -1008,11 +1023,13 @@ def _prepare(connection: sqlite3.Connection, database_path: Path) -> None:
 
 
 def open_read_connection(database_path: Path) -> sqlite3.Connection:
-    """Open a read connection, verifying the schema version first.
+    """Open a read connection, verifying the schema and engine versions first.
 
     **The chokepoint every read of canonical state passes through**, which is why
     #526's refusal is placed in the opener rather than in the commands that met
-    it. Read the *calls* rather than the mentions --
+    it -- :func:`read_migration_history` aside, which reads the migration history
+    alone through the same :func:`_prepare` minus the engine check. Read the
+    *calls* rather than the mentions --
     ``git grep -n 'open_read_connection(' -- packages/theurian-core/src``.
 
     **No total is written here**, for the reason :class:`WriteLockUnusableError`
@@ -1062,6 +1079,22 @@ def open_read_connection(database_path: Path) -> sqlite3.Connection:
     return connection
 
 
+def read_migration_history(database_path: Path, project_id: str) -> list[sqlite3.Row]:
+    """``migration_history`` alone, from a database another engine may have written (#853).
+
+    The schema check still runs, and it alone fixes this table's form, so FR-K5
+    keeps its evidence across an engine change. The connection, which skipped
+    the engine check, never leaves this function: it returns the rows.
+    """
+    with closing(_connect(database_path, read_only=True)) as connection:
+        _prepare(connection, database_path, engine=False)
+        return connection.execute(
+            "SELECT migration_id, checksum FROM migration_history WHERE project_id = ? "
+            "ORDER BY sequence",
+            (project_id,),
+        ).fetchall()
+
+
 def create_database(database_path: Path, state_hash: str, engine_version: int) -> None:
     """Create and initialise a new state database.
 
@@ -1092,13 +1125,22 @@ def create_database(database_path: Path, state_hash: str, engine_version: int) -
         connection.close()
 
 
-def _assert_schema_version(connection: sqlite3.Connection, path: Path) -> None:
+def _assert_schema_version(
+    connection: sqlite3.Connection, path: Path, *, engine: bool = True
+) -> None:
     row = connection.execute("SELECT schema_version FROM schema_metadata WHERE id = 1").fetchone()
     if row is None:
         raise SchemaVersionMismatchError(path, found=0, expected=SCHEMA_VERSION)
     found = int(row["schema_version"])
     if not is_supported(found):
         raise SchemaVersionMismatchError(path, found=found, expected=SCHEMA_VERSION)
+    if not engine:
+        return
+    # Read only past the schema check: another schema need not hold this column.
+    row = connection.execute("SELECT engine_version FROM schema_metadata WHERE id = 1").fetchone()
+    written = int(row["engine_version"])
+    if written != MIGRATION_ENGINE_VERSION:
+        raise EngineVersionMismatchError(path, found=written, expected=MIGRATION_ENGINE_VERSION)
 
 
 class WriteLock:
