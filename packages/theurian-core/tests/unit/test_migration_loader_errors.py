@@ -3752,7 +3752,7 @@ def test_echo_bounds_a_giant_integer_instead_of_raising() -> None:
     assert "'sibling': 1" in in_container, "the rest of the container still renders"
 
 
-def test_a_schema_rejection_bounds_a_fat_multi_field_operation() -> None:
+def test_a_schema_rejection_bounds_a_fat_multi_field_mapping() -> None:
     """MEDIUM (round one): the echo renderer's message-boundary knobs -- the outer
     `_bounded` in `_echo`, and the per-container width -- were pinned by no test,
     and adversarial mutations widening the width (12 -> 1200) and dropping the

@@ -1,4 +1,4 @@
-"""#849: an operation the schema refuses is named by field and reason, not as a failed `oneOf`.
+"""#849: a refused operation is named by field, or as an unknown operation, not as a failed `oneOf`.
 
 `$defs/operation` is a `oneOf` over one branch per `op`; reporting the union's own
 failure left the author a 524-character branch list and no field.
@@ -85,7 +85,7 @@ _FACES: Final = (
 @pytest.mark.parametrize(
     ("operation", "fragments"), _FACES, ids=["unknown-property", "required", "enum", "op", "op-int"]
 )
-def test_a_refused_operation_is_named_by_field_and_reason_through_both_seams(
+def test_a_refused_operation_is_named_by_field_or_as_unknown_through_both_seams(
     tmp_path: Path,
     seam: Callable[[Path, dict[str, Any]], str],
     prefix: str,

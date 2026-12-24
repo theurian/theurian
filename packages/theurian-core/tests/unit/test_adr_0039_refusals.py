@@ -186,7 +186,7 @@ def test_the_refusal_cases_cover_every_position_the_schema_admits_a_governed_val
 def test_the_loader_names_an_unknown_value_and_an_unknown_op_for_what_they_are(
     tmp_path: Path, position: tuple[str, str], op: str, path: tuple[str, ...], value: str
 ) -> None:
-    """ADR-0039 *Context*, *Negative*: the refusal names the field and the value (#849).
+    """ADR-0039 *Context*, *Negative*: the refusal names the unknown value (#849).
 
     An unknown enum value is named at its field and told a newer Core may define it;
     an unknown `op` is told it is not an operation this build knows.
@@ -269,7 +269,7 @@ def test_the_proposal_services_validator_refuses_at_the_loaders_seam() -> None:
 
 
 def test_a_new_api_version_is_refused_by_name_as_an_unknown_operation_is() -> None:
-    """Decision 3's *What it buys*: a new version is named where an unknown op is not."""
+    """Decision 3's *What it buys*: the refusal names the new version, or the unknown op."""
     unknown_op = _document()
     unknown_op["operations"][0]["op"] = "addTrace"
     new_version = _document()
