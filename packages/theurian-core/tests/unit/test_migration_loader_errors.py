@@ -3788,7 +3788,7 @@ def test_a_schema_rejection_bounds_a_fat_multi_field_operation() -> None:
         f"the outer bound must cap the message; it is {len(message)} characters"
     )
     echoed_totals = [int(n) for n in re.findall(r"\((\d+) characters in all\)", message)]
-    assert echoed_totals, "the echo names how large the rendered operation was"
+    assert echoed_totals, "the echo names how large the rendered mapping was"
     assert echoed_totals[-1] < 12_000, (
         f"the width bound must limit the fields rendered; total is {echoed_totals[-1]} "
         f"(width 12 renders ~6 K, an unbounded width ~20 K)"

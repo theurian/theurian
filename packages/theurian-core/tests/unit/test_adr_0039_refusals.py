@@ -183,13 +183,13 @@ def test_the_refusal_cases_cover_every_position_the_schema_admits_a_governed_val
     _CASES,
     ids=[f"{position[0]}.{position[1]}-{op}" for position, op, _, _ in _CASES],
 )
-def test_the_loader_refuses_an_unknown_value_by_field_and_says_a_newer_core_may_define_it(
+def test_the_loader_names_an_unknown_value_and_an_unknown_op_for_what_they_are(
     tmp_path: Path, position: tuple[str, str], op: str, path: tuple[str, ...], value: str
 ) -> None:
     """ADR-0039 *Context*, *Negative*: the refusal names the field and the value (#849).
 
-    A value this build's enum or `op` const does not hold is what a newer Core may
-    send; the author must be told which one, and that it is a version question.
+    An unknown enum value is named at its field and told a newer Core may define it;
+    an unknown `op` is told it is not an operation this build knows.
     """
     control = _document()
     control["operations"].extend(copy.deepcopy(_APPENDED))
@@ -269,7 +269,7 @@ def test_the_proposal_services_validator_refuses_at_the_loaders_seam() -> None:
 
 
 def test_a_new_api_version_is_refused_by_name_as_an_unknown_operation_is() -> None:
-    """Decision 3's *What it buys*: the clearer refusal the operation bump is kept for."""
+    """Decision 3's *What it buys*: a new version is named where an unknown op is not."""
     unknown_op = _document()
     unknown_op["operations"][0]["op"] = "addTrace"
     new_version = _document()

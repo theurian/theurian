@@ -77,7 +77,7 @@ _FACES: Final = (
         ("does not satisfy 'enum'", "'traces_to'", "'addRelation'", NEWER),
     ),
     ({"op": "addTraceEdge", "itemId": ITEM}, (UNKNOWN_OP, "'addTraceEdge'")),
-    ({"op": 7, "itemId": ITEM}, (UNKNOWN_OP, "7")),
+    ({"op": 7, "itemId": ITEM}, (UNKNOWN_OP, ": 7 is not")),
 )
 
 
@@ -105,7 +105,8 @@ def test_a_refused_operation_is_named_by_field_and_reason_through_both_seams(
 
 def test_a_branch_with_several_errors_names_the_first_and_counts_what_it_left_unnamed() -> None:
     """The author fixes one field per run. The first error names both missing
-    properties, so the count is the problems it left unnamed: the two unknown fields."""
+    properties, so the count is the errors it left unnamed: one `additionalProperties`
+    naming both unknown fields, and the `relationType` enum."""
     document = _document(
         {"op": "addRelation", "fromItemId": ITEM, "toItemId": ITEM, "relationType": "traces_to"}
     )
@@ -119,22 +120,29 @@ def test_a_branch_with_several_errors_names_the_first_and_counts_what_it_left_un
     assert first == expected
 
 
-def _hostile_message(length: int) -> str:
+def _hostile_message(length: int, field: str) -> str:
     prefix = "\x1b[2J\n"
-    relation = {"op": "addRelation", "sourceItemId": ITEM, "targetItemId": ITEM}
     value = prefix + "x" * (length - len(prefix))
+    if field == "op":
+        return _validate(_document({"op": value, "itemId": ITEM}))
+    relation = {"op": "addRelation", "sourceItemId": ITEM, "targetItemId": ITEM}
     return _validate(_document({**relation, "relationType": value}))
 
 
-def test_a_hostile_value_stays_escaped_and_its_size_changes_the_message_by_one_digit() -> None:
+@pytest.mark.parametrize(
+    ("field", "reason"), [("relationType", "does not satisfy 'enum'"), ("op", UNKNOWN_OP)]
+)
+def test_a_hostile_value_stays_escaped_and_its_size_changes_the_message_by_one_digit(
+    field: str, reason: str
+) -> None:
     """#289: the author's value is bounded and cannot forge a terminal line."""
-    message = _hostile_message(100_000)
+    message = _hostile_message(100_000, field)
 
-    assert "does not satisfy 'enum'" in message
+    assert reason in message
     assert "\x1b" not in message
     assert "\n" not in message
     # 1,000,000 characters trips the document-size refusal first, so 10x down instead.
-    assert len(_hostile_message(10_000)) + 1 == len(message)
+    assert len(_hostile_message(10_000, field)) + 1 == len(message)
 
 
 def test_an_operation_without_an_op_is_not_worded_from_any_one_branch() -> None:
@@ -145,4 +153,4 @@ def test_an_operation_without_an_op_is_not_worded_from_any_one_branch() -> None:
     message = _schema_rejection(union)
 
     assert "'oneOf'" in message
-    assert "sourceItemId" not in message
+    assert "'kind'" not in message
