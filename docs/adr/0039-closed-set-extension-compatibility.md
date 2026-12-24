@@ -1278,12 +1278,14 @@ published 30 {'definition-name': 1, 'enumerated': 17, 'key-closure': 3, 'non-clo
 
 > **Amended, 2026-12-24 ([#849](https://github.com/theurian/theurian/issues/849)).**
 > This record says #849 is pending, and quotes the `oneOf` refusal as current,
-> in the loader and validator rows of the refusal table, decision 3 ("That
-> advantage holds until #849 is merged"), decision 10, the first *Negative*
-> item and *Compliance* item 1. Each describes the state before #1325, and
-> keeps its sentence. `_operation_rejection` now reports the error of the
-> branch the operation's `op` selects, not the whole `oneOf`: the first error,
-> `(and N more)` for what it left unnamed, and, for an unknown property or a
+> in the loader and validator rows of the refusal table, decision 2 ("today's
+> refusal cannot be told from a typo"), decision 3 ("That advantage holds until
+> #849 is merged"), decision 10, the matrix's C1 row ("today with the
+> undiagnosable message"), the first *Negative* item and *Compliance* item 1.
+> Each describes the state before #1325, and keeps its sentence.
+> `_operation_rejection` now reports the error of the branch the operation's
+> `op` selects, not the whole `oneOf`: the first error, `(and N more)` for what
+> it left unnamed, and, for an unknown property or a
 > value outside an `enum` or `const`, `this build's '<op>' does not know it; a
 > newer Theurian Core may define it`. An unknown or non-string `op` reads
 > `<value> is not an operation this build knows`. Measured on 2026-12-24 by a
