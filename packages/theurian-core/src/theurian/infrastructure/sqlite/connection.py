@@ -29,7 +29,7 @@ from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import ClassVar, Final
+from typing import Final
 
 if sys.platform == "win32":  # pragma: no cover - Windows is not a 1.0 target
     # Checked before the import, or `import fcntl` raises first with a message
@@ -93,7 +93,7 @@ class SchemaVersionMismatchError(TheurianError):
     (ADR-0017). The remedy is always to replay the Git-tracked migrations.
     """
 
-    version: ClassVar[str] = "schema version"
+    version = "schema version"
 
     def __init__(self, path: Path, found: int, expected: int) -> None:
         self.path = path

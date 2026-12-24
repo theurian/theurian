@@ -29,8 +29,8 @@ from theurian.application.project_service import ProjectPaths, read_active_state
 from theurian.daemon.runner import build_server
 from theurian.domain.migration import MIGRATION_ENGINE_VERSION
 from theurian.domain.state import state_inputs_from
-from theurian.infrastructure.sqlite import connection as sqlite_connection
 from theurian.infrastructure.sqlite.connection import (
+    EngineVersionMismatchError,
     SchemaVersionMismatchError,
     create_database,
     open_read_connection,
@@ -144,7 +144,7 @@ def test_a_database_another_engine_wrote_is_refused_at_open_by_both_openers(
     with pytest.raises(SchemaVersionMismatchError) as raised:
         open_it()
     # A subclass: `migrate apply` skips the old state on `except SchemaVersionMismatchError`.
-    assert isinstance(raised.value, getattr(sqlite_connection, "EngineVersionMismatchError", ()))
+    assert isinstance(raised.value, EngineVersionMismatchError)
     assert f"engine version {written}" in str(raised.value)
     assert str(MIGRATION_ENGINE_VERSION) in str(raised.value)
     assert "`theurian migrate apply`" in str(raised.value)
