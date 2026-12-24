@@ -890,8 +890,8 @@ def _echo(instance: object) -> str:
     * A bare ``str``/``bytes`` *leaf* instance: its own ``len`` is the true length,
       known in O(1), with the correct unit (code points or octets).
     * An oversized scalar *nested inside a container* instance -- reachable as a
-      mapping where the schema expects a scalar or an array, ``operations`` or an
-      operation's ``itemId`` -- is truncated at ``maxstring``
+      mapping or a list where the schema expects another type (``operations``, an
+      operation, an ``itemId``) -- is truncated at ``maxstring``
       before `_bounded` sees it, so `_bounded` would report the container repr's
       length (~1,100), not the value's. :attr:`_BoundedRepr.longest_scalar` records
       the longest string the render actually reached, and `_echo` names that true
