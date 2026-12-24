@@ -570,7 +570,10 @@ no leaf is charged for, and that excess is a fixed per-node cost measured at no
 more than 4 characters per node. So the ceiling a request actually reaches is
 `MAX_PARAMS_RENDERED_CHARS + MAX_PARAMS_NODES * 4` = **12,982,912 characters**,
 1.032x the constant alone, and the composed figure is the one to quote wherever
-the real ceiling matters. **What is residual is which encodings still meet the
+the real ceiling matters. **Amended 2026-12-24 (#1305):** that is the ceiling
+on one render. A request can hold several at its peak, four at `projectId`, and
+T-6's accepted design decision records what they cost.
+**What is residual is which encodings still meet the
 bare `413`.** The `3 *` in that derivation is the worst ratio of wire bytes to
 landed UTF-8 bytes any *non-control* text reaches — enumerated per UTF-8 byte
 length under both encoder families, `ensure_ascii=True` and the raw UTF-8 the
@@ -1480,6 +1483,29 @@ how big it is:
   *printable*, and 1 byte per character when every wide one is escaped — the rule
   is exact, the output's kind being the kind of the widest *printable* code
   point, checked over 200,000 mixed strings with no exception.
+  **Amended 2026-12-24 (#1305): "on refusal paths only" is false, and "a
+  second time … ~96 MiB isolated" holds at `query` and not at `projectId`.**
+  `jsonschema` builds `{instance!r}` once for each failing keyword that renders
+  it, and `mcp/validation.py`'s `sorted(validator.iter_errors(params), key=_order)`
+  holds every one alive at once. The root `unevaluatedProperties: false` adds
+  transient renders of a large argument value, valid or not: a `repr` and a
+  `False schema does not allow …` message at `projectId`, and two
+  `False schema` messages for the valid `knowledge.proposeChange` body below.
+  Counted in body renders at the peak, over 667 rows, 11 tools and 140
+  positions, the census reads 2.0 at `knowledge.search`'s `query` and 4.01 at
+  its `projectId`. The maximum is 4.03 at the census's probe, a fixed excess
+  (the accepted design decision's note of this date). 3.9 or more occurs only
+  at `projectId`, in the 9 tools whose input schema carries
+  `tool-context.schema.json` through `allOf`:
+
+  ```console
+  $ git grep -l -F '"allOf": [{ "$ref": "https://theurian.dev/schemas/mcp/tool-context.schema.json" }]' -- 'schemas/mcp/*-input.schema.json' | wc -l
+  9
+  ```
+
+  Four renders at the render budget are 192 MiB isolated. Measured at
+  `1d96bad0` on CPython 3.13.18 and 3.14.10 with `jsonschema==4.26.0`; the
+  accepted design decision's note of this date names the drivers.
 
 **The peak is a maximum over moments, not a sum**, because the parse's transient
 buffers are freed before `jsonschema` renders anything, so the two never stand
@@ -1554,8 +1580,17 @@ instances, round 3, `tracemalloc`, one authenticated POST each:
 | ratio | **114.1 MiB = 38.04x** the wire bytes | `"\x7f" * 3,145,717` plus one U+1F600 — only **3,145,848 wire bytes**, charged 12,582,869 and so admitted. Its render moment is 38.00x against a 7.00x parse moment on CPython 3.13 (6.00x on 3.14) |
 | absolute | **~194–200 MiB, up to 8.00x** | CJK filler plus ASCII plus one astral character, at the cap, saturating the wire bound and the render budget at once |
 
+**Amended 2026-12-24 (#1305):** at `projectId`, where the peak holds four
+renders, the ratio row's leaf measures **210.1 MiB = 70.04x** at 3,145,845 wire
+bytes (70.05x on 3.14.10), and the family's largest measured row is
+**360.5 MiB**, among the bodies in the accepted design decision's note of this
+date.
+
 **(iii) Valid shapes** render nothing, so family (i)'s composition applies with no
-second moment.
+second moment. **Withdrawn 2026-12-24 (#1305):** a valid request with a large
+value renders too, transiently: a schema-valid `knowledge.proposeChange` with a
+4,000,000-character body builds two `False schema` messages and peaks at
+30.5 MiB, 2.0 body renders.
 
 Two sentences earlier versions of this paragraph carried are **withdrawn**, and
 family (ii) is the counterexample to each: *"a function of the body's widest code
@@ -1609,6 +1644,61 @@ at its bound; it is not a per-request ceiling on either transport path. The rows
 recorded next reach 200.07 MiB on the default path with no render term at all,
 and 275.07 MiB on the 2026-07-28 path. What this decision accepts is the render
 term, at the bound above.
+**Amended 2026-12-24 (#1305): the render term reaches four renders, not two,
+so the ~200 MiB above is superseded.** `jsonschema` holds one render for each
+failing rendering keyword, four at `projectId` in the 9 tools above:
+`4 × MAX_PARAMS_RENDERED_CHARS × 4` bytes, **192 MiB** at the render budget.
+The census's largest count, 4.03 renders at its 400,000-character probe, is at
+the shipped root key order, `… unevaluatedProperties, properties`. Its excess
+over four renders is fixed, at most 44 KiB, and does not grow with the leaf: at
+12,582,000 characters it reads at most 4.0009 on both interpreters
+(`k_scaling.py`). With
+`properties` first the census reads 4.27, at the same probe, at
+`knowledge.proposeChange`'s `contentType` and
+`review.generateKnowledgeCandidate`'s `category`, and PR #1326's adversarial
+pass, over shapes at seven positions on both interpreters, reached 4.255 renders
+per rendered character. `4.27 × 4 × 12,982,912` bytes is 211.5 MiB, so the
+render term is **about 212 MiB** under either key order, and no pin on the key
+order is owed. That render term is what this decision accepts.
+
+Whole requests are recorded as rows. A `knowledge.search` call whose
+`projectId` is ASCII filler and one U+1F600, its arguments charged 12,582,912,
+with objects nested 25 deep and strings of one U+1F600 and ASCII filler in
+`params._meta`, is 26,214,392 wire bytes: it passes the pre-parse scan and the
+charge gate and is answered
+`At projectId: does not satisfy 'maxLength' (expected 200)`. Its peaks, the
+same on CPython 3.13.18 and 3.14.10:
+
+| `params._meta` | Default path | Fully formed 2026-07-28 |
+| :-- | --: | --: |
+| 3,920 objects keyed `"a"` at every level, 199 strings | 357.2 MiB | 357.1 MiB |
+| objects with distinct three-character keys, 196 strings | 360.5 MiB | 360.5 MiB |
+
+The first row was measured at `1d96bad0`, and the second at `fd3b69db`, a branch commit
+of PR #1326 whose production code is identical. No single per-request figure is
+recorded, because what a scan token costs depends on its shape: about 82 bytes
+with the key `"a"`, a one-character string CPython caches, and about 96 bytes
+with distinct three-character keys, and no enumeration bounds the maximum over
+shapes. That is the disposition the per-path rows below take: a mechanism
+bounds them, and no one ceiling is recorded over them. The drivers, from #1305,
+are not in the tree:
+
+- `census_dynamic.py`, sha256 `7829d54b9c6e9fef0481231a14f7052a544763096f23948f39c0c6a930a0b969`
+- `worst_case.py`, sha256 `d0aece190c82ae9249f22e67422c0a470263fe1538ff19c4f6e2f6b107616129`
+- `worst_case_ukey.py`, sha256 `988e919183c179b3cd65635c1bcc858a1a8339dc61c240c386a9e0261def3564`
+- `valid_path.py`, sha256 `e4148fdc00cf4fa7ce6d8067090de93228fcf937ba528b0f7f60b09acd555142`
+- `multi_render.py`, sha256 `031f627e801f6e71ce7005a9ee7afeb77e01477ae5b8cccde9bc507fe1e2c900`
+- `reorder.py`, sha256 `cc35ef09b51c5a555b2de65a4c7de061de6141972f0cbcb3dcf81efee47d351c`
+- `k_scaling.py`, sha256 `2e3ee786aab18035f1589f8b63f714c089f6f8ccdc0a5b313cefab1fd5ce752f`
+
+**Withdrawn 2026-12-24 (#1305): "a cost only the refusal path spends" and
+"valid multi-byte bodies that render nothing".** A valid request with a large
+value renders too (family (iii)'s note of this date): that is #1305's face and
+#696's scope. The heading's "refusal-path" is narrowed with them, and the valid
+path's transient renders, two at 30.5 MiB, fall inside the render term accepted
+above. The rejection still rests on its remaining reason: a byte budget applied
+before validation would refuse the valid multi-byte bodies ADR-0032's
+write-intent acceptance is sized for.
 
 **Since 2026-12-19 a request body is bounded before the SDK parses it, and what
 a request costs is recorded per transport path
@@ -1761,7 +1851,11 @@ implementer's `real_http.py` measured four of the five bodies (`F1_query`,
 `F2_toplevel`, `F4_name`, `F5_id`) at 50.4 MiB, against 602.2–658.3 MiB at
 `b9c4c08d`, and U+007F filler and one U+1F600 as `params.arguments.query`
 (`query_del_astral`) at 177.3 MiB, as before the scan; the mixed body was not
-run over uvicorn.
+run over uvicorn. **Amended 2026-12-24 (#1305):** a fully formed 2026-07-28
+request is measured now, which discharges PR #1261's deferred claim: the
+`projectId` bodies in the accepted design decision's note of this date peak on
+that path at 357.1 MiB with keys `"a"` and 360.5 MiB with distinct keys, on both
+interpreters.
 
 **What bounds those rows is a mechanism, and no one ceiling is recorded over
 it.** No body reaches either parse holding a NUL byte, or past the token,
@@ -1806,7 +1900,11 @@ one test posting on the 2026-07-28 path is
 whose UTF-16 and UTF-32 bodies the scan refuses for their NUL bytes, at a peak
 it holds to 1 MiB. That the five bodies meet the same refusal on that path
 follows from the scan running before the SDK chooses a path, read from
-`PreParseScan`'s mount and not asserted.
+`PreParseScan`'s mount and not asserted. **Amended 2026-12-24 (#1305):** the
+`projectId` bodies' rows are recorded in the accepted design decision's note of
+this date, and no one ceiling is recorded over them. The largest measured
+default-path row is now 360.5 MiB, one of those bodies with four renders at its
+peak, not the one string and 6.00x parse above.
 
 **Recorded 2026-12-19: the 2026-07-28 path's per-request cost was not recorded
 before this paragraph.** No figure in this entry or in ADR-0031 names that path

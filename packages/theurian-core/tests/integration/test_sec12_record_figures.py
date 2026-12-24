@@ -214,7 +214,7 @@ def _random_instances(count: int) -> list[dict[str, object]]:
 
 
 def _composed_render_ceiling() -> int:
-    """The whole render a request can reach, from the two live constants.
+    """The ceiling on one render a request can reach, from the two live constants.
 
     ``MAX_PARAMS_RENDERED_CHARS`` bounds the charged leaves; the punctuation
     between nodes is a fixed per-node cost the records measure at no more than
