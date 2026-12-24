@@ -894,6 +894,9 @@ structured worst cases and 300,000 random shapes, so the render a request can
 actually reach is `MAX_PARAMS_RENDERED_CHARS + MAX_PARAMS_NODES * 4` =
 **12,982,912 characters**, 1.032x the constant alone. Quote the composed figure
 wherever the real ceiling matters; the constant alone under-states it.
+**Amended 2026-12-24 (#1305):** that is the ceiling on one render. A request
+holds several at its peak, four at `projectId`, and T-6 records the mechanism
+and the per-request bound they set.
 
 The withdrawn sentence survives in the tree only where something refutes it:
 the two constant docstrings
@@ -1002,6 +1005,12 @@ path the request takes rather than on how big it is:
   byte per character when every wide one is escaped — the rule is exact, the
   output's kind being the kind of the widest *printable* code point, checked over
   200,000 mixed strings with no exception.
+  **Amended 2026-12-24 (#1305): "on refusal paths only" is false, and "a second
+  time … ~96 MiB isolated" holds at `query` and not at `projectId`.** A request
+  holds one render for each failing keyword that renders the instance, and the
+  root `unevaluatedProperties: false` adds transient ones on valid requests too.
+  At `projectId` the peak holds four, 192 MiB isolated at the render budget. T-6's
+  `jsonschema` bullet states the mechanism and its census.
 
 **The peak is a maximum over moments, not a sum**, because the parse's transient
 buffers are freed before `jsonschema` renders anything, so the two never stand
@@ -1086,8 +1095,15 @@ Round-3 measurements, `tracemalloc`, one authenticated POST each:
 | ratio | **114.1 MiB = 38.04x** the wire bytes | `"\x7f" * 3,145,717` plus one U+1F600 — only **3,145,848 wire bytes**, charged 12,582,869, just under the budget and therefore admitted. Its render moment is 38.00x against a 7.00x parse moment on CPython 3.13 (6.00x on 3.14), so the render decides it |
 | absolute | **~194–200 MiB, up to 8.00x** | CJK filler plus ASCII plus one astral character, at the cap, saturating the wire bound and the render budget at once |
 
+**Amended 2026-12-24 (#1305):** at `projectId`, where the peak holds four
+renders, the ratio row's leaf measures **210.1 MiB = 70.04x** at 3,145,845 wire
+bytes, and the family's largest measured row is **357.2 MiB** (T-6's notes of
+this date).
+
 **(iii) Valid shapes** render nothing, so family (i)'s composition applies with no
-second moment.
+second moment. **Withdrawn 2026-12-24 (#1305):** a valid request renders too,
+transiently: two `False schema` messages, 30.5 MiB, for a 4,000,000-character
+`knowledge.proposeChange` body (T-6).
 
 **The moments are not added.** Presenting the three terms additively over-states
 a printable 2-byte body by 1.88x the wire bytes on CPython 3.13 — 7.00x predicted
@@ -1218,7 +1234,8 @@ each read as universal and each was smaller than the truth. The faces, as
    12,582,906 and admitted while rendering 15,182,796 characters, 1.207x the
    budget. Fixed in code rather than reworded, and with it the whole-render
    ceiling became statable: **12,982,912 characters**, not the 12,582,912 the
-   constant alone names.
+   constant alone names. **Amended 2026-12-24 (#1305):** that ceiling is per
+   render, and a request's peak holds four at `projectId` (T-6).
 3. **The pre-fix reach, recorded as "53,476,811 characters, 4.25x the budget,
    widening the breach 3.2x".** Measured against the interim `2 *` cap and
    printed under the shipped `3 *` cap's name. At the cap this amendment ships
@@ -1329,6 +1346,9 @@ leaf, the `query` argument of a `knowledge.search` call
    request positions per transport path, as rows and not as one ceiling. This
    item's 8.00x body is the largest of its default-path rows, re-measured there
    at 200.07 MiB on both interpreters.*
+   **Amended 2026-12-24 (#1305):** T-6 now records one per-request bound beside
+   the rows, 357.7 MiB, and the largest default-path row is its `projectId`
+   body, 357.2 MiB.
 4. **The ratio-worst gap, measured rather than bounded.** Family (ii)'s
    ratio-worst row, `"\x7f" * 3,145,717` plus one U+1F600 at 3,145,848 wire
    bytes, peaks at 114.1 MiB = 38.04x on both, **4.75 times** the 8.00x shape
@@ -1507,6 +1527,12 @@ this amendment.** No figure in Amendment 1 or its addenda names that path or
 `json.loads`. The cost predates PR #1261, since `mcp` 2.3.0, which Core 0.6.0
 pins, serves the path; measured for that population, and bounded by the body
 cap, it was graded LOW on PR #1261's first review round.
+**Amended 2026-12-24 (#1305):** "as rows and not as one ceiling", "was not
+measured" and "why no single ceiling is recorded" are superseded. T-6's
+`projectId` body peaks at 357.1 MiB as a fully formed 2026-07-28 request, which
+discharges PR #1261's deferred claim, and at 357.2 MiB on the default path; T-6
+records a per-request bound of 357.7 MiB, ~377 MiB under either key order, in
+its accepted design decision's note of this date.
 
 What holds the seat, each test stated by what it builds and asserts:
 
