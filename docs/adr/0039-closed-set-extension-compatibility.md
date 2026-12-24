@@ -1277,7 +1277,7 @@ published 30 {'definition-name': 1, 'enumerated': 17, 'key-closure': 3, 'non-clo
 ## Amendment 8 — a refused migration operation names its field (2026-12-24, #849, PR #1325)
 
 > **Amended, 2026-12-24 ([#849](https://github.com/theurian/theurian/issues/849)).**
-> This record says #849 is pending, and quotes the `oneOf` refusal as current,
+> This record describes the state before #849, and quotes the `oneOf` refusal as current,
 > in the loader and validator rows of the refusal table, decision 2 ("today's
 > refusal cannot be told from a typo"), decision 3 ("That advantage holds until
 > #849 is merged"), decision 10, the matrix's C1 row ("today with the
