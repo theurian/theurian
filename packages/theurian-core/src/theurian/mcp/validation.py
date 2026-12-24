@@ -131,8 +131,8 @@ MAX_PARAMS_NODES: Final = 100_000
 #:
 #: **What holds this bound is the charge, not any property of JSON.** The two
 #: caps count different things -- ``MAX_REQUEST_BODY_BYTES`` bounds the bytes a
-#: caller may send, this one bounds the render work ``jsonschema`` may be asked
-#: to do -- and no ordering between them makes one imply the other, because
+#: caller may send, this one bounds each render ``jsonschema`` may be asked to
+#: build -- and no ordering between them makes one imply the other, because
 #: ``{instance!r}`` escapes: a raw U+007F is one wire byte and four rendered
 #: characters, a raw U+0600 is two bytes and six. A body at the transport cap
 #: can therefore render to four times its own byte count. The bound holds
@@ -151,10 +151,12 @@ MAX_PARAMS_NODES: Final = 100_000
 #: fixed cost per node: measured 2026-09-15 over both the structured worst cases
 #: and 300,000 random shapes, it never reaches **4 characters per node** (the
 #: dict-of-string-keys and list-of-strings families converge on 4 from below;
-#: the random search peaked at 3.64). So the render a request can actually reach
+#: the random search peaked at 3.64). So one render a request can actually reach
 #: is ``MAX_PARAMS_RENDERED_CHARS + MAX_PARAMS_NODES * 4`` = **12,982,912
 #: characters**, 1.032x this constant. Quote that composed figure wherever the
-#: real ceiling matters; this constant alone under-states it.
+#: real ceiling matters; this constant alone under-states it. A request holds
+#: several renders at its peak, four at ``projectId``, and T-6 records what that
+#: costs (#1305).
 #:
 #: That ordering is the reconciliation **#669** asked for, and it is deliberate
 #: rather than incidental. Until it landed, ``streamable_http_app`` was called

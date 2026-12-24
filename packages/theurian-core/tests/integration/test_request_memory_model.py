@@ -4,10 +4,12 @@
 buffers, the parse's own peak, and ``jsonschema``'s message construction -- and
 records that *which* of them exist depends on the path the request takes. Three
 families follow: **(i) charge-refused** shapes, where ``_unbounded`` answers
-before ``iter_errors`` is ever called and nothing renders; **(ii)
+before ``iter_errors`` is ever called and nothing is rendered; **(ii)
 ``jsonschema``-answered** shapes, which pass the charge gate and then fail a
 keyword that interpolates ``{instance!r}``; and **(iii) valid** shapes, where
-nothing fails and nothing renders.
+nothing fails and the root ``unevaluatedProperties: false`` still builds
+transient renders, two for a 4,000,000-character ``knowledge.proposeChange``
+body (#1305).
 
 **This file exists in the shape it does because its first version was wrong, and
 wrong in the way that matters.** It pinned a *two*-term model, and its fixture
@@ -35,7 +37,7 @@ larger of the two moments it passes through::
 Family (i) never reaches the second moment, so its peak is the first -- the
 two-term composition the four recorded at-cap rows check. Family (ii) reaches
 both, and for its ratio-worst member the second is several times the first.
-Family (iii) is family (i) without a refusal.
+Family (iii) is family (i) without a refusal, plus those transient renders.
 
 **Read the expression as an upper bound for one large string leaf on the SDK's
 default parse path, not as a prediction**, which is how ``daemon/server.py``
