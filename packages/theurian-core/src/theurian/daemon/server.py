@@ -164,11 +164,11 @@ _MCP_PATH: Final = "/mcp"
 #: ``params.arguments.query`` on the default (``pydantic_core.from_json``) path,
 #: and short of the request's fixed overhead, by which a measured peak sits above
 #: it where it is tight. Other leaf counts and request positions are recorded per
-#: transport path, as rows and one per-request bound of 357.7 MiB, in ADR-0031's
-#: *Amendment 2* and T-6 (#1256, #1257, #1305): the default path's largest row
-#: the scan admits is #1305's ``projectId`` body, 357.2 MiB with four renders at
-#: its peak, and the 2026-07-28 path's rows measure requests that stop at its
-#: envelope check after ``json.loads``. The measured terms, the three path
+#: transport path, as rows and not as one ceiling, in ADR-0031's *Amendment 2*
+#: and T-6 (#1256, #1257, #1305): the default path's largest row the scan admits
+#: is #1305's ``projectId`` body, 360.5 MiB with four renders at its peak, and
+#: the 2026-07-28 path's rows from #1256 and #1257 measure requests that stop at
+#: its envelope check after ``json.loads``. The measured terms, the three path
 #: families and their rows are ADR-0031's *Amendment 1*, and how they move
 #: between CPython versions is its addendum dated 2026-12-19. They are not
 #: restated here: the parse term moves with the interpreter's UTF-8 decoder, and

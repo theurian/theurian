@@ -896,7 +896,7 @@ actually reach is `MAX_PARAMS_RENDERED_CHARS + MAX_PARAMS_NODES * 4` =
 wherever the real ceiling matters; the constant alone under-states it.
 **Amended 2026-12-24 (#1305):** that is the ceiling on one render. A request
 can hold several at its peak, four at `projectId`, and T-6 records the mechanism
-and the per-request bound they set.
+and what they cost.
 
 The withdrawn sentence survives in the tree only where something refutes it:
 the two constant docstrings
@@ -1098,7 +1098,7 @@ Round-3 measurements, `tracemalloc`, one authenticated POST each:
 
 **Amended 2026-12-24 (#1305):** at `projectId`, where the peak holds four
 renders, the ratio row's leaf measures **210.1 MiB = 70.04x** at 3,145,845 wire
-bytes, and the family's largest measured row is **357.2 MiB** (T-6's notes of
+bytes, and the family's largest measured row is **360.5 MiB** (T-6's notes of
 this date).
 
 **(iii) Valid shapes** render nothing, so family (i)'s composition applies with no
@@ -1347,9 +1347,9 @@ leaf, the `query` argument of a `knowledge.search` call
    request positions per transport path, as rows and not as one ceiling. This
    item's 8.00x body is the largest of its default-path rows, re-measured there
    at 200.07 MiB on both interpreters.*
-   **Amended 2026-12-24 (#1305):** T-6 now records one per-request bound beside
-   the rows, 357.7 MiB, and the largest default-path row is its `projectId`
-   body, 357.2 MiB.
+   **Amended 2026-12-24 (#1305):** no longer the largest. T-6 records #1305's
+   `projectId` bodies as rows, and the largest default-path row is one of
+   them, 360.5 MiB.
 4. **The ratio-worst gap, measured rather than bounded.** Family (ii)'s
    ratio-worst row, `"\x7f" * 3,145,717` plus one U+1F600 at 3,145,848 wire
    bytes, peaks at 114.1 MiB = 38.04x on both, **4.75 times** the 8.00x shape
@@ -1528,12 +1528,12 @@ this amendment.** No figure in Amendment 1 or its addenda names that path or
 `json.loads`. The cost predates PR #1261, since `mcp` 2.3.0, which Core 0.6.0
 pins, serves the path; measured for that population, and bounded by the body
 cap, it was graded LOW on PR #1261's first review round.
-**Amended 2026-12-24 (#1305):** "as rows and not as one ceiling", "was not
-measured" and "why no single ceiling is recorded" are superseded. T-6's
-`projectId` body peaks at 357.1 MiB as a fully formed 2026-07-28 request, which
-discharges PR #1261's deferred claim, and at 357.2 MiB on the default path; T-6
-records a per-request bound of 357.7 MiB, ~377 MiB under either key order, in
-its accepted design decision's note of this date.
+**Amended 2026-12-24 (#1305):** "was not measured" is superseded. As fully
+formed 2026-07-28 requests, T-6's `projectId` bodies peak at 357.1 and
+360.5 MiB, which discharges PR #1261's deferred claim; on the default path they
+peak at 357.2 and 360.5 MiB, the largest default-path row. They are rows: T-6's
+accepted design decision's note of this date says why no single ceiling is
+recorded over them.
 
 What holds the seat, each test stated by what it builds and asserts:
 
