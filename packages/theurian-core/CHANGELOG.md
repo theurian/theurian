@@ -690,6 +690,21 @@ Nothing yet.
   size exceeded: limit 8388608, observed …`. A script that read the exit code
   and got 0 for such a tree now gets 4.
 
+- **`theurian ingest` now reports a directory link under a source root in
+  `skipped` instead of leaving it out of the result**
+  ([#1306](https://github.com/theurian/theurian/issues/1306)). The documents
+  behind such a link were left out while the run reported `succeeded: true`,
+  with nothing in `failures` or `skipped`; `core-v0.6.0` has the same walk. A
+  directory link at any depth, dot-named or not, is now reported with the reason
+  `a directory link, which ingest does not follow`. It is still not followed,
+  and it is not a failure, so `succeeded` and the exit code do not change. In
+  `ingest --json`, `skipped` stays a count and an always-present
+  `skippedSources: [{path, reason}]` key is added; a source with an
+  unrecognised media type, already skipped, carries the reason
+  `unrecognised media type`. Held by `test_ingestion.py`'s
+  `test_a_directory_link_under_a_source_root_is_disclosed_not_dropped` and
+  `test_ingest_json_lists_a_skipped_directory_link_with_its_reason`.
+
 - **A service-status probe or token read that raises an `OSError` now ends the
   daemon and auth commands in a refusal, not a traceback**
   ([#1157](https://github.com/theurian/theurian/issues/1157)). Five paths had no
