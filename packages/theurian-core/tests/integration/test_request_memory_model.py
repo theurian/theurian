@@ -4,7 +4,7 @@
 buffers, the parse's own peak, and ``jsonschema``'s message construction -- and
 records that *which* of them exist depends on the path the request takes. Three
 families follow: **(i) charge-refused** shapes, where ``_unbounded`` answers
-before ``iter_errors`` is ever called and nothing is rendered; **(ii)
+before ``iter_errors`` is ever called and nothing renders; **(ii)
 ``jsonschema``-answered** shapes, which pass the charge gate and then fail a
 keyword that interpolates ``{instance!r}``; and **(iii) valid** shapes, where
 nothing fails and the root ``unevaluatedProperties: false`` still builds
@@ -39,8 +39,9 @@ two-term composition the four recorded at-cap rows check. Family (ii) reaches
 both, and for its ratio-worst member the second is several times the first.
 Family (iii) is family (i) without a refusal, plus those transient renders.
 
-**Read the expression as an upper bound for one large string leaf on the SDK's
-default parse path, not as a prediction**, which is how ``daemon/server.py``
+**Read the expression as an upper bound for one large string leaf in
+``params.arguments.query`` on the SDK's default parse path, not as a
+prediction**, which is how ``daemon/server.py``
 now records it. It is tight -- always above, by the request's fixed overhead --
 over the five shapes this module pins (measured 2026-12-19 at 1dd1430a: +0.07x
 to +0.13x on CPython 3.13.18, +0.14x to +0.15x on 3.14.10), and those five
