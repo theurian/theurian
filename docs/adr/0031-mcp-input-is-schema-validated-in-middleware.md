@@ -676,6 +676,8 @@ test that discharges it:
   never took an argument in this document or in any schema under `schemas/mcp/`,
   and `query`'s 2,000-character bound was already published in two places, so what
   moved there is the disposition of an over-bound query from clamp to refuse.
+  *Amended 2026-12-24 (#1316): the count of that series given above is withdrawn;
+  the sixth, seventh and eighth ordinals stand.*
 
 Still owed, with the milestone that will satisfy it:
 

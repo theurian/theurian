@@ -1275,8 +1275,7 @@ no field became required that the tools did not already require — but each of 
 three changes tabulated under [*Three behaviour changes a caller can
 observe*](#three-behaviour-changes-a-caller-can-observe) turns a call that was
 served into a call that is refused, and served-to-refused is the shape the rule
-at the top of this section calls breaking. `protocolVersion` stays `theurian/v1`,
-which takes the breaking-but-unbumped series to eight. Two legs are shared by all
+at the top of this section calls breaking. `protocolVersion` stays `theurian/v1`. Two legs are shared by all
 three, and each then has a ground of its own.
 
 **The shared leg, one: the consumer census.** The population is every place in
@@ -1495,4 +1494,4 @@ path. It says nothing about `_unbounded`'s post-parse limits,
 nothing about the bearer check's `/health` 401 the same release changed, and
 nothing about a limit added later.
 The changelog entries are what tell an integrator. `protocolVersion` stays
-`theurian/v1`, which takes the breaking-but-unbumped series to ten.
+`theurian/v1`.
