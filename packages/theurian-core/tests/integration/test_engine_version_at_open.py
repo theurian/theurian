@@ -1,4 +1,4 @@
-"""A state database another engine built is refused at open (#853, ADR-0031).
+"""A state database another engine built is refused at open (ADR-0007, ADR-0041 Compliance 11).
 
 ``schema_metadata.engine_version`` was written at creation and never read, so a
 build served from a state whose migration semantics it does not implement.
@@ -143,7 +143,6 @@ def test_a_database_another_engine_wrote_is_refused_at_open_by_both_openers(
         return
     with pytest.raises(SchemaVersionMismatchError) as raised:
         open_it()
-    # A subclass: `migrate apply` skips the old state on `except SchemaVersionMismatchError`.
     assert isinstance(raised.value, EngineVersionMismatchError)
     assert f"engine version {written}" in str(raised.value)
     assert str(MIGRATION_ENGINE_VERSION) in str(raised.value)
@@ -191,7 +190,7 @@ def test_a_withheld_id_and_an_absent_id_are_refused_identically_on_a_mismatched_
 def test_apply_replaces_a_state_another_engine_built_and_the_item_is_served_again(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The refusal's remedy works: the old state's refusal is 'not evidence', not a block."""
+    """`migrate apply` replaces another engine's state, and the item is served again."""
     project = _built_by(MIGRATION_ENGINE_VERSION + 1, tmp_path, monkeypatch)
     assert _is_engine_refusal(_get(project, tmp_path))
     old = _database(project)
