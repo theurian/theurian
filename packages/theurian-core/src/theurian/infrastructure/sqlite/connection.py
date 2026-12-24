@@ -1,6 +1,7 @@
 """Connection management and the write lock (ADR-0018, NFR-7).
 
-Reads open independent WAL connections through :func:`open_read_connection`.
+Reads open independent WAL connections through :func:`open_read_connection` and
+:func:`read_migration_history`.
 A write runs inside :func:`write_transaction`, which holds an OS advisory lock
 on its ``lock_path`` for the duration of the transaction, so two processes that
 both enter it serialise rather than corrupt.
@@ -109,10 +110,10 @@ class SchemaVersionMismatchError(TheurianError):
 class EngineVersionMismatchError(SchemaVersionMismatchError):
     """The database was written by a different migration engine (ADR-0007, #853).
 
-    A subclass, so an ``except SchemaVersionMismatchError`` answers it as derived
-    state to rebuild. ``migrate apply`` reads the previous state under one, and a
-    type that escaped it would block its own remedy
-    (``test_apply_replaces_a_state_another_engine_built_and_the_item_is_served_again``).
+    A subclass, so :func:`_prepare` passes it through unwrapped rather than as
+    :class:`StateDatabaseUnreadableError`
+    (``test_a_database_another_engine_wrote_is_refused_at_open_by_both_openers``),
+    and ``cli/commands.py::_state_remedy`` names the rebuild cure for it.
     """
 
     version = "engine version"
