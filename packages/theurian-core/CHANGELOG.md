@@ -226,8 +226,8 @@ Nothing yet.
     rather than truncated (the input schema's `depth`;
     `test_a_depth_beyond_four_is_refused_by_the_published_schema`,
     `test_the_default_depth_is_two`). At most 100 nodes, and at most 500 edges
-    and relations together, counted after the gate; reaching either sets
-    `truncated` (`test_the_limits_count_only_what_passed_the_gate`;
+    and relations together, counted after the gate; a walk either limit stops
+    sets `truncated` (`test_the_limits_count_only_what_passed_the_gate`;
     `test_trace_relation_hops.py`'s
     `test_edges_and_relations_spend_one_shared_five_hundred`).
   - **The start.** A `knowledge` start at a withheld id (the test's is a draft)
@@ -637,9 +637,8 @@ Nothing yet.
   (`knowledge.proposeChange`'s `body`, for one, has a `maxLength` of 26,214,400
   code points) and no measured client sends. Not BREAKING for the others: no
   documented contract promises that any of them is accepted, and no measured
-  client sends one. The largest envelope measured,
-  a 2026-07-28 `tools/call` with every capability and a trace context, holds
-  54 tokens and nests 6 deep. RFC 8259 §4 says the names within
+  client sends one. A measured 2026-07-28 `tools/call` with every capability
+  and a trace context nests 6 deep. RFC 8259 §4 says the names within
   an object SHOULD be unique, and that software receiving duplicate names
   behaves unpredictably, so an object that repeats a key is not interoperable.
   Inside the `params.arguments` the parse keeps, nesting past these limits was

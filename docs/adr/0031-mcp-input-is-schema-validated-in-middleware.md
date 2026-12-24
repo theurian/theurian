@@ -676,6 +676,8 @@ test that discharges it:
   never took an argument in this document or in any schema under `schemas/mcp/`,
   and `query`'s 2,000-character bound was already published in two places, so what
   moved there is the disposition of an over-bound query from clamp to refuse.
+  *Amended 2026-12-24 (#1316): the count of that series given above is withdrawn;
+  the sixth, seventh and eighth ordinals stand.*
 
 Still owed, with the milestone that will satisfy it:
 
@@ -1489,6 +1491,11 @@ row (`body_peak.py`); neither driver is in the tree:
 | the most tokens in an envelope: a 2026-07-28 `tools/call` with every capability advertised and a trace context in `_meta` | 54 | the 1,024 tokens of slack in 201,024 |
 | the deepest envelope | 6 | 34: `params.arguments`' own 32 and the two levels above it |
 | one string at the envelope cap as `id`, and as `params.name` | 1.7 MiB, 1.8 MiB | — |
+
+*Amended 2026-12-24 (#1318): the figure in the "most tokens" row is withdrawn.
+It was the default-capability envelope; the SDK's own client sends more with
+every capability, and its `extensions=` is open-ended. The row's third column,
+the 1,024 tokens of slack, stands.*
 
 `PreParseScan` replays the body in the chunks it arrived in. Replaying the
 joined copy the scan read, as one chunk, kept that copy alive beside the SDK's
