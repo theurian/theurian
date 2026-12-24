@@ -695,15 +695,21 @@ Nothing yet.
   ([#1306](https://github.com/theurian/theurian/issues/1306)). The documents
   behind such a link were left out while the run reported `succeeded: true`,
   with nothing in `failures` or `skipped`; `core-v0.6.0` has the same walk. A
-  directory link at any depth, dot-named or not, is now reported with the reason
+  directory link, dot-named or not, is now reported with the reason
   `a directory link, which ingest does not follow`. It is still not followed,
   and it is not a failure, so `succeeded` and the exit code do not change. In
   `ingest --json`, `skipped` stays a count and an always-present
   `skippedSources: [{path, reason}]` key is added; a source with an
   unrecognised media type, already skipped, carries the reason
-  `unrecognised media type`. Held by `test_ingestion.py`'s
-  `test_a_directory_link_under_a_source_root_is_disclosed_not_dropped` and
-  `test_ingest_json_lists_a_skipped_directory_link_with_its_reason`.
+  `unrecognised media type`. In `test_ingestion.py`,
+  `test_a_directory_link_under_a_source_root_is_disclosed_not_dropped` holds the
+  disclosure beside a file link and a real subdirectory,
+  `test_a_dot_named_directory_link_is_disclosed_while_a_real_dot_directory_is_walked`
+  the dot-named link and the full reason,
+  `test_ingest_json_lists_a_skipped_directory_link_with_its_reason` the
+  `skippedSources` entry, `succeeded` and exit 0, and
+  `test_unknown_formats_are_skipped_not_failed` the `unrecognised media type`
+  reason.
 
 - **A service-status probe or token read that raises an `OSError` now ends the
   daemon and auth commands in a refusal, not a traceback**
