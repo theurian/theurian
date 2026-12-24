@@ -919,12 +919,13 @@ revision without one.
 An absent pin is now a schema error, so `migrate validate` refuses the document
 at exit 4 instead of warning about it. The refusal names the file, the
 operation and the missing property, because the loader reports the error of the
-branch the operation's `op` selects, not the whole `oneOf` — measured 2026-12-24
-against a scratch project:
+branch the operation's `op` selects, not the whole `oneOf` — measured on
+2026-12-24 (exit 4) in a copy of `examples/sample-project` with the pin removed
+from `add-auth-policy`:
 
 ```text
-error: 01K1AAAAAA01234567890ABCDE-auth.yaml is invalid at operations/1: missing the required property 'contentSha256'
-remedy: Fix the migration file, then retry.
+error: 01K1ABCXYZ01234567890ABCDE-add-auth-policy.yaml is invalid at operations/1: missing the required property 'contentSha256'
+Fix the migration file, then retry.
 ```
 
 `migrate validate --json` used to publish an `unpinnedRevisions` warning list
