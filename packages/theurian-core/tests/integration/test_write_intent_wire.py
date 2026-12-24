@@ -279,6 +279,34 @@ def test_an_admitted_operation_lands_a_proposal_over_the_wire(
     assert landed["proposalId"] in _proposals(demo), landed
 
 
+def test_a_field_this_build_does_not_define_is_refused_by_name_over_the_wire(
+    demo: ProjectRegistry, tmp_path: Path
+) -> None:
+    """#849: the real validator's refusal reaches an agent naming the field, not a `oneOf` list."""
+    with mcp_session(build_server(demo), tmp_path / "data") as call:
+        answer = call(
+            "knowledge.generateMigrationDraft",
+            {
+                "projectId": "demo",
+                "document": _document(
+                    {
+                        "op": "deprecateItem",
+                        "itemId": "architecture.auth-policy",
+                        "historyDisclosure": "disclosable",
+                    }
+                ),
+                "evidence": EVIDENCE,
+            },
+        )
+
+    result = answer["result"]
+    assert result["isError"] is True, answer
+    text = result["content"][0]["text"]
+    assert "historyDisclosure" in text, text
+    assert "a newer Theurian Core may define it" in text, text
+    assert "'oneOf'" not in text, text
+
+
 # -- Decision 4: agentId/taskId stated twice and disagreeing is refused ------
 
 

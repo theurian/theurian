@@ -3758,9 +3758,10 @@ def test_a_schema_rejection_bounds_a_fat_multi_field_operation() -> None:
     and adversarial mutations widening the width (12 -> 1200) and dropping the
     outer `_bounded` both survived the suite.
 
-    A "fat" operation of 40 unknown fields, each 500 characters and none over
-    `MAX_ECHOED_VALUE` on its own, fails ``#/$defs/operation``'s ``oneOf`` and is
-    echoed whole as a mapping. Its pre-bound repr runs to ~6,000 characters:
+    A "fat" mapping of 40 fields, each 500 characters and none over
+    `MAX_ECHOED_VALUE` on its own, sits where `deprecateItem.itemId` expects a
+    string, fails the selected branch's ``type`` and is echoed whole as a
+    mapping. Its pre-bound repr runs to ~6,000 characters:
 
     * The outer `_bounded` is what caps the message. Drop it and the echo is the
       full ~6,000-character repr, so the message blows past the cap -- RED under
@@ -3775,13 +3776,14 @@ def test_a_schema_rejection_bounds_a_fat_multi_field_operation() -> None:
     echoed total reflects the width-12 render (kills the width-widening one).
     """
     fat_fields = {f"extra{i}": "v" * 500 for i in range(40)}
-    document = _document_with(**fat_fields)
+    document = _document_with()
+    document["operations"] = [{"op": "deprecateItem", "itemId": fat_fields}]
 
     with pytest.raises(MigrationError) as excinfo:
         validate_migration_document(document, real_schema_root())
 
     message = str(excinfo.value)
-    assert "does not satisfy 'oneOf'" in message, "the fixture must drive the oneOf echo"
+    assert "does not satisfy 'type'" in message, "the fixture must drive the container echo"
     assert len(message) <= _MESSAGE_CHARACTER_CAP, (
         f"the outer bound must cap the message; it is {len(message)} characters"
     )
@@ -3901,16 +3903,19 @@ def test_a_schema_rejection_marks_a_truncated_fragment_with_its_full_length() ->
     """`_bounded`'s truncation marker, driven (MEDIUM: a mutation to the
     ``(N characters in all)`` text survived the shipped suite).
 
-    A `oneOf` rejection's expectation -- the list of subschemas an operation must
-    match one of -- is longer than `MAX_ECHOED_EXPECTATION`, so it is truncated;
-    the marker naming its full length is what tells a reader the fragment was cut
-    rather than being that short.
+    An unknown `relationType`'s `enum` expectation is longer than
+    `MAX_ECHOED_EXPECTATION`, so it is truncated; the marker naming its full
+    length is what tells a reader the fragment was cut rather than being that short.
     """
-    document = _document_with(unexpectedOperationField=1)  # fails `#/$defs/operation`'s oneOf
+    document = _document_with(
+        op="addRelation", relationType="traces_to", sourceItemId="a.b", targetItemId="a.c"
+    )
+    del document["operations"][0]["kind"], document["operations"][0]["namespace"]
+    del document["operations"][0]["owner"], document["operations"][0]["itemId"]
 
     message = _rejection_message(document)
 
-    assert "does not satisfy 'oneOf'" in message, "the fixture must drive the oneOf expectation"
+    assert "does not satisfy 'enum'" in message, "the fixture must drive the enum expectation"
     assert "characters in all)" in message, "a truncated fragment names its full length"
 
 

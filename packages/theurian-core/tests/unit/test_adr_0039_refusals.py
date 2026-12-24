@@ -183,13 +183,13 @@ def test_the_refusal_cases_cover_every_position_the_schema_admits_a_governed_val
     _CASES,
     ids=[f"{position[0]}.{position[1]}-{op}" for position, op, _, _ in _CASES],
 )
-def test_the_loader_refuses_an_unknown_value_as_a_whole_operation_failing_one_of(
+def test_the_loader_refuses_an_unknown_value_by_field_and_says_a_newer_core_may_define_it(
     tmp_path: Path, position: tuple[str, str], op: str, path: tuple[str, ...], value: str
 ) -> None:
-    """Today's undiagnosable refusal (ADR-0039 *Context*, *Negative*), held on purpose.
+    """ADR-0039 *Context*, *Negative*: the refusal names the field and the value (#849).
 
-    When #849 lands a refusal naming the field path and the value, this goes RED
-    and ADR-0039's loader row and first *Negative* item are amended with it.
+    A value this build's enum or `op` const does not hold is what a newer Core may
+    send; the author must be told which one, and that it is a version question.
     """
     control = _document()
     control["operations"].extend(copy.deepcopy(_APPENDED))
@@ -200,11 +200,17 @@ def test_the_loader_refuses_an_unknown_value_as_a_whole_operation_failing_one_of
     refused = _refusal(_project(tmp_path / "planted", planted))
 
     message = str(refused)
-    prefix = f"{SECOND} is invalid at operations/{index}: does not satisfy 'oneOf' (expected ["
     assert type(refused) is MigrationError
     assert isinstance(refused.__cause__, ValidationError), "refused at an enum constructor"
-    assert message.startswith(prefix)
-    assert repr(value) in message.split("; the value there is {", 1)[1]
+    assert message.startswith(f"{SECOND} is invalid at operations/{index}")
+    assert "'oneOf'" not in message
+    assert repr(value) in message
+    if path == ("op",):
+        assert "is not an operation this build knows" in message
+    else:
+        assert f"{op!r}" in message
+        assert path[-1] in message
+        assert "a newer Theurian Core may define it" in message
 
 
 def test_an_unknown_api_version_is_refused_at_the_schema_const_before_an_unknown_member(
@@ -225,7 +231,12 @@ def test_an_unknown_api_version_is_refused_at_the_schema_const_before_an_unknown
     assert collapsed(quoted) in _adr()
 
 
-def test_a_legal_note_truncates_the_unknown_relation_type_out_of_the_echo(tmp_path: Path) -> None:
+def test_a_legal_note_no_longer_truncates_the_unknown_relation_type_out_of_the_refusal(
+    tmp_path: Path,
+) -> None:
+    """#849 closed ADR-0039's residual: a 990-character legal `note` used to push the
+    unknown value out of the whole-operation echo; the refusal now names it at its field.
+    """
     note = "x" * 990
     control = _document()
     _plant(control, "addRelation", ("note",), note)
@@ -237,9 +248,8 @@ def test_a_legal_note_truncates_the_unknown_relation_type_out_of_the_echo(tmp_pa
     message = str(_refusal(_project(tmp_path / "planted", planted)))
 
     assert len(note) < limit == MAX_ECHOED_VALUE == 1_000
-    assert message.split("; the value there is ", 1)[1].startswith("{'note': "), "note sorts first"
-    assert "traces_to" not in message
-    assert len(message) == 1_315
+    assert "relationType" in message
+    assert "'traces_to'" in message
 
 
 def test_the_proposal_services_validator_refuses_at_the_loaders_seam() -> None:
@@ -254,20 +264,16 @@ def test_the_proposal_services_validator_refuses_at_the_loaders_seam() -> None:
         with pytest.raises(MigrationError) as refused:
             validate_migration_document(document, SCHEMAS)
 
-        assert str(refused.value).startswith(
-            f"invalid migration at operations/{index}: does not satisfy 'oneOf'"
-        )
+        assert str(refused.value).startswith(f"invalid migration at operations/{index}")
+        assert "'oneOf'" not in str(refused.value)
 
 
-def test_a_new_api_version_is_refused_by_name_where_an_unknown_operation_is_refused_as_one_of() -> (
-    None
-):
+def test_a_new_api_version_is_refused_by_name_as_an_unknown_operation_is() -> None:
     """Decision 3's *What it buys*: the clearer refusal the operation bump is kept for."""
     unknown_op = _document()
     unknown_op["operations"][0]["op"] = "addTrace"
     new_version = _document()
     new_version["apiVersion"] = "theurian.dev/v2"
-    branches = repr(_schema(MIGRATION_SCHEMA)["$defs"]["operation"]["oneOf"])
 
     refusals = []
     for document in (unknown_op, new_version):
@@ -275,11 +281,10 @@ def test_a_new_api_version_is_refused_by_name_where_an_unknown_operation_is_refu
             validate_migration_document(document, SCHEMAS)
         refusals.append(str(refused.value))
 
-    assert refusals[0].startswith(
-        "invalid migration at operations/0: does not satisfy 'oneOf' (expected ["
-    )
-    assert f"({len(branches)} characters in all)" in refusals[0]
-    assert len(branches) == 524
+    assert refusals[0].startswith("invalid migration at operations/0")
+    assert "is not an operation this build knows" in refusals[0]
+    assert "'addTrace'" in refusals[0]
+    assert "'oneOf'" not in refusals[0]
     assert refusals[1] == (
         "invalid migration at apiVersion: does not satisfy 'const' (expected 'theurian.dev/v1'); "
         "the value there is 'theurian.dev/v2'"

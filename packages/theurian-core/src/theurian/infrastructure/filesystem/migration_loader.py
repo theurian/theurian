@@ -220,13 +220,12 @@ MAX_ECHOED_VALUE: Final = 1_000
 #: (issue #289).
 #:
 #: A real constraint is tiny -- measured 2026-08-21 against the bundled schema:
-#: ``const`` 17 characters, ``pattern`` 31, ``type`` 7, ``minItems`` 1. The one
-#: keyword whose expectation is large is ``oneOf``, whose ``validator_value`` is
-#: the list of subschemas an operation must match one of (524 characters). Kept
-#: well under :data:`MAX_ECHOED_VALUE` so that expectation and echoed value
-#: together stay bounded however the schema grows: for ``oneOf`` the echoed
-#: value and the location already localize the fault, so the schema dump is a
-#: hint, not the diagnosis, and is truncated to that role.
+#: ``const`` 17 characters, ``pattern`` 31, ``type`` 7, ``minItems`` 1. Since #849
+#: the expectations over 120 that reach a message are two ``enum``s, cut here:
+#: ``relationType`` 213, ``kind`` 148 (measured 2026-12-24); ``#/$defs/operation``'s
+#: ``oneOf`` (524) no longer renders for an operation. Kept well under
+#: :data:`MAX_ECHOED_VALUE` so that expectation and echoed value together stay
+#: bounded however the schema grows.
 MAX_ECHOED_EXPECTATION: Final = 120
 
 _SCHEMA_RELATIVE: Final = "migrations/migration.schema.json"
@@ -890,16 +889,16 @@ def _echo(instance: object) -> str:
 
     * A bare ``str``/``bytes`` *leaf* instance: its own ``len`` is the true length,
       known in O(1), with the correct unit (code points or octets).
-    * An oversized scalar *nested inside a container* instance -- the reachable
-      shape, since an operation that fails ``#/$defs/operation``'s ``oneOf`` hands
-      `jsonschema` the whole operation *mapping* -- is truncated at ``maxstring``
+    * An oversized scalar *nested inside a container* instance -- reachable as a
+      mapping where the schema expects a scalar or an array, ``operations`` or an
+      operation's ``itemId`` -- is truncated at ``maxstring``
       before `_bounded` sees it, so `_bounded` would report the container repr's
       length (~1,100), not the value's. :attr:`_BoundedRepr.longest_scalar` records
       the longest string the render actually reached, and `_echo` names that true
       length instead (MEDIUM, round one).
 
     Where no scalar is oversized, `_bounded` bounds the *length* of the whole
-    render, so a wide operation of many medium fields is still capped at
+    render, so a wide container of many medium fields is still capped at
     :data:`MAX_ECHOED_VALUE` and says how large it was.
     """
     renderer = _new_echo_repr()
@@ -1004,6 +1003,43 @@ def _location(path: Iterable[object]) -> str:
     return "/".join(segments) or "<root>"
 
 
+def _operation_rejection(exc: ValidationError) -> str | None:
+    """`$defs/operation`'s `oneOf` worded from the branch its `op` selects (#849).
+
+    ``None`` for any other failure, a `oneOf` no `op` tells apart included.
+    """
+    instance = exc.instance
+    if exc.validator != "oneOf" or not isinstance(instance, Mapping):
+        return None
+    branches: dict[object, list[ValidationError]] = {}
+    for error in exc.context:
+        branches.setdefault(error.relative_schema_path[0], []).append(error)
+    # Every branch whose `op` const refused the value holds an error at `op`.
+    matched = [
+        errors
+        for errors in branches.values()
+        if not any(list(error.relative_path)[:1] == ["op"] for error in errors)
+    ]
+    if not matched:
+        op = _echo(instance["op"])
+        return f"{_location(exc.absolute_path)}: {op} is not an operation this build knows"
+    if len(matched) > 1:
+        return None
+    first, *rest = matched[0]
+    if first.validator == "required":
+        # `_missing_required_properties` already named every one missing here.
+        rest = [
+            e for e in rest if (e.validator, e.relative_path) != ("required", first.relative_path)
+        ]
+    message = _schema_rejection(first)
+    if first.validator in {"additionalProperties", "enum", "const"}:
+        message += (
+            f"; this build's {instance['op']!r} does not know it; "
+            "a newer Theurian Core may define it"
+        )
+    return f"{message} (and {len(rest)} more)" if rest else message
+
+
 def _schema_rejection(exc: ValidationError) -> str:
     """Where a document failed the schema and why, worded here (issue #289).
 
@@ -1052,9 +1088,7 @@ def _schema_rejection(exc: ValidationError) -> str:
       `pattern`, the `type`, the `minItems` the value had to satisfy -- through
       `_bounded` at :data:`MAX_ECHOED_EXPECTATION`. That value is schema-derived,
       so it is as safe to print as the `required` names; it is bounded tighter
-      than the echoed value because a real constraint is a handful of characters
-      and the one large one (`oneOf`'s subschema list) is a hint there, not the
-      diagnosis.
+      than the echoed value.
 
     The **location** (`_location`) and the **echoed value** (`_echo`) carry the
     other two properties. `absolute_path` holds the schema property names
@@ -1072,6 +1106,9 @@ def _schema_rejection(exc: ValidationError) -> str:
     a value reaching here out-of-band (:func:`_new_echo_repr`,
     :data:`MAX_DOCUMENT_NODES`, :data:`MAX_DOCUMENT_RENDERED_CHARS`).
     """
+    operation = _operation_rejection(exc)
+    if operation is not None:
+        return operation
     location = _location(exc.absolute_path)
     missing = _missing_required_properties(exc)
     if missing:
