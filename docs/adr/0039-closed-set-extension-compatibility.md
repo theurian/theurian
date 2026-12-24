@@ -17,6 +17,9 @@ schema or refusal message moves here. It is Phase C slice C2, as ADR-0038 names
 it. The retirement it unblocks is
 [#841](https://github.com/theurian/theurian/issues/841), and the diagnosable
 refusal it calls for is [#849](https://github.com/theurian/theurian/issues/849).
+  *Amended in Amendment 8 (#849):* the refusal it calls for has landed; the
+  sentences below that call #849 pending, or quote the `oneOf` refusal as
+  current, describe the state before it.
 
 **Every repository fact below was measured on 2026-09-30 against `origin/main`
 at `f0e4d754`.** Source paths are relative to
@@ -1270,3 +1273,26 @@ published 30 {'definition-name': 1, 'enumerated': 17, 'key-closure': 3, 'non-clo
 > migration format closes a value set to `{disclosable}`. Both are decisions.
 > D2c implements them, and the schema changes that make them true of the wire
 > are listed in ADR-0042's *Compliance* item 3.
+
+## Amendment 8 — a refused migration operation names its field (2026-12-24, #849, PR #1325)
+
+> **Amended, 2026-12-24 ([#849](https://github.com/theurian/theurian/issues/849)).**
+> This record says #849 is pending, and quotes the `oneOf` refusal as current,
+> in the loader and validator rows of the refusal table, decision 3 ("That
+> advantage holds until #849 is merged"), decision 10, the first *Negative*
+> item and *Compliance* item 1. Each describes the state before #1325, and
+> keeps its sentence. `_operation_rejection` now reports the error of the
+> branch the operation's `op` selects, not the whole `oneOf`: the first error,
+> `(and N more)` for what it left unnamed, and, for an unknown property or a
+> value outside an `enum` or `const`, `this build's '<op>' does not know it; a
+> newer Theurian Core may define it`. An unknown or non-string `op` reads
+> `<value> is not an operation this build knows`. Measured on 2026-12-24 by a
+> real CLI run, for `historyDisclosure` on a `deprecateItem`:
+> `<file> is invalid at operations/5: has the unexpected property
+> 'historyDisclosure'; this build's 'deprecateItem' does not know it; a newer
+> Theurian Core may define it`.
+>
+> The legal-note truncation residual recorded in the loader row is closed: the
+> refusal names the field whether or not the echoed value survives
+> `MAX_ECHOED_VALUE`
+> (`test_adr_0039_refusals.py::test_a_legal_note_no_longer_truncates_the_unknown_relation_type_out_of_the_refusal`).

@@ -917,15 +917,13 @@ repair**: every tracked migration in this repository, the two under
 revision without one.
 
 An absent pin is now a schema error, so `migrate validate` refuses the document
-at exit 4 instead of warning about it. The refusal arrives as a `oneOf` failure
-rather than a "required property" message, because an operation is a `oneOf`
-over the operation types and dropping a required field simply stops it matching
-`opUpsertRevision` — measured 2026-08-23 against a scratch project:
+at exit 4 instead of warning about it. The refusal names the file, the
+operation and the missing property, because the loader reports the error of the
+branch the operation's `op` selects, not the whole `oneOf` — measured 2026-12-24
+against a scratch project:
 
 ```text
-error: 01K1AAAAAA01234567890ABCDE-auth.yaml is invalid at operations/1: does not
-satisfy 'oneOf' (expected [{'$ref': '#/$defs/opCreateItem'}, ...]); the value
-there is {'contentFile': '../knowledge/architecture/auth-policy.md', ...}
+error: 01K1AAAAAA01234567890ABCDE-auth.yaml is invalid at operations/1: missing the required property 'contentSha256'
 remedy: Fix the migration file, then retry.
 ```
 
