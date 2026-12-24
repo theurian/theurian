@@ -197,8 +197,9 @@ Nothing yet.
   602.2–658.3 MiB at `b9c4c08d`, measured with PR #1261's implementer's
   `real_http.py`; the mixed body was not run over uvicorn. A body the bound
   admits still costs what its parse builds, and that differs between the SDK's
-  two transport paths: T-6 records it per path as measured rows, not as one
-  ceiling. No Core
+  two transport paths: T-6 records it per path as measured rows, and a
+  per-request bound of 357.7 MiB derived from the body cap, the render budget
+  and the scan's token limit (#1305). No Core
   release through 0.6.0 bounds a body before the SDK parses it, and none before
   0.6.0 was measured. Upgrading Core is the remedy. Both are graded HIGH, with
   no advisory.
