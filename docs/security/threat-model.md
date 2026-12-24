@@ -1493,11 +1493,9 @@ how big it is:
   `False schema` messages for the valid `knowledge.proposeChange` body below.
   Counted in body renders at the peak, over 667 rows, 11 tools and 140
   positions, the census reads 2.0 at `knowledge.search`'s `query` and 4.01 at
-  its `projectId`. Its maximum is 4.03 at the census's 400,000-character probe,
-  where an excess over four renders that is fixed, at most 44 KB, and does not
-  grow with the leaf reads as the 0.03; at 12,582,000 characters it reads at
-  most 4.0009 on both interpreters (`k_scaling.py`). 3.9 or more occurs only at
-  `projectId`, in the 9 tools whose input schema carries
+  its `projectId`. The maximum is 4.03 at the census's probe, a fixed excess
+  (the accepted design decision's note of this date). 3.9 or more occurs only
+  at `projectId`, in the 9 tools whose input schema carries
   `tool-context.schema.json` through `allOf`:
 
   ```console
@@ -1652,8 +1650,9 @@ failing rendering keyword, four at `projectId` in the 9 tools above:
 `4 × MAX_PARAMS_RENDERED_CHARS × 4` bytes, **192 MiB** at the render budget.
 The census's largest count, 4.03 renders at its 400,000-character probe, is at
 the shipped root key order, `… unevaluatedProperties, properties`. Its excess
-over four renders is fixed, at most 44 KB, and does not grow with the leaf: at
-12,582,000 characters it reads at most 4.0009 on both interpreters. With
+over four renders is fixed, at most 44 KiB, and does not grow with the leaf: at
+12,582,000 characters it reads at most 4.0009 on both interpreters
+(`k_scaling.py`). With
 `properties` first the census reads 4.27, at the same probe, at
 `knowledge.proposeChange`'s `contentType` and
 `review.generateKnowledgeCandidate`'s `category`, and PR #1326's adversarial
@@ -1693,10 +1692,11 @@ are not in the tree:
 - `k_scaling.py`, sha256 `2e3ee786aab18035f1589f8b63f714c089f6f8ccdc0a5b313cefab1fd5ce752f`
 
 **Withdrawn 2026-12-24 (#1305): "a cost only the refusal path spends" and
-"valid multi-byte bodies that render nothing".** A schema-valid
-`knowledge.proposeChange` with a 4,000,000-character body builds two transient
-`False schema` messages and peaks at 30.5 MiB: that is #1305's face and #696's
-scope. The rejection still rests on its remaining reason: a byte budget applied
+"valid multi-byte bodies that render nothing".** A valid request with a large
+value renders too (family (iii)'s note of this date): that is #1305's face and
+#696's scope. The heading's "refusal-path" is narrowed with them, and the valid
+path's transient renders, two at 30.5 MiB, fall inside the render term accepted
+above. The rejection still rests on its remaining reason: a byte budget applied
 before validation would refuse the valid multi-byte bodies ADR-0032's
 write-intent acceptance is sized for.
 
