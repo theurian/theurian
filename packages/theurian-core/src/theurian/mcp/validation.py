@@ -154,7 +154,7 @@ MAX_PARAMS_NODES: Final = 100_000
 #: the random search peaked at 3.64). So one render a request can actually reach
 #: is ``MAX_PARAMS_RENDERED_CHARS + MAX_PARAMS_NODES * 4`` = **12,982,912
 #: characters**, 1.032x this constant. Quote that composed figure wherever the
-#: real ceiling matters; this constant alone under-states it. A request holds
+#: real ceiling matters; this constant alone under-states it. A request can hold
 #: several renders at its peak, four at ``projectId``, and T-6 records what that
 #: costs (#1305).
 #:

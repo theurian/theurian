@@ -895,7 +895,7 @@ actually reach is `MAX_PARAMS_RENDERED_CHARS + MAX_PARAMS_NODES * 4` =
 **12,982,912 characters**, 1.032x the constant alone. Quote the composed figure
 wherever the real ceiling matters; the constant alone under-states it.
 **Amended 2026-12-24 (#1305):** that is the ceiling on one render. A request
-holds several at its peak, four at `projectId`, and T-6 records the mechanism
+can hold several at its peak, four at `projectId`, and T-6 records the mechanism
 and the per-request bound they set.
 
 The withdrawn sentence survives in the tree only where something refutes it:
@@ -1008,8 +1008,9 @@ path the request takes rather than on how big it is:
   **Amended 2026-12-24 (#1305): "on refusal paths only" is false, and "a second
   time … ~96 MiB isolated" holds at `query` and not at `projectId`.** A request
   holds one render for each failing keyword that renders the instance, and the
-  root `unevaluatedProperties: false` adds transient ones on valid requests too.
-  At `projectId` the peak holds four, 192 MiB isolated at the render budget. T-6's
+  root `unevaluatedProperties: false` adds transient renders of a large argument
+  value, valid or not. At `projectId` the peak holds four, 192 MiB isolated at
+  the render budget. T-6's
   `jsonschema` bullet states the mechanism and its census.
 
 **The peak is a maximum over moments, not a sum**, because the parse's transient
@@ -1101,9 +1102,9 @@ bytes, and the family's largest measured row is **357.2 MiB** (T-6's notes of
 this date).
 
 **(iii) Valid shapes** render nothing, so family (i)'s composition applies with no
-second moment. **Withdrawn 2026-12-24 (#1305):** a valid request renders too,
-transiently: two `False schema` messages, 30.5 MiB, for a 4,000,000-character
-`knowledge.proposeChange` body (T-6).
+second moment. **Withdrawn 2026-12-24 (#1305):** a valid request with a large
+value renders too, transiently: two `False schema` messages, 30.5 MiB, for a
+4,000,000-character `knowledge.proposeChange` body (T-6).
 
 **The moments are not added.** Presenting the three terms additively over-states
 a printable 2-byte body by 1.88x the wire bytes on CPython 3.13 — 7.00x predicted
@@ -1235,7 +1236,7 @@ each read as universal and each was smaller than the truth. The faces, as
    budget. Fixed in code rather than reworded, and with it the whole-render
    ceiling became statable: **12,982,912 characters**, not the 12,582,912 the
    constant alone names. **Amended 2026-12-24 (#1305):** that ceiling is per
-   render, and a request's peak holds four at `projectId` (T-6).
+   render, and a request's peak can hold four at `projectId` (T-6).
 3. **The pre-fix reach, recorded as "53,476,811 characters, 4.25x the budget,
    widening the breach 3.2x".** Measured against the interim `2 *` cap and
    printed under the shipped `3 *` cap's name. At the cap this amendment ships

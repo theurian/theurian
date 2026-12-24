@@ -571,7 +571,7 @@ more than 4 characters per node. So the ceiling a request actually reaches is
 `MAX_PARAMS_RENDERED_CHARS + MAX_PARAMS_NODES * 4` = **12,982,912 characters**,
 1.032x the constant alone, and the composed figure is the one to quote wherever
 the real ceiling matters. **Amended 2026-12-24 (#1305):** that is the ceiling
-on one render. A request holds several at its peak, four at `projectId`, and
+on one render. A request can hold several at its peak, four at `projectId`, and
 T-6's accepted design decision records the per-request bound they set.
 **What is residual is which encodings still meet the
 bare `413`.** The `3 *` in that derivation is the worst ratio of wire bytes to
@@ -1487,13 +1487,18 @@ how big it is:
   second time … ~96 MiB isolated" holds at `query` and not at `projectId`.**
   `jsonschema` builds `{instance!r}` once for each failing keyword that renders
   it, and `mcp/validation.py`'s `sorted(validator.iter_errors(params), key=_order)`
-  holds every one alive at once. The root `unevaluatedProperties: false` adds a
-  transient `repr` and a transient `False schema does not allow …` message for
-  each argument value, valid or not. Counted in body renders at the peak, over
-  667 rows, 11 tools and 140 positions, the census reads 2.0 at
-  `knowledge.search`'s `query` and 4.01 at its `projectId`. Its maximum is
-  4.03, and 3.9 or more occurs only at `projectId`, in the 9 tools whose input
-  schema carries `tool-context.schema.json` through `allOf`:
+  holds every one alive at once. The root `unevaluatedProperties: false` adds
+  transient renders of a large argument value, valid or not: a `repr` and a
+  `False schema does not allow …` message at `projectId`, and two
+  `False schema` messages for the valid `knowledge.proposeChange` body below.
+  Counted in body renders at the peak, over 667 rows, 11 tools and 140
+  positions, the census reads 2.0 at `knowledge.search`'s `query` and 4.01 at
+  its `projectId`. Its maximum is 4.03 at the census's 400,000-character probe,
+  where an excess over four renders that is fixed, at most 44 KB, and does not
+  grow with the leaf reads as the 0.03; at 12,582,000 characters it reads at
+  most 4.0009 on both interpreters (`k_scaling.py`). 3.9 or more occurs only at
+  `projectId`, in the 9 tools whose input schema carries
+  `tool-context.schema.json` through `allOf`:
 
   ```console
   $ git grep -l -F '"allOf": [{ "$ref": "https://theurian.dev/schemas/mcp/tool-context.schema.json" }]' -- 'schemas/mcp/*-input.schema.json' | wc -l
@@ -1583,9 +1588,10 @@ bytes (70.05x on 3.14.10), and the family's largest measured row is
 **357.2 MiB**, the body in the accepted design decision's note of this date.
 
 **(iii) Valid shapes** render nothing, so family (i)'s composition applies with no
-second moment. **Withdrawn 2026-12-24 (#1305):** a valid request renders too,
-transiently: a schema-valid `knowledge.proposeChange` with a 4,000,000-character
-body builds two `False schema` messages and peaks at 30.5 MiB, 2.0 body renders.
+second moment. **Withdrawn 2026-12-24 (#1305):** a valid request with a large
+value renders too, transiently: a schema-valid `knowledge.proposeChange` with a
+4,000,000-character body builds two `False schema` messages and peaks at
+30.5 MiB, 2.0 body renders.
 
 Two sentences earlier versions of this paragraph carried are **withdrawn**, and
 family (ii) is the counterexample to each: *"a function of the body's widest code
@@ -1654,21 +1660,25 @@ and the charge gate and are answered
 `At projectId: does not satisfy 'maxLength' (expected 200)`. At `1d96bad0` it
 peaks at **357.2 MiB** on the default path and **357.1 MiB** as a fully formed
 2026-07-28 request, the same on CPython 3.13.18 and 3.14.10. The census's
-largest count, 4.03 renders, is at the shipped root key order,
-`… unevaluatedProperties, properties`. With `properties` first it rises to 4.27
-at `knowledge.proposeChange`'s `contentType` and
+largest count, 4.03 renders at its 400,000-character probe, is at the shipped
+root key order, `… unevaluatedProperties, properties`. Its excess over four
+renders is fixed, at most 44 KB, and does not grow with the leaf: at 12,582,000
+characters it reads at most 4.0009 on both interpreters, inside the fixed
+overhead. With `properties` first it rises to 4.27, at the same probe, at
+`knowledge.proposeChange`'s `contentType` and
 `review.generateKnowledgeCandidate`'s `category`, and
 `6C + 4.27 × 4 × 12,982,912 + 82T` is 377.2 MiB, 377.4 MiB with the fixed
 overhead. **~377 MiB** is the figure that does not depend on the key order, so
 no pin on the key order is owed. What this decision accepts is the render term
-at four renders, 192 MiB at the budget. The drivers, from #1305's census, are
-not in the tree:
+at four renders, 192 MiB at the budget. The drivers, from #1305, are not in the
+tree:
 
 - `census_dynamic.py`, sha256 `7829d54b9c6e9fef0481231a14f7052a544763096f23948f39c0c6a930a0b969`
 - `worst_case.py`, sha256 `d0aece190c82ae9249f22e67422c0a470263fe1538ff19c4f6e2f6b107616129`
 - `valid_path.py`, sha256 `e4148fdc00cf4fa7ce6d8067090de93228fcf937ba528b0f7f60b09acd555142`
 - `multi_render.py`, sha256 `031f627e801f6e71ce7005a9ee7afeb77e01477ae5b8cccde9bc507fe1e2c900`
 - `reorder.py`, sha256 `cc35ef09b51c5a555b2de65a4c7de061de6141972f0cbcb3dcf81efee47d351c`
+- `k_scaling.py`, sha256 `2e3ee786aab18035f1589f8b63f714c089f6f8ccdc0a5b313cefab1fd5ce752f`
 
 **Withdrawn 2026-12-24 (#1305): "a cost only the refusal path spends" and
 "valid multi-byte bodies that render nothing".** A schema-valid

@@ -8,8 +8,8 @@ before ``iter_errors`` is ever called and nothing is rendered; **(ii)
 ``jsonschema``-answered** shapes, which pass the charge gate and then fail a
 keyword that interpolates ``{instance!r}``; and **(iii) valid** shapes, where
 nothing fails and the root ``unevaluatedProperties: false`` still builds
-transient renders, two for a 4,000,000-character ``knowledge.proposeChange``
-body (#1305).
+transient renders of a large value, two for a 4,000,000-character
+``knowledge.proposeChange`` body (#1305).
 
 **This file exists in the shape it does because its first version was wrong, and
 wrong in the way that matters.** It pinned a *two*-term model, and its fixture

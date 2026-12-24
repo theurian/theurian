@@ -148,7 +148,8 @@ _MCP_PATH: Final = "/mcp"
 #: wire bytes, nor a function of the body alone.** Up to three terms are live
 #: while one at-cap request is in flight: the transport's buffers, the parse,
 #: and ``jsonschema``'s renders of the instance -- one held for each failing
-#: keyword that renders it, and transient ones on a valid request too (#1305).
+#: keyword that renders it, and transient ones of a large value, valid or not
+#: (#1305).
 #: *Which* of them exist depends on the path the request takes, not on how big
 #: it is. ADR-0031 composes them as a maximum rather than a sum, because the
 #: parse's transient buffers are freed before ``jsonschema`` renders anything::
@@ -195,8 +196,8 @@ _MCP_PATH: Final = "/mcp"
 #: budget is enforced by the charge at *any* transport cap: moving this constant
 #: moves how many bytes get buffered, never how much render work ``jsonschema``
 #: can be made to do. One render a request can reach is the budget plus the
-#: punctuation between its nodes, ``12,982,912`` characters, and a request holds
-#: several at its peak (T-6, #1305); the composition is recorded on
+#: punctuation between its nodes, ``12,982,912`` characters, and a request can
+#: hold several at its peak (T-6, #1305); the composition is recorded on
 #: ``MAX_PARAMS_RENDERED_CHARS``.
 #:
 #: Read ``_rendered_width``'s own table before reasoning about the two together.
