@@ -3907,11 +3907,9 @@ def test_a_schema_rejection_marks_a_truncated_fragment_with_its_full_length() ->
     `MAX_ECHOED_EXPECTATION`, so it is truncated; the marker naming its full
     length is what tells a reader the fragment was cut rather than being that short.
     """
-    document = _document_with(
-        op="addRelation", relationType="traces_to", sourceItemId="a.b", targetItemId="a.c"
-    )
-    del document["operations"][0]["kind"], document["operations"][0]["namespace"]
-    del document["operations"][0]["owner"], document["operations"][0]["itemId"]
+    relation = {"sourceItemId": "a.b", "targetItemId": "a.c", "relationType": "traces_to"}
+    document = _document_with()
+    document["operations"] = [{"op": "addRelation", **relation}]
 
     message = _rejection_message(document)
 

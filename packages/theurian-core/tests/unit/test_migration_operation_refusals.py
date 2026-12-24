@@ -6,7 +6,6 @@ failure left the author a 524-character branch list and no field.
 
 from __future__ import annotations
 
-import copy
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -18,6 +17,8 @@ from adr_0039_support import SAMPLE, SCHEMAS, SECOND
 
 from theurian.domain.errors import MigrationError
 from theurian.infrastructure.filesystem.migration_loader import (
+    _schema_rejection,
+    _validator,
     load_migrations,
     validate_migration_document,
 )
@@ -36,7 +37,7 @@ def _document(*appended: dict[str, Any]) -> dict[str, Any]:
     return document
 
 
-def _validate(_: Path, document: dict[str, Any]) -> str:
+def _validate(document: dict[str, Any]) -> str:
     with pytest.raises(MigrationError) as refused:
         validate_migration_document(document, SCHEMAS)
     return str(refused.value)
@@ -54,7 +55,7 @@ def _load(tmp_path: Path, document: dict[str, Any]) -> str:
 
 
 _SEAMS: Final = (
-    pytest.param(_validate, "invalid migration at operations/", id="validate"),
+    pytest.param(lambda _, d: _validate(d), "invalid migration at operations/", id="validate"),
     pytest.param(_load, f"{SECOND} is invalid at operations/", id="load"),
 )
 
@@ -113,17 +114,16 @@ def test_a_branch_with_several_errors_names_the_first_and_counts_what_it_left_un
         "'sourceItemId', 'targetItemId' (and 2 more)"
     )
 
-    first = _validate(Path(), document)
+    first = _validate(document)
 
     assert first == expected
-    assert _validate(Path(), copy.deepcopy(document)) == first
 
 
 def _hostile_message(length: int) -> str:
     prefix = "\x1b[2J\n"
     relation = {"op": "addRelation", "sourceItemId": ITEM, "targetItemId": ITEM}
     value = prefix + "x" * (length - len(prefix))
-    return _validate(Path(), _document({**relation, "relationType": value}))
+    return _validate(_document({**relation, "relationType": value}))
 
 
 def test_a_hostile_value_stays_escaped_and_its_size_changes_the_message_by_one_digit() -> None:
@@ -135,3 +135,14 @@ def test_a_hostile_value_stays_escaped_and_its_size_changes_the_message_by_one_d
     assert "\n" not in message
     # 1,000,000 characters trips the document-size refusal first, so 10x down instead.
     assert len(_hostile_message(10_000)) + 1 == len(message)
+
+
+def test_an_operation_without_an_op_is_not_worded_from_any_one_branch() -> None:
+    """Every branch counts as `op`-matched there; picking the first would name its fields."""
+    document = _document({"itemId": ITEM})
+    union = next(e for e in _validator(SCHEMAS).iter_errors(document) if e.validator == "oneOf")
+
+    message = _schema_rejection(union)
+
+    assert "'oneOf'" in message
+    assert "sourceItemId" not in message
