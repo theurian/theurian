@@ -86,12 +86,14 @@ from theurian.domain.values import (
     ValidityPeriod,
 )
 from theurian.infrastructure.sqlite.connection import (
+    EngineVersionMismatchError,
     SchemaVersionMismatchError,
     StateDatabaseNotAFileError,
     StateDatabaseUnreadableError,
     StateDirectoryUnwritableError,
     WriteTransactionBusyError,
     open_read_connection,
+    read_migration_history,
 )
 
 #: What a read can raise that is *not* this file's bytes failing to be a value.
@@ -110,6 +112,7 @@ from theurian.infrastructure.sqlite.connection import (
 #: - `SchemaVersionMismatchError`: the header was interpreted *successfully* and
 #:   said a number this build does not support. It already names the same remedy
 #:   family and carries no cell.
+#: - `EngineVersionMismatchError` (#853): its subclass, for the same reason.
 #: - `StateDatabaseUnreadableError`: a nested read has already answered. Reads
 #:   nest -- `get_revision`'s mapper calls `_anchors_for` -- and re-wrapping would
 #:   replace a type name with `StateDatabaseUnreadableError`, which says nothing.
@@ -155,6 +158,7 @@ from theurian.infrastructure.sqlite.connection import (
 #: raised there that is missing here -- which is the failure mode this tuple has
 #: had twice.
 _ALREADY_ANSWERED: Final = (
+    EngineVersionMismatchError,
     FileNotFoundError,
     SchemaVersionMismatchError,
     StateDatabaseNotAFileError,
@@ -236,6 +240,15 @@ def _reading() -> Iterator[None]:
 #: the same refusal from ``_prepare`` rather than a different one from here, and
 #: it decodes no cell, so the pin cannot itself be what fails to be a value.
 _PIN_THE_SNAPSHOT: Final = "SELECT 1 FROM sqlite_master LIMIT 1"
+
+
+def applied_migrations_of_any_engine(
+    database_path: Path, project_id: ProjectId
+) -> tuple[tuple[MigrationId, str], ...]:
+    """:meth:`SqliteCanonicalStore.applied_migrations` without the engine check (#853)."""
+    with _reading():
+        rows = read_migration_history(database_path, project_id.value)
+        return tuple(_applied_migration_from_row(row) for row in rows)
 
 
 def _dt(value: str) -> datetime:
@@ -1716,7 +1729,7 @@ class SqliteWriter:
 # module-level rather than inlined as lambdas so that the guard's coverage is a
 # property of *where they are called* -- a set small enough to read through,
 # but not the "one place each" this comment used to claim:
-# `grep -E '_from_row' store.py | grep -v '^#' | grep -vc '^def '` is 27 over
+# `grep -E '_from_row' store.py | grep -v '^#' | grep -vc '^def '` is 28 over
 # twelve mappers, and nine of the twelve are reached from more than one place
 # (`grep -v '^#' store.py | grep -oE '_[a-z_]+_from_row' | sort | uniq -c`,
 # where a mapper reached once shows 2 -- its own `def` line and that one
