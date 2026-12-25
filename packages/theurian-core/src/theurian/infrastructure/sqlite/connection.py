@@ -898,8 +898,9 @@ def _database_path_shape(database_path: Path) -> str | None:
 def _connect(database_path: Path, *, read_only: bool) -> sqlite3.Connection:
     """The one place this module opens a state database.
 
-    **One function rather than three call sites, so the refusal above cannot be
-    bypassed by adding a fourth.** ``tests/unit/test_connection_faults.py::
+    **One function rather than a connect at each call site, so the refusal above
+    cannot be bypassed by adding another.**
+    ``tests/unit/test_connection_faults.py::
     test_this_module_opens_a_state_database_in_exactly_one_place`` reads the
     syntax tree and fails on a second ``sqlite3.connect`` anywhere in this file,
     which is the only form of that claim that stays true -- an enumeration of the
@@ -945,13 +946,13 @@ def _prepare(connection: sqlite3.Connection, database_path: Path, *, engine: boo
     ``_assert_schema_version`` runs a `SELECT` against a table that may be
     missing and then `int()`s the cell it finds.
 
-    Called from both openers because the failure is a property of the file, not
-    of the direction of travel. Measured with `schema_metadata.schema_version`
-    overwritten by a sentinel: ``theurian index build`` -- which reads through
-    the store, whose own guard covered it -- named a remedy, while ``migrate
-    status`` and ``migrate apply`` raised ``ValueError: invalid literal for
-    int() with base 10: '<the cell>'`` from here, uncaught, with the cell in the
-    text and an empty JSON stdout.
+    Called from every opener of an existing database because the failure is a
+    property of the file, not of the direction of travel. Measured with
+    `schema_metadata.schema_version` overwritten by a sentinel: ``theurian index
+    build`` -- which reads through the store, whose own guard covered it -- named
+    a remedy, while ``migrate status`` and ``migrate apply`` raised ``ValueError:
+    invalid literal for int() with base 10: '<the cell>'`` from here, uncaught,
+    with the cell in the text and an empty JSON stdout.
 
     The scope stops short of ``BEGIN IMMEDIATE`` on purpose. Past that point a
     failure is the caller's statement against the caller's data -- a constraint
