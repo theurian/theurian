@@ -127,7 +127,16 @@ edge sources, is corrected with this record.
    of an existing one, `open_read_connection` and the write transaction's. Both
    run `_prepare` (`:1046`, `:1417`), whose `_assert_schema_version` (`:980`)
    reads `schema_metadata`'s `schema_version` and nothing else before refusing a
-   mismatch.
+   mismatch. *Amended 2026-12-25 (#853): `_connect` has a fourth caller and
+   `_prepare` a third, `read_migration_history`, which opens an existing
+   database read-only, passes `engine=False`, and past the schema check selects
+   only from `migration_history`. For the other two openers,
+   `_assert_schema_version` reads `schema_metadata`'s `engine_version` after the
+   schema check and refuses a mismatch.
+   `test_adr_0040_claims.py::test_every_opener_of_an_existing_database_reaches_the_version_check_through_prepare`
+   holds the callers of `_connect`, `_prepare` and `_assert_schema_version`, and
+   `test_only_the_migration_history_read_skips_the_engine_check` holds the one
+   call passing a literal `engine=False`.*
 
    ```sh
    git grep -n -E '^SCHEMA_VERSION|return schema_version == SCHEMA_VERSION|_assert_schema_version\(|_prepare\(connection|_connect\(database_path' \
