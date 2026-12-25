@@ -256,10 +256,9 @@ class StateDirectoryUnwritableError(TheurianError):
     rather than what a writer wanted: a WAL database keeps its ``-wal`` and
     ``-shm`` beside itself, and a reader has to be able to create them too.
 
-    Which statement of the four pragmas and one ``SELECT`` was refused is
-    deliberately not named. ``_prepare`` catches around all of them and cannot
-    say, and a message that guessed would be the shape of defect this class was
-    written to remove.
+    Which of the statements ``_prepare`` runs was refused is deliberately not
+    named. ``_prepare`` catches around all of them and cannot say, and a message
+    that guessed would be the shape of defect this class was written to remove.
     """
 
     def __init__(self, database_path: Path) -> None:
@@ -281,10 +280,10 @@ class StateDirectoryUnwritableError(TheurianError):
 
 #: How :func:`_prepare` names what it was doing, for the one message both the
 #: read and the write opener can publish. A phrase rather than a SQL statement
-#: because ``_prepare`` catches around four pragmas *and* a ``SELECT`` and cannot
-#: say which of them met the holder -- and because "preparing a connection" is
-#: true of ``open_read_connection`` as well, which is the caller the write-shaped
-#: wording used to misdescribe.
+#: because ``_prepare`` catches around the pragmas *and* the version ``SELECT``s
+#: and cannot say which of them met the holder -- and because "preparing a
+#: connection" is true of ``open_read_connection`` as well, which is the caller
+#: the write-shaped wording used to misdescribe.
 _PREPARING_A_CONNECTION: Final = "preparing a connection to it"
 
 
