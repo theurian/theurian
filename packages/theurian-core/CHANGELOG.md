@@ -12,7 +12,22 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+
+- **A migration operation refused by its schema is now named by field, or as an
+  unknown operation** ([#849](https://github.com/theurian/theurian/issues/849)).
+  Such a refusal read `… at operations/<N>: does not satisfy 'oneOf' (expected
+  …); the value there is {…}`, which named neither the field nor the reason.
+  Now, for a known `op`, it carries that operation's first error, for example
+  `missing the required property 'contentSha256'`, plus ` (and N more)` when
+  others remain. When that error is an unknown property, or a value outside an
+  `enum` or `const`, it adds `this build's '<op>' does not know it; a newer
+  Theurian Core may define it`. An unknown or non-string `op` reads `<value> is
+  not an operation this build knows`. A missing `op` or a non-mapping operation
+  reads as before. This reaches `theurian migrate validate`, `migrate apply` and
+  `knowledge.generateMigrationDraft`. Held by
+  `tests/unit/test_migration_operation_refusals.py` and
+  `tests/integration/test_write_intent_wire.py`.
 
 ## [0.7.0] - 2026-12-21
 

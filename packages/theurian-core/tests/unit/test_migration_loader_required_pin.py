@@ -111,14 +111,9 @@ def test_a_revision_that_declares_no_body_pin_is_refused_at_load(project: Path) 
     ``required``: the document then validates and ``load_migrations`` returns a
     migration set, so nothing raises at all.
 
-    The message assertions pin what a reader is given -- which file, which
-    operation, and the failing keyword -- against the transcript
-    ``docs/protocol/migrations.md`` publishes. They stop short of the ``oneOf``
-    expectation's full text, which is a bounded render of all fourteen operation
-    ``$ref``s and would move for reasons that have nothing to do with the pin.
-
-    The echoed operation's key order is ``reprlib``'s, which sorts, so this does
-    not depend on the order the fields were authored in or on YAML's parse order.
+    The message assertions pin what a reader is given: which file, which
+    operation, and the missing field, as docs/protocol/migrations.md's section
+    'Why the pin is required rather than recommended' describes the refusal.
     """
     migrations_dir = _write(project, pinned=False)
 
@@ -126,19 +121,8 @@ def test_a_revision_that_declares_no_body_pin_is_refused_at_load(project: Path) 
         load_migrations(project, migrations_dir, real_schema_root())
 
     message = str(excinfo.value)
-    assert message.startswith(
-        f"{_FILENAME} is invalid at operations/1: does not satisfy 'oneOf' "
-        f"(expected [{{'$ref': '#/$defs/opCreateItem'}}, "
-    ), f"the refusal no longer opens the way docs/protocol/migrations.md quotes it: {message}"
-    assert f"; the value there is {{'contentFile': {_CONTENT_FILE!r}, " in message, (
-        "the reader is shown the operation that failed, not only its index"
-    )
-    assert "contentSha256" not in message, (
-        "the refusal now names the missing field. That is an improvement, and it "
-        "makes docs/protocol/migrations.md false: the section 'Why the pin is "
-        "required rather than recommended' tells the reader the refusal arrives "
-        "as a `oneOf` failure rather than a 'required property' message, and "
-        "quotes it. Update that section in the same change."
+    assert message == (
+        f"{_FILENAME} is invalid at operations/1: missing the required property 'contentSha256'"
     )
 
 
