@@ -147,10 +147,12 @@ _MCP_PATH: Final = "/mcp"
 #: **What the bound costs, per request -- and it is not a single multiple of the
 #: wire bytes, nor a function of the body alone.** Up to three terms are live
 #: while one at-cap request is in flight: the transport's buffers, the parse,
-#: and ``jsonschema``'s render of the instance on refusal paths. *Which* of them
-#: exist depends on the path the request takes, not on how big it is. ADR-0031
-#: composes them as a maximum rather than a sum, because the parse's transient
-#: buffers are freed before ``jsonschema`` renders anything::
+#: and ``jsonschema``'s renders of the instance -- one held for each failing
+#: keyword that renders it, and transient ones of a large value, valid or not
+#: (#1305).
+#: *Which* of them exist depends on the path the request takes, not on how big
+#: it is. ADR-0031 composes them as a maximum rather than a sum, because the
+#: parse's transient buffers are freed before ``jsonschema`` renders anything::
 #:
 #:     peak = max(
 #:         2*wire + parse_peak,                          # while it parses
@@ -163,14 +165,14 @@ _MCP_PATH: Final = "/mcp"
 #: and short of the request's fixed overhead, by which a measured peak sits above
 #: it where it is tight. Other leaf counts and request positions are recorded per
 #: transport path, as rows and not as one ceiling, in ADR-0031's *Amendment 2*
-#: and T-6 (#1256, #1257): the default path's largest row the scan admits is
-#: #1255's body, ASCII or U+007F filler with one U+0600 and one U+1F600, and the
-#: 2026-07-28 path's rows measure requests that stop at its envelope check after
-#: ``json.loads``. The measured terms, the three path families and their rows are
-#: ADR-0031's *Amendment 1*, and how they move between CPython versions is its
-#: addendum dated 2026-12-19. They are not restated here: the parse term moves
-#: with the interpreter's UTF-8 decoder, and the copy this comment carried went
-#: stale when it did (#1042).
+#: and T-6 (#1256, #1257, #1305): the default path's largest row the scan admits
+#: is #1305's ``projectId`` body, 360.5 MiB with four renders at its peak, and
+#: the 2026-07-28 path's rows from #1256 and #1257 measure requests that stop at
+#: its envelope check after ``json.loads``. The measured terms, the three path
+#: families and their rows are ADR-0031's *Amendment 1*, and how they move
+#: between CPython versions is its addendum dated 2026-12-19. They are not
+#: restated here: the parse term moves with the interpreter's UTF-8 decoder, and
+#: the copy this comment carried went stale when it did (#1042).
 #:
 #: Raising this constant moves family (i)'s rows with it, while family (ii)'s
 #: ratio-worst row is sized by the fixed render budget and does not move. The
@@ -193,9 +195,10 @@ _MCP_PATH: Final = "/mcp"
 #: ``float`` and ``None`` leaves an earlier draft charged nothing -- so that
 #: budget is enforced by the charge at *any* transport cap: moving this constant
 #: moves how many bytes get buffered, never how much render work ``jsonschema``
-#: can be made to do. The render a request can reach is the budget plus the
-#: punctuation between its nodes, ``12,982,912`` characters; the composition is
-#: recorded on ``MAX_PARAMS_RENDERED_CHARS``.
+#: can be made to do. One render a request can reach is the budget plus the
+#: punctuation between its nodes, ``12,982,912`` characters, and a request can
+#: hold several at its peak (T-6, #1305); the composition is recorded on
+#: ``MAX_PARAMS_RENDERED_CHARS``.
 #:
 #: Read ``_rendered_width``'s own table before reasoning about the two together.
 #: It counts *rendered characters per code point* under ``{instance!r}``, a

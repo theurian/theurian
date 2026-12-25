@@ -3668,6 +3668,7 @@ def ingest_command(as_json: JsonOption = False) -> None:
             "ingested": len(report.documents),
             "unchanged": len(report.unchanged),
             "skipped": len(report.skipped),
+            "skippedSources": [{"path": s.path, "reason": s.reason} for s in report.skipped],
             "failed": len(report.failures),
             "succeeded": report.succeeded,
             "documents": [

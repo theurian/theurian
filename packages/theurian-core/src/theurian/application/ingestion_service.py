@@ -33,18 +33,21 @@ from theurian.domain.ingestion import (
     IngestionReport,
     ParseFailure,
     ParseWarning,
+    SkippedSource,
 )
 from theurian.domain.knowledge import SourceAnchor
 from theurian.domain.ports import NormalizedDocument, SourceParser
 from theurian.domain.values import ContentHash, MediaType
 from theurian.normalization.projection import project
-from theurian.security.existence import is_dir, is_file
+from theurian.security.existence import is_dir, is_file, is_symlink
 from theurian.security.paths import read_source_file
 
 #: Directories under `.theurian/` that hold ingestible sources. Derived
 #: directories are excluded: ingesting `generated/` would feed Theurian's own
 #: output back into itself as though it were a source (ADR-0004).
 INGESTIBLE_SUBDIRECTORIES: tuple[str, ...] = ("knowledge", "specifications")
+DIRECTORY_LINK_REASON = "a directory link, which ingest does not follow"
+UNRECOGNISED_MEDIA_TYPE_REASON = "unrecognised media type"
 
 
 class ParserResolver(Protocol):
@@ -131,7 +134,7 @@ class IngestionService:
 
         media_type = self._resolver.detect(PurePosixPath(relative), data)
         if media_type is None:
-            report.skipped.append(relative)
+            report.skipped.append(SkippedSource(relative, UNRECOGNISED_MEDIA_TYPE_REASON))
             return
 
         parser = self._resolver.for_media_type(media_type)
@@ -186,9 +189,41 @@ class IngestionService:
             if not walkable:
                 continue
             for path in sorted(root.rglob("*")):
-                if path.name.startswith(".") or not _is_candidate(path):
+                # Before the dot-name rule: that rule drops dot-named files, but
+                # ``rglob`` still descends a real dot directory, so only a
+                # dot-named directory *link* would otherwise vanish unreported.
+                if _is_directory_link(path):
+                    report.skipped.append(
+                        SkippedSource(
+                            path.relative_to(request.project_root).as_posix(),
+                            DIRECTORY_LINK_REASON,
+                        )
+                    )
+                    continue
+                if path.name.startswith("."):
+                    continue
+                if not _is_candidate(path):
                     continue
                 yield path
+
+
+def _is_directory_link(path: Path) -> bool:
+    """A symbolic link to a directory, which ``rglob`` does not descend into (#1306).
+
+    A path whose kind the OS will not report, such as a link whose target it
+    will not examine, answers ``False``. One not dot-named reaches
+    ``_is_candidate``, which passes it, so the read fails that path alone; a
+    dot-named one is dropped unreported by the dot-name rule, as is every
+    dot-named entry that is not an identifiable directory link. ``existence``
+    answers ENOENT and ENOTDIR as absent rather than raising, so a dangling link
+    or a link through a non-directory never reaches the ``except`` arm; both are
+    dropped unreported, by ``_is_candidate`` or, when dot-named, by the dot-name
+    rule.
+    """
+    try:
+        return is_symlink(path) and is_dir(path)
+    except OSError:
+        return False
 
 
 def _is_candidate(path: Path) -> bool:
@@ -200,9 +235,11 @@ def _is_candidate(path: Path) -> bool:
     3.14's answered ``False``, which left the path out of both ``documents`` and
     ``failures`` in a run that succeeded at exit 0 (#1042). A dangling link
     answers absent by ``existence``'s ENOENT rule and is not reported, whereas a
-    self-loop raises ELOOP and is.
-    A symbolic link is followed here and refused by ``read_source_file`` if it
-    escapes.
+    self-loop raises ELOOP and, when not dot-named, is.
+    A symbolic link to a file is followed here and refused by ``read_source_file``
+    if it escapes. A link the OS identifies as a directory link never reaches
+    this function (``_is_directory_link``); a link not dot-named whose target the
+    OS will not examine does, and fails at the read.
     """
     try:
         return is_file(path)

@@ -7,7 +7,9 @@ families follow: **(i) charge-refused** shapes, where ``_unbounded`` answers
 before ``iter_errors`` is ever called and nothing renders; **(ii)
 ``jsonschema``-answered** shapes, which pass the charge gate and then fail a
 keyword that interpolates ``{instance!r}``; and **(iii) valid** shapes, where
-nothing fails and nothing renders.
+nothing fails and the root ``unevaluatedProperties: false`` still builds
+transient renders of a large value, two for a 4,000,000-character
+``knowledge.proposeChange`` body (#1305).
 
 **This file exists in the shape it does because its first version was wrong, and
 wrong in the way that matters.** It pinned a *two*-term model, and its fixture
@@ -35,10 +37,11 @@ larger of the two moments it passes through::
 Family (i) never reaches the second moment, so its peak is the first -- the
 two-term composition the four recorded at-cap rows check. Family (ii) reaches
 both, and for its ratio-worst member the second is several times the first.
-Family (iii) is family (i) without a refusal.
+Family (iii) is family (i) without a refusal, plus those transient renders.
 
-**Read the expression as an upper bound for one large string leaf on the SDK's
-default parse path, not as a prediction**, which is how ``daemon/server.py``
+**Read the expression as an upper bound for one large string leaf in
+``params.arguments.query`` on the SDK's default parse path, not as a
+prediction**, which is how ``daemon/server.py``
 now records it. It is tight -- always above, by the request's fixed overhead --
 over the five shapes this module pins (measured 2026-12-19 at 1dd1430a: +0.07x
 to +0.13x on CPython 3.13.18, +0.14x to +0.15x on 3.14.10), and those five

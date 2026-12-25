@@ -12,7 +12,22 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+
+- **A migration operation refused by its schema is now named by field, or as an
+  unknown operation** ([#849](https://github.com/theurian/theurian/issues/849)).
+  Such a refusal read `… at operations/<N>: does not satisfy 'oneOf' (expected
+  …); the value there is {…}`, which named neither the field nor the reason.
+  Now, for a known `op`, it carries that operation's first error, for example
+  `missing the required property 'contentSha256'`, plus ` (and N more)` when
+  others remain. When that error is an unknown property, or a value outside an
+  `enum` or `const`, it adds `this build's '<op>' does not know it; a newer
+  Theurian Core may define it`. An unknown or non-string `op` reads `<value> is
+  not an operation this build knows`. A missing `op` or a non-mapping operation
+  reads as before. This reaches `theurian migrate validate`, `migrate apply` and
+  `knowledge.generateMigrationDraft`. Held by
+  `tests/unit/test_migration_operation_refusals.py` and
+  `tests/integration/test_write_intent_wire.py`.
 
 ## [0.7.0] - 2026-12-21
 
@@ -226,8 +241,8 @@ Nothing yet.
     rather than truncated (the input schema's `depth`;
     `test_a_depth_beyond_four_is_refused_by_the_published_schema`,
     `test_the_default_depth_is_two`). At most 100 nodes, and at most 500 edges
-    and relations together, counted after the gate; reaching either sets
-    `truncated` (`test_the_limits_count_only_what_passed_the_gate`;
+    and relations together, counted after the gate; a walk either limit stops
+    sets `truncated` (`test_the_limits_count_only_what_passed_the_gate`;
     `test_trace_relation_hops.py`'s
     `test_edges_and_relations_spend_one_shared_five_hundred`).
   - **The start.** A `knowledge` start at a withheld id (the test's is a draft)
@@ -637,9 +652,8 @@ Nothing yet.
   (`knowledge.proposeChange`'s `body`, for one, has a `maxLength` of 26,214,400
   code points) and no measured client sends. Not BREAKING for the others: no
   documented contract promises that any of them is accepted, and no measured
-  client sends one. The largest envelope measured,
-  a 2026-07-28 `tools/call` with every capability and a trace context, holds
-  54 tokens and nests 6 deep. RFC 8259 §4 says the names within
+  client sends one. A measured 2026-07-28 `tools/call` with every capability
+  and a trace context nests 6 deep. RFC 8259 §4 says the names within
   an object SHOULD be unique, and that software receiving duplicate names
   behaves unpredictably, so an object that repeats a key is not interoperable.
   Inside the `params.arguments` the parse keeps, nesting past these limits was
@@ -689,6 +703,27 @@ Nothing yet.
   a `failures` entry naming `.theurian/knowledge/big.md` with `source file
   size exceeded: limit 8388608, observed …`. A script that read the exit code
   and got 0 for such a tree now gets 4.
+
+- **`theurian ingest` now reports a directory link under a source root in
+  `skipped` instead of leaving it out of the result**
+  ([#1306](https://github.com/theurian/theurian/issues/1306)). The documents
+  behind such a link were left out while the run reported `succeeded: true`,
+  with nothing in `failures` or `skipped`; `core-v0.6.0` has the same walk. A
+  directory link, dot-named or not, is now reported with the reason
+  `a directory link, which ingest does not follow`. It is still not followed,
+  and it is not a failure, so `succeeded` and the exit code do not change. In
+  `ingest --json`, `skipped` stays a count and an always-present
+  `skippedSources: [{path, reason}]` key is added; a source with an
+  unrecognised media type, already skipped, carries the reason
+  `unrecognised media type`. In `test_ingestion.py`,
+  `test_a_directory_link_under_a_source_root_is_disclosed_not_dropped` holds the
+  disclosure beside a file link and a real subdirectory,
+  `test_a_dot_named_directory_link_is_disclosed_while_a_real_dot_directory_is_walked`
+  the dot-named link and the full reason,
+  `test_ingest_json_lists_a_skipped_directory_link_with_its_reason` the
+  `skippedSources` entry, `succeeded` and exit 0, and
+  `test_unknown_formats_are_skipped_not_failed` the `unrecognised media type`
+  reason.
 
 - **A service-status probe or token read that raises an `OSError` now ends the
   daemon and auth commands in a refusal, not a traceback**

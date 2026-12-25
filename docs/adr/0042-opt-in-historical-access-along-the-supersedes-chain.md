@@ -327,6 +327,15 @@ ways out: a new `upsertRevision` for a finding in a body, a title or an anchor;
    so a later change to its members takes ADR-0039 decision 8's route: its own
    ADR, written first.
 
+   > **Amended, 2026-12-24 ([#849](https://github.com/theurian/theurian/issues/849)).**
+   > The refusal precondition above is discharged by #849 in PR #1325. A
+   > migration operation that fails its schema is now refused with the error
+   > of the branch its `op` selects, so "today's `oneOf` message" no longer
+   > holds. Measured on 2026-12-24, for `historyDisclosure` on a
+   > `deprecateItem`: `<file> is invalid at operations/5: has the unexpected
+   > property 'historyDisclosure'; this build's 'deprecateItem' does not know
+   > it; a newer Theurian Core may define it`.
+
 ### 4. Labels
 
 Every history row a response carries is labelled with its status, its successor

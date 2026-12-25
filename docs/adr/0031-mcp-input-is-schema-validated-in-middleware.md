@@ -676,6 +676,8 @@ test that discharges it:
   never took an argument in this document or in any schema under `schemas/mcp/`,
   and `query`'s 2,000-character bound was already published in two places, so what
   moved there is the disposition of an over-bound query from clamp to refuse.
+  *Amended 2026-12-24 (#1316): the count of that series given above is withdrawn;
+  the sixth, seventh and eighth ordinals stand.*
 
 Still owed, with the milestone that will satisfy it:
 
@@ -894,6 +896,9 @@ structured worst cases and 300,000 random shapes, so the render a request can
 actually reach is `MAX_PARAMS_RENDERED_CHARS + MAX_PARAMS_NODES * 4` =
 **12,982,912 characters**, 1.032x the constant alone. Quote the composed figure
 wherever the real ceiling matters; the constant alone under-states it.
+**Amended 2026-12-24 (#1305):** that is the ceiling on one render. A request
+can hold several at its peak, four at `projectId`, and T-6 records the mechanism
+and what they cost.
 
 The withdrawn sentence survives in the tree only where something refutes it:
 the two constant docstrings
@@ -1002,6 +1007,13 @@ path the request takes rather than on how big it is:
   byte per character when every wide one is escaped — the rule is exact, the
   output's kind being the kind of the widest *printable* code point, checked over
   200,000 mixed strings with no exception.
+  **Amended 2026-12-24 (#1305): "on refusal paths only" is false, and "a second
+  time … ~96 MiB isolated" holds at `query` and not at `projectId`.** A request
+  holds one render for each failing keyword that renders the instance, and the
+  root `unevaluatedProperties: false` adds transient renders of a large argument
+  value, valid or not. At `projectId` the peak holds four, 192 MiB isolated at
+  the render budget. T-6's
+  `jsonschema` bullet states the mechanism and its census.
 
 **The peak is a maximum over moments, not a sum**, because the parse's transient
 buffers are freed before `jsonschema` renders anything, so the two never stand
@@ -1086,8 +1098,15 @@ Round-3 measurements, `tracemalloc`, one authenticated POST each:
 | ratio | **114.1 MiB = 38.04x** the wire bytes | `"\x7f" * 3,145,717` plus one U+1F600 — only **3,145,848 wire bytes**, charged 12,582,869, just under the budget and therefore admitted. Its render moment is 38.00x against a 7.00x parse moment on CPython 3.13 (6.00x on 3.14), so the render decides it |
 | absolute | **~194–200 MiB, up to 8.00x** | CJK filler plus ASCII plus one astral character, at the cap, saturating the wire bound and the render budget at once |
 
+**Amended 2026-12-24 (#1305):** at `projectId`, where the peak holds four
+renders, the ratio row's leaf measures **210.1 MiB = 70.04x** at 3,145,845 wire
+bytes, and the family's largest measured row is **360.5 MiB** (T-6's notes of
+this date).
+
 **(iii) Valid shapes** render nothing, so family (i)'s composition applies with no
-second moment.
+second moment. **Withdrawn 2026-12-24 (#1305):** a valid request with a large
+value renders too, transiently: two `False schema` messages, 30.5 MiB, for a
+4,000,000-character `knowledge.proposeChange` body (T-6).
 
 **The moments are not added.** Presenting the three terms additively over-states
 a printable 2-byte body by 1.88x the wire bytes on CPython 3.13 — 7.00x predicted
@@ -1218,7 +1237,8 @@ each read as universal and each was smaller than the truth. The faces, as
    12,582,906 and admitted while rendering 15,182,796 characters, 1.207x the
    budget. Fixed in code rather than reworded, and with it the whole-render
    ceiling became statable: **12,982,912 characters**, not the 12,582,912 the
-   constant alone names.
+   constant alone names. **Amended 2026-12-24 (#1305):** that ceiling is per
+   render, and a request's peak can hold four at `projectId` (T-6).
 3. **The pre-fix reach, recorded as "53,476,811 characters, 4.25x the budget,
    widening the breach 3.2x".** Measured against the interim `2 *` cap and
    printed under the shipped `3 *` cap's name. At the cap this amendment ships
@@ -1329,6 +1349,9 @@ leaf, the `query` argument of a `knowledge.search` call
    request positions per transport path, as rows and not as one ceiling. This
    item's 8.00x body is the largest of its default-path rows, re-measured there
    at 200.07 MiB on both interpreters.*
+   **Amended 2026-12-24 (#1305):** no longer the largest. T-6 records #1305's
+   `projectId` bodies as rows, and the largest default-path row is one of
+   them, 360.5 MiB.
 4. **The ratio-worst gap, measured rather than bounded.** Family (ii)'s
    ratio-worst row, `"\x7f" * 3,145,717` plus one U+1F600 at 3,145,848 wire
    bytes, peaks at 114.1 MiB = 38.04x on both, **4.75 times** the 8.00x shape
@@ -1469,6 +1492,11 @@ row (`body_peak.py`); neither driver is in the tree:
 | the deepest envelope | 6 | 34: `params.arguments`' own 32 and the two levels above it |
 | one string at the envelope cap as `id`, and as `params.name` | 1.7 MiB, 1.8 MiB | — |
 
+*Amended 2026-12-24 (#1318): the figure in the "most tokens" row is withdrawn.
+It was the default-capability envelope; the SDK's own client sends more with
+every capability, and its `extensions=` is open-ended. The row's third column,
+the 1,024 tokens of slack, stands.*
+
 `PreParseScan` replays the body in the chunks it arrived in. Replaying the
 joined copy the scan read, as one chunk, kept that copy alive beside the SDK's
 own two: over uvicorn on 127.0.0.1:7420, U+007F filler and one U+1F600 as
@@ -1507,6 +1535,12 @@ this amendment.** No figure in Amendment 1 or its addenda names that path or
 `json.loads`. The cost predates PR #1261, since `mcp` 2.3.0, which Core 0.6.0
 pins, serves the path; measured for that population, and bounded by the body
 cap, it was graded LOW on PR #1261's first review round.
+**Amended 2026-12-24 (#1305):** "was not measured" is superseded. As fully
+formed 2026-07-28 requests, T-6's `projectId` bodies peak at 357.1 and
+360.5 MiB, which discharges PR #1261's deferred claim; on the default path they
+peak at 357.2 and 360.5 MiB, the largest default-path row. They are rows: T-6's
+accepted design decision's note of this date says why no single ceiling is
+recorded over them.
 
 What holds the seat, each test stated by what it builds and asserts:
 

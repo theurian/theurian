@@ -744,6 +744,8 @@ writes (decision 2), and its relation rows are the corpus's. #1034 records the
 measured cost on the dogfood corpus.
 *Amended 2026-12-16: the 500 counts edges and relations together
 ("Amended 2026-12-16", item 5); the dogfood record is its item 2.*
+*Amended 2026-12-24 (#1317): `truncated` is set when a limit refuses a further
+unit; a walk that ends exactly at a limit publishes `false`.*
 
 **The start node.** An absent or withheld item id gets `knowledge.get`'s
 absent-id refusal, byte for byte. A `CODE` start is the caller's own string, not
