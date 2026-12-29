@@ -38,6 +38,20 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   `theurian migrate apply` from the refusing build replaces it. FR-K5's check
   of applied migrations still reads its migration history across the engine
   change. Held by `tests/integration/test_engine_version_at_open.py`.
+- **A state database a newer build wrote is no longer refused with "rebuild
+  with `theurian migrate apply`"**
+  ([#1330](https://github.com/theurian/theurian/issues/1330)). An older daemon's
+  refusal sent the user to a command that the installed newer CLI no-ops:
+  measured at an engine version one ahead, `migrate apply` exited 0 with
+  `changed: false` and the daemon still refused. The refusal now names
+  restarting the daemon or upgrading this Theurian Core, for the schema version
+  and the engine version alike. An older state's refusal reads as before. Held
+  by `tests/integration/test_canonical_store.py` and
+  `tests/integration/test_engine_version_at_open.py`, which also holds the
+  restart-or-upgrade cure for the engine version through the MCP tools
+  `knowledge.search`, `get`, `trace`, `status` and `proposeChange`. The cure is
+  picked by which version is newer, so after a downgrade the two cures swap
+  ([#1338](https://github.com/theurian/theurian/issues/1338)).
 
 ## [0.7.0] - 2026-12-21
 

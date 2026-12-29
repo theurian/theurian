@@ -113,6 +113,11 @@ def _call(
     return result
 
 
+def _names_the_newer_cure(text: str) -> bool:
+    lowered = text.lower()
+    return "restart" in lowered and "upgrade" in lowered and "migrate apply" not in lowered
+
+
 def _is_engine_refusal(result: dict[str, Any]) -> bool:
     text = result["content"][0]["text"]
     leaked = ("Authentication policy", "carries a signed token")
@@ -146,7 +151,14 @@ def test_a_database_another_engine_wrote_is_refused_at_open_by_both_openers(
     assert isinstance(raised.value, EngineVersionMismatchError)
     assert f"engine version {written}" in str(raised.value)
     assert str(MIGRATION_ENGINE_VERSION) in str(raised.value)
-    assert "`theurian migrate apply`" in str(raised.value)
+    if written > MIGRATION_ENGINE_VERSION:
+        assert _names_the_newer_cure(str(raised.value)), str(raised.value)
+    else:
+        assert str(raised.value) == (
+            f"{database.name} was written at engine version {written}, but this build uses "
+            f"{MIGRATION_ENGINE_VERSION}. State databases are derived; rebuild with "
+            "`theurian migrate apply` rather than migrating this file."
+        )
 
 
 @pytest.mark.parametrize(("tool", "arguments", "index"), TOOLS)
@@ -173,6 +185,8 @@ def test_no_tool_serves_from_a_state_another_engine_built(
     assert {e: _is_engine_refusal(a) for e, a in answers.items()} == dict.fromkeys(
         OTHER_ENGINES, True
     ), answers
+    newer = answers[MIGRATION_ENGINE_VERSION + 1]["content"][0]["text"]
+    assert _names_the_newer_cure(newer), newer
 
 
 def test_a_withheld_id_and_an_absent_id_are_refused_identically_on_a_mismatched_state(
@@ -185,6 +199,18 @@ def test_a_withheld_id_and_an_absent_id_are_refused_identically_on_a_mismatched_
 
     assert _is_engine_refusal(withheld), withheld
     assert withheld == absent
+
+
+def test_a_tool_refusing_a_newer_engines_state_names_restart_and_upgrade(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#1330: after an upgrade, an older daemon's refusal must not name `migrate apply`."""
+    project = _built_by(MIGRATION_ENGINE_VERSION + 1, tmp_path, monkeypatch)
+
+    refusal = _get(project, tmp_path)
+
+    assert _is_engine_refusal(refusal), refusal
+    assert _names_the_newer_cure(refusal["content"][0]["text"]), refusal
 
 
 def test_apply_replaces_a_state_another_engine_built_and_the_item_is_served_again(
