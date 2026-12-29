@@ -22,8 +22,8 @@ dev = [
     "pytest-xdist==3.9.0",
     "pytest==9.2.0",
     "ruff==0.17.8",
-    "types-jsonschema==4.26.0.20261006",
-    "types-pyyaml==6.0.12.20261217",
+    "types-jsonschema==4.26.0.20261224",
+    "types-pyyaml==6.0.12.20261223",
     # `[all]` so a single `uv sync` at the repo root gives contributors the
     # daemon, vector, and telemetry extras that the full test suite exercises.
     "theurian[all]",

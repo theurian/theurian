@@ -775,7 +775,7 @@ def test_judgements_schema_refuses_two_evidence_entries_sharing_the_exact_pair()
     assert any(error.validator == "uniqueItems" for error in errors), (
         f"the exact-pair case was refused, but not by uniqueItems as the ADR's "
         f"Compliance record credits -- refused instead by "
-        f"{sorted({error.validator for error in errors})}"
+        f"{sorted({str(error.validator) for error in errors})}"
     )
 
     distinct_pair = {
