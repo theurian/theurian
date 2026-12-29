@@ -91,7 +91,8 @@ class SchemaVersionMismatchError(TheurianError):
     """The database was written by a build with a different schema.
 
     Not an upgrade prompt: state databases are rebuilt, never migrated
-    (ADR-0017). The remedy is always to replay the Git-tracked migrations.
+    (ADR-0017). An older database is rebuilt from the Git-tracked migrations; a
+    newer one needs a restarted daemon or an upgraded Core.
     """
 
     version = "schema version"
@@ -100,10 +101,15 @@ class SchemaVersionMismatchError(TheurianError):
         self.path = path
         self.found = found
         self.expected = expected
+        cure = (
+            "Restart the daemon or upgrade this Theurian Core."
+            if found > expected
+            else "State databases are derived; rebuild with "
+            "`theurian migrate apply` rather than migrating this file."
+        )
         super().__init__(
             f"{path.name} was written at {self.version} {found}, but this build uses "
-            f"{expected}. State databases are derived; rebuild with "
-            f"`theurian migrate apply` rather than migrating this file."
+            f"{expected}. {cure}"
         )
 
 
