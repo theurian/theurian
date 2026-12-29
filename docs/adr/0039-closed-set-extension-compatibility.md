@@ -172,6 +172,9 @@ and the only read of `schema_metadata` at open selects `schema_version` alone
 `engine_version` column. So ADR-0007's invalidation holds on the build path, where the
 state hash names the database, and not on the serve path, which opens whatever
 the pointer names. The serve-path check is #853's.
+  *Amended in Amendment 9 (#853):* the open now reads `engine_version` and
+  refuses a database another engine built. Amendment 9 gives the check and the
+  one reader that skips it.
 
 ### What `theurian compat check` compares (read from source, not run)
 
@@ -645,6 +648,9 @@ change from one written after it.
    and can carry no other, and the recorded argument is what establishes that
    there is no second meaning for a reader to be told about. This decision does
    not apply to the wire-enumerated sets (decision 8).
+   *Amended in Amendment 9 (#853):* the open now reads `engine_version`, so a
+   state another engine built is refused on the serve path too. Amendment 9
+   gives the check.
 7. **Reordering members is a reviewed diff, not a version event.** Values are
    strings, so a reorder changes no value's meaning and bumps nothing. The order
    is visible — the published schema's `enum` order is what a third party reads,
@@ -766,6 +772,9 @@ and is marked `BREAKING` in the CHANGELOG.
   check.** Each use runs its own replay over a named corpus, with the positive
   control decision 6 requires; nothing re-runs it afterwards, and nothing at
   open reads the engine version.
+  *Amended in Amendment 9 (#853):* the last clause no longer holds: the open
+  now reads the engine version and refuses a mismatch. The rest of the item
+  stands.
 - **ADR-0037 is moved by decision 2, prospectively.** It states `RelationType`'s
   fourteen members in decision 4, the *Consequences*, the alternatives table and
   *Compliance*, and `packages/theurian-core/tests/unit/test_adr_0037_claims.py`
@@ -870,6 +879,8 @@ Still owed, with the issue or slice that will satisfy it:
    item and a relation's endpoints is now `_readable_row`, which decodes no
    row, so the key is the read of the function that hands a site its row. The
    `:1190` read is now in `_gated_endpoint`.
+   *Amended in Amendment 9 (#853):* the serve-path engine check is in place.
+   Amendment 9 says which face of the item it does not reach.
 
    > **Corrected at the 0.5.1 cut.** This item cited `mcp/tools.py:1191` and
    > `:1942`, the lines of those two reads at this record's merge, `e5f8f64f`.
@@ -1296,3 +1307,49 @@ published 30 {'definition-name': 1, 'enumerated': 17, 'key-closure': 3, 'non-clo
 > refusal names the field whether or not the echoed value survives
 > `MAX_ECHOED_VALUE`
 > (`test_adr_0039_refusals.py::test_a_legal_note_no_longer_truncates_the_unknown_relation_type_out_of_the_refusal`).
+
+## Amendment 9 — the open refuses a state another engine built (2026-12-25, #853, PR #1329)
+
+> **Amended, 2026-12-25 ([#853](https://github.com/theurian/theurian/issues/853)).**
+> *Context*'s *The derived store* ("Nothing at open checks which engine built
+> the database"), decision 6 ("nothing at open reads `engine_version`") and the
+> fourth *Negative* item's last clause describe the state before #853. Each
+> keeps its sentence and carries a marker pointing here, as does *Compliance*
+> item 3, whose last sentence names this check. `_assert_schema_version`, which
+> `_prepare` runs for both openers, now reads `schema_metadata.engine_version`
+> after the schema check and refuses a mismatch with
+> `EngineVersionMismatchError`, a subclass of `SchemaVersionMismatchError`, so a
+> state another engine built is refused at open instead of served. The check
+> compares version numbers only, so it does not reach item 3's other face: a
+> row naming a member this build lacks, in a database whose two versions match
+> this build's.
+>
+> One reader skips the engine check. `read_migration_history` calls `_prepare`
+> with `engine=False` and selects only `migration_id` and `checksum` from
+> `migration_history`: the schema version alone fixes that table's form, and
+> FR-K5's check of applied migrations has to read across an engine change. The
+> connection never leaves the function. Its one caller,
+> `store.applied_migrations_of_any_engine`, is called from `cli/commands.py`'s
+> `_applied_migration_ids` and `_verify_history`, each inside
+> `except EngineVersionMismatchError`.
+>
+> `packages/theurian-core/tests/integration/test_engine_version_at_open.py`
+> holds the behaviour. Both openers refuse a database created at another engine
+> version (`test_a_database_another_engine_wrote_is_refused_at_open_by_both_openers`).
+> `knowledge.search` on both retrieval paths, `knowledge.get`,
+> `knowledge.trace`, `knowledge.status` and `knowledge.proposeChange` each
+> answer a state whose stored engine version is another with an engine refusal
+> carrying neither the item's title nor its body
+> (`test_no_tool_serves_from_a_state_another_engine_built`), and
+> `knowledge.get` answers a withheld id and an absent id identically there
+> (`test_a_withheld_id_and_an_absent_id_are_refused_identically_on_a_mismatched_state`).
+> `theurian migrate apply` replaces a state another engine built with a new
+> database, from which the item is served again
+> (`test_apply_replaces_a_state_another_engine_built_and_the_item_is_served_again`),
+> and still refuses an edited applied migration across the engine change, with
+> a checksum error and no new database
+> (`test_apply_still_refuses_an_edited_applied_migration_across_an_engine_change`).
+> `test_adr_0040_claims.py::test_only_the_migration_history_read_skips_the_engine_check`
+> holds the skip: `read_migration_history` makes the one call passing a literal
+> `engine=False`, and `applied_migrations_of_any_engine` is called from those two
+> functions only.

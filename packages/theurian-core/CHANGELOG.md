@@ -29,6 +29,16 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   `tests/unit/test_migration_operation_refusals.py` and
   `tests/integration/test_write_intent_wire.py`.
 
+### Fixed
+
+- **A state database another migration engine built is refused at open**
+  ([#853](https://github.com/theurian/theurian/issues/853)). Such a database
+  was opened and served. No released build has written an engine version
+  other than 1. Both the read and the write opener now refuse it, and
+  `theurian migrate apply` from the refusing build replaces it. FR-K5's check
+  of applied migrations still reads its migration history across the engine
+  change. Held by `tests/integration/test_engine_version_at_open.py`.
+
 ## [0.7.0] - 2026-12-21
 
 ### Security

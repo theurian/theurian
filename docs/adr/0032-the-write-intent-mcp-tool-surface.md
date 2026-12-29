@@ -1274,6 +1274,10 @@ stated beside the number so a reader can attack the key and not only the count.
 > (C), whose order follows ids in both directions wherever `dependsOn`
 > allows.
 
+> **Amended, 2026-12-24 ([#853](https://github.com/theurian/theurian/issues/853)).** Cost 4 of
+> (C) above no longer holds for an engine bump: a state database another engine
+> wrote is refused at open.
+
 > **Amended by GHSA-fjqq-grr7-53cc (2026-10-08).** At all three of
 > `_redraft_remedy`'s call sites the remedy now names in `dependsOn` every
 > landed migration that writes a refused field and replays after the

@@ -148,19 +148,46 @@ def _callers(relative: str, name: str) -> set[str]:
     }
 
 
-def test_both_openers_of_an_existing_database_reach_the_version_check_through_prepare() -> None:
-    """A path that opened a state database without `_prepare` would read rows of a wrong version."""
+def test_every_opener_of_an_existing_database_reaches_the_version_check_through_prepare() -> None:
+    """An opener that skipped `_prepare` would read rows of a wrong schema version."""
     connection = "infrastructure/sqlite/connection.py"
     select = _function(connection, "_assert_schema_version")
 
-    assert _callers(connection, "_prepare") == {"open_read_connection", "_open_transaction"}
+    assert _callers(connection, "_prepare") == {
+        "open_read_connection",
+        "_open_transaction",
+        "read_migration_history",
+    }
     assert _callers(connection, "_assert_schema_version") == {"_prepare"}
     assert _callers(connection, "_connect") == {
         "open_read_connection",
         "create_database",
         "_open_transaction",
+        "read_migration_history",
     }
     assert "SELECT schema_version FROM schema_metadata" in ast.unparse(select)
+
+
+def test_only_the_migration_history_read_skips_the_engine_check() -> None:
+    """It serves the history alone (#853). Key: calls by name, and a literal ``engine=False``."""
+    calls = [
+        (path, scope, node)
+        for path, tree in _trees().items()
+        for node, scope in _scoped(tree)
+        if isinstance(node, ast.Call)
+    ]
+
+    assert {
+        (path, scope)
+        for path, scope, call in calls
+        if _named(call.func) == "applied_migrations_of_any_engine"
+    } == {("cli/commands.py", "_applied_migration_ids"), ("cli/commands.py", "_verify_history")}
+    assert [
+        (path, scope)
+        for path, scope, call in calls
+        for keyword in call.keywords
+        if keyword.arg == "engine" and ast.unparse(keyword.value) == "False"
+    ] == [("infrastructure/sqlite/connection.py", "read_migration_history")]
 
 
 def test_an_add_relation_endpoint_is_always_an_item_id() -> None:
