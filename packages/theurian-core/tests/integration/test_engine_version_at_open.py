@@ -185,6 +185,8 @@ def test_no_tool_serves_from_a_state_another_engine_built(
     assert {e: _is_engine_refusal(a) for e, a in answers.items()} == dict.fromkeys(
         OTHER_ENGINES, True
     ), answers
+    newer = answers[MIGRATION_ENGINE_VERSION + 1]["content"][0]["text"]
+    assert _names_the_newer_cure(newer), newer
 
 
 def test_a_withheld_id_and_an_absent_id_are_refused_identically_on_a_mismatched_state(
