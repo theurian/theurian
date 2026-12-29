@@ -45,13 +45,12 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   measured at an engine version one ahead, `migrate apply` exited 0 with
   `changed: false` and the daemon still refused. The refusal now names
   restarting the daemon or upgrading this Theurian Core, for the schema version
-  and the engine version alike. An older state's refusal reads as before. The
-  MCP tools `knowledge.search`, `get`, `trace`, `status` and `proposeChange`
-  refuse with this message, and `theurian index build` carries it in its
-  `error`. Held by
-  `tests/integration/test_engine_version_at_open.py` and
-  `tests/integration/test_canonical_store.py`. The cure is picked by which
-  version is newer, so after a downgrade the two cures swap
+  and the engine version alike. An older state's refusal reads as before. Held
+  by `tests/integration/test_canonical_store.py` and
+  `tests/integration/test_engine_version_at_open.py`, which also holds the
+  restart-or-upgrade cure for the engine version through the MCP tools
+  `knowledge.search`, `get`, `trace`, `status` and `proposeChange`. The cure is
+  picked by which version is newer, so after a downgrade the two cures swap
   ([#1338](https://github.com/theurian/theurian/issues/1338)).
 
 ## [0.7.0] - 2026-12-21
