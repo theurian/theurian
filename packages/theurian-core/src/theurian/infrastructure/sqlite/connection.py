@@ -90,7 +90,7 @@ LOCK_OPEN_FLAGS: Final = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOC
 class SchemaVersionMismatchError(TheurianError):
     """The database was written by a build with a different schema.
 
-    Not an upgrade prompt: state databases are rebuilt, never migrated
+    The file is never migrated in place: state databases are rebuilt
     (ADR-0017). An older database is rebuilt from the Git-tracked migrations; a
     newer one needs a restarted daemon or an upgraded Core.
     """
