@@ -91,8 +91,10 @@ class SchemaVersionMismatchError(TheurianError):
     """The database was written by a build with a different schema.
 
     The file is never migrated in place: state databases are rebuilt
-    (ADR-0017). An older database is rebuilt from the Git-tracked migrations; a
-    newer one needs a restarted daemon or an upgraded Core.
+    (ADR-0017). The cure is picked by direction: a newer state is taken to mean
+    the reader is stale, an older one that the state is. That holds after an
+    upgrade and inverts after a downgrade (#1338), and stays because the reader,
+    a daemon or the CLI, is not known where the message is built.
     """
 
     version = "schema version"

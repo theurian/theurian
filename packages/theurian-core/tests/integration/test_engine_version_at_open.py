@@ -204,7 +204,7 @@ def test_a_withheld_id_and_an_absent_id_are_refused_identically_on_a_mismatched_
 def test_a_tool_refusing_a_newer_engines_state_names_restart_and_upgrade(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """#1330: an older daemon's refusal must not send the user to `migrate apply`."""
+    """#1330: after an upgrade, an older daemon's refusal must not name `migrate apply`."""
     project = _built_by(MIGRATION_ENGINE_VERSION + 1, tmp_path, monkeypatch)
 
     refusal = _get(project, tmp_path)

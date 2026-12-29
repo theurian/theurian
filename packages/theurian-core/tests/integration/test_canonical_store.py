@@ -811,7 +811,7 @@ def test_the_content_gate_rests_on_revision_title_and_body_being_not_null(
 
 
 def test_a_foreign_schema_version_is_refused(database: Path) -> None:
-    """#1330: this build's rebuild is not the cure for a state a newer one wrote."""
+    """#1330: a newer CLI's rebuild does not clear an older daemon's refusal."""
     with closing(sqlite3.connect(database)) as raw, raw:
         raw.execute("UPDATE schema_metadata SET schema_version = 999")
 

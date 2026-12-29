@@ -50,7 +50,9 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   refuse with this message, and `theurian index build` carries it in its
   `error`. Held by
   `tests/integration/test_engine_version_at_open.py` and
-  `tests/integration/test_canonical_store.py`.
+  `tests/integration/test_canonical_store.py`. The cure is picked by which
+  version is newer, so after a downgrade the two cures swap
+  ([#1338](https://github.com/theurian/theurian/issues/1338)).
 
 ## [0.7.0] - 2026-12-21
 
