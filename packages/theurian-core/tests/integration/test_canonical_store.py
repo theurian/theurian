@@ -828,7 +828,7 @@ def test_a_foreign_schema_version_is_refused(database: Path) -> None:
 def test_the_next_schema_version_is_refused_with_restart_and_upgrade(
     database: Path, tmp_path: Path, opener: str
 ) -> None:
-    """#1330: both openers, one version ahead of this build."""
+    """#1330."""
     with closing(sqlite3.connect(database)) as raw, raw:
         raw.execute("UPDATE schema_metadata SET schema_version = ?", (SCHEMA_VERSION + 1,))
 
@@ -846,7 +846,7 @@ def test_the_next_schema_version_is_refused_with_restart_and_upgrade(
 
 @pytest.mark.parametrize("found", [SCHEMA_VERSION - 1, 0])
 def test_an_older_schema_version_keeps_the_rebuild_message(database: Path, found: int) -> None:
-    """#1330: only the newer direction changes its cure."""
+    """#1330."""
     with closing(sqlite3.connect(database)) as raw, raw:
         if found:
             raw.execute("UPDATE schema_metadata SET schema_version = ?", (found,))
