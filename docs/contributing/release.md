@@ -423,8 +423,10 @@ VIRTUAL_ENV=/tmp/verify uv pip install theurian==0.2.0
 /tmp/verify/bin/theurian version --json
 ```
 
-Docker (`ghcr.io/theurian/theurian`) is not yet automated; it is published by
-hand until a `Dockerfile` lands.
+[`docker/Dockerfile`](../../docker/Dockerfile) exists (since `ce8ae119`), but no
+workflow builds or publishes an image, and publishing to
+`ghcr.io/theurian/theurian` is not part of a Core cut
+([#1335](https://github.com/theurian/theurian/issues/1335)).
 
 ## One-time setup: PyPI Trusted Publishing
 
