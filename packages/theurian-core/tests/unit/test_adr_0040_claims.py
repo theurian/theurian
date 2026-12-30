@@ -241,7 +241,7 @@ def test_the_state_hash_reads_no_git() -> None:
     }
 
 
-def test_the_migration_engine_version_has_not_been_bumped() -> None:
+def test_adr_0040_took_no_engine_version_bump_of_its_own() -> None:
     """ADR-0040 decision 5 took no bump; ADR-0041 decision 4's bump moved it to 2."""
     assert MIGRATION_ENGINE_VERSION == 2
 
