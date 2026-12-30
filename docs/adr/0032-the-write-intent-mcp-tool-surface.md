@@ -1737,6 +1737,20 @@ that admits `restoreItem` has to bring three things with it:
    migration engine"). A tool-side refusal is narrower than that and does not
    substitute for it; whichever lands first, the other is still owed.
 
+> **Amended 2026-12-30, by [ADR-0041](0041-the-status-transition-graph-enforced-at-apply.md)'s
+> implementation (#272).** `migrate apply` refuses any status move out of
+> `rejected`. Where this record says `restoreItem` readmits from any status with
+> no transition check (this decision's reason and *One*, the
+> GHSA-v2qg-23fc-7fqp amendment's item on pulling it, *Compliance*'s dated
+> reading) or names it the readmission path for any retired item, that is the
+> state before: it readmits a `deprecated` or `superseded` item, never a
+> `rejected` one, and `docs/protocol/migrations.md:86` no longer says "Undo a
+> deprecation". ADR-0041 decision 2 declines item 1's apply-time half, which
+> carries no readmission property at apply: `upsertRevision` reaches `approved`
+> from every status but `rejected`, and `deprecateItem` then `restoreItem`
+> routes around it. Item 3's apply-time seat is filled; item 1 stays the
+> tool-side precondition, and `restoreItem` stays out of `generateMigrationDraft`.
+
 **`addAlias` carries the T-21 shape, and what is owed about it is *when* the
 refusal arrives, not whether.** An alias key equal to a live item id let a read
 gate that resolves the alias evaluate the wrong item's authority — closed in

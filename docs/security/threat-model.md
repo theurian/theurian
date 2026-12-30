@@ -8004,8 +8004,9 @@ another module is named:
    (`_refuse_a_lower_sensitivity`) in a constant that names no level, with the
    one declassification path as its remedy: a hand-authored
    `changeSensitivity`. A retired item is refused (`_refuse_a_retired_item`) in
-   a constant that names no status, with the one readmission path: a
-   hand-authored `restoreItem`. Only the CLI's and the import's lookups return a
+   a constant that names no status, with the one readmission path for a
+   deprecated or superseded item: a hand-authored `restoreItem` (a `rejected`
+   item has none, ADR-0041). Only the CLI's and the import's lookups return a
    retired item; over MCP it is answered as an absent id, and the `accept`
    floors are what refuse its draft. `theurian okf import` records that refusal
    as `the proposal service refused it: ProposalError`

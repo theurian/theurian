@@ -50,6 +50,7 @@ of `$defs/operation.oneOf`'s fourteen branches.
 `domain/migration.py` also holds `MIGRATION_ENGINE_VERSION = 1`, which is
 hashed into the state hash (`domain/state.py:132`) and reported as
 `engineVersion` by `theurian project status` (`cli/commands.py:2115`).
+  *Amended in Amendment 10 (#272):* ADR-0041's implementation moved it to 2.
 
 Until the amendment this ADR adds to it, ADR-0005 stated one rule about these
 sets: adding an operation "is a protocol change and requires a version bump of
@@ -1353,3 +1354,10 @@ published 30 {'definition-name': 1, 'enumerated': 17, 'key-closure': 3, 'non-clo
 > holds the skip: `read_migration_history` makes the one call passing a literal
 > `engine=False`, and `applied_migrations_of_any_engine` is called from those two
 > functions only.
+
+## Amendment 10 — the engine version is 2 (2026-12-30, #272, PR #1344)
+
+> **Amended, 2026-12-30 ([#272](https://github.com/theurian/theurian/issues/272)).**
+> *Context*'s `MIGRATION_ENGINE_VERSION = 1` carries a marker pointing here:
+> [ADR-0041](0041-the-status-transition-graph-enforced-at-apply.md) decision 4
+> bumped it to 2, which `test_adr_0039_claims.py` asserts.

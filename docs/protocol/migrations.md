@@ -83,7 +83,7 @@ The set is closed. Adding one is a protocol change and bumps `apiVersion`.
 | `createItem` | Create an item with no revision yet |
 | `upsertRevision` | Append an immutable revision and move the item pointer |
 | `deprecateItem` | Mark deprecated, optionally naming a successor |
-| `restoreItem` | Undo a deprecation |
+| `restoreItem` | Set `approved`, readmitting a deprecated or superseded item; refused over `rejected` ([ADR-0041](../adr/0041-the-status-transition-graph-enforced-at-apply.md)) |
 | `addRelation` / `removeRelation` | Typed edges between items |
 | `addAlias` / `removeAlias` | Keep a renamed item reachable by its old id |
 | `changeSensitivity` | Reclassify. **Requires a reason.** |
@@ -171,8 +171,9 @@ declares none, and a hand-chosen id, or one from a clock running ahead, sorts
 after every draft. Only `dependsOn` places the new draft after it; without it
 the draft can replay before that migration and be refused again.
 
-**Readmitting a retired item is a hand-written `restoreItem` migration and
-nothing else.** A retired item is one whose status is `deprecated`,
+**Readmitting a deprecated or superseded item is a hand-written `restoreItem`
+migration and nothing else, and no migration readmits a `rejected` one
+(ADR-0041).** A retired item is one whose status is `deprecated`,
 `superseded` or `rejected`, and no flag serves any of them. Write the
 `restoreItem` under `.theurian/migrations/`, check it with
 `theurian migrate validate`, and give the reason in the pull request. No

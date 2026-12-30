@@ -21,6 +21,43 @@
 D1b in the Phase D plan, lands after the core-v0.7.0 tag and closes #272
 (*Compliance*).
 
+> **Amended 2026-12-30: D1b implements decisions 1 to 4
+> ([PR #1344](https://github.com/theurian/theurian/pull/1344)).** The paragraph
+> above, *Context*'s "No transition check exists" and *Compliance*'s "Still
+> owed" describe the state before it, and keep their sentences.
+>
+> - **Items 1, 2, 5 and 8.** `TERMINAL_STATUSES`, `StatusTransitionError` raised
+>   by both writers, and `MIGRATION_ENGINE_VERSION` 2;
+>   `tests/unit/test_migration_engine.py` drives each writer from every status.
+>   Decision 1's 4 tests are rebuilt as three cases of
+>   `test_permissive_move_report.py::test_a_rejection_that_a_later_write_would_undo_is_refused_instead_of_reported` and
+>   `test_accept_status_floor.py::test_accept_refuses_a_proposal_that_would_move_a_rejected_item_naming_the_transition`.
+> - **Item 3.** `tests/integration/test_status_transition_refusal.py`: exit 4,
+>   the subtype's remedy and the served state unchanged, per writer.
+> - **Item 4.** At `d4641090`, rule 1 over the whole non-e2e suite failed
+>   decision 1's 4 tests, as at `724c2e7a`, and the environmental
+>   `test_bare_install`; all 7 moves out of `rejected` it logged were theirs
+>   (D1b's DoR). `test_root_corpus_applies.py` applies the dogfood corpus under
+>   the check. B's estimate is declined: B is rejected, and no decision rests on it.
+> - **Item 6.** By `git grep -n restoreItem -- packages/theurian-core/src docs`
+>   and item 6's key: ADR-0032, ADR-0039, `docs/roadmap.md`,
+>   `docs/protocol/migrations.md`, T-28 and three comments under `application/`.
+> - **Items 7 and 10.** The CHANGELOG's `### Changed`, the file's own level, and
+>   `tests/unit/test_adr_0041_claims.py`. **Item 9** stays #1056's, **item 12** unchanged.
+> - **Item 11.** Discharged by #1329:
+>   `test_engine_version_at_open.py::test_no_tool_serves_from_a_state_another_engine_built`
+>   has each surface item 11 names refuse a state one engine version below and
+>   one above, `current_item` through `knowledge.proposeChange`. The refusal is
+>   not identical both ways: its type and its first sentence's form are, but
+>   since #1337 its cure follows the direction, which a downgrade inverts (#1338).
+>
+> Decision 2's *pre-upgrade state* is closed for a daemon of this build by #1329's
+> check at open (`test_every_tool_refuses_an_older_engines_state_until_apply_rebuilds_it`).
+> A `core-v0.7.0` daemon reads no `engine_version` (D1b's DoR, measured): until
+> restarted, it serves each project's pre-upgrade state up to its first
+> successful apply, and a wedged project's indefinitely, so decision 4's "serves
+> no knowledge content" needs that restart.
+
 **Source facts were read at `origin/main` `724c2e7a`**, whose
 `packages/theurian-core/src/` and `.theurian/` equal `e11ece59`'s
 (`git diff --stat e11ece59 724c2e7a` names one test file). Source paths are

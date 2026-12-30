@@ -805,7 +805,7 @@ def _withdrawal_affected_item(operation: Operation) -> ItemId | None:
 
     The four operations that touch an item's status, its disclosure class, or its
     current revision: a ``deprecateItem``, a ``restoreItem`` (which can *undo* a
-    withdrawal), an ``upsertRevision`` (which can supersede an old revision, or --
+    withdrawal, not a rejection), an ``upsertRevision`` (which can supersede an old revision, or --
     reusing a revision id and only changing status -- reject an item in place),
     and a ``changeSensitivity``. The withdrawn set is then read off the final state
     of exactly these items, so an item some *other* apply withdrew and this one

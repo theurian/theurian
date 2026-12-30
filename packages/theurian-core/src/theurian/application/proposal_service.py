@@ -357,8 +357,8 @@ _REFUSED_TO_CONTENT_PATH: Final = frozenset(
 #: pulls because the reviewer of the pull request cannot see what they move
 #: (ADR-0032 decision 3). ``changeSensitivity`` widens who may read an item by an
 #: amount that depends on the deployment's sensitivity ceiling, which is not in
-#: the migration; ``restoreItem`` readmits from any status -- ``rejected``
-#: included, the one status no flag surfaces -- with no transition check. Both are
+#: the migration; ``restoreItem`` readmits an item from any status but ``rejected``,
+#: which no migration leaves (ADR-0041). Both are
 #: authored by a human through the CLI instead.
 _REFUSED_TO_CLI: Final = frozenset({OperationKind.CHANGE_SENSITIVITY, OperationKind.RESTORE_ITEM})
 
@@ -2020,7 +2020,7 @@ class ProposalService:
         as deprecated, superseded or rejected must not end surfaceable. The floor has
         to compare the status the replays leave because ``upsertRevision`` adopts
         ``metadata.status`` and the drafter always writes ``approved``. Readmission is
-        a hand-authored ``restoreItem`` migration.
+        a hand-authored ``restoreItem`` migration, and never of a ``rejected`` item.
 
         An empty landed set holds no item to lower and is not replayed.
 
