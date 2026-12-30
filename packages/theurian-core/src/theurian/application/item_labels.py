@@ -117,10 +117,11 @@ def lowered_sensitivities(
 #: The one way to readmit a retired item. A content update is not it: the item
 #: was withdrawn by a reviewed decision, and bringing it back is its own
 #: reviewed migration. The same sentence serves the draft-side refusal, which
-#: must name no status.
+#: must name no item's status.
 READMIT_REMEDY = (
-    "To readmit a retired item, hand-author a migration with a `restoreItem` operation "
-    "under .theurian/migrations/ and check it with `theurian migrate validate`."
+    "To readmit a deprecated or superseded item, hand-author a migration with a "
+    "`restoreItem` operation under .theurian/migrations/ and check it with "
+    "`theurian migrate validate`. A `rejected` item is never readmitted (ADR-0041)."
 )
 
 #: The remedy ``accept`` gives for a readmission.
