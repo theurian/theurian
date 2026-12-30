@@ -1502,12 +1502,16 @@ refuse a body over `MAX_SOURCE_FILE_BYTES` (8 MiB) in UTF-8**
 0.6.0, under the BREAKING entry of that title in the Core changelog's
 `[0.6.0]`, and is recorded here retroactively, under
 [#1003](https://github.com/theurian/theurian/issues/1003) on 2026-12-30, after
-shipping unexempted. A body over 8,388,608 bytes in UTF-8, sent in a request
-within the transport's 26,214,400-byte cap (`MAX_REQUEST_BODY_BYTES`,
-`daemon/server.py:306` at `core-v0.5.3`), was drafted; it is now refused, and
-nothing is written. Its own ground is that `theurian propose accept` already
-refused the proposal such a draft wrote: through 0.5.3, accept read each
-incoming body through `_read_within_project`
+shipping unexempted. At `core-v0.5.3` a body over 8,388,608 bytes in UTF-8
+could be drafted. A 9,000,000-byte ASCII body passes that release's input
+validation on both tools (`InputSchemaSet.validate`), in a request within the
+transport's cap, and its draft checks no size: it writes
+`request.body.encode("utf-8")` (`application/proposal_service.py:987` and
+`:1019`, the same tag), and run on that body for a new item it wrote a
+9,000,000-byte file. Such a body is now refused, and nothing is written. Its own
+ground is that `theurian propose accept` already refused the proposal such a
+draft wrote: through 0.5.3, accept read each incoming body through
+`_read_within_project`
 (`application/proposal_service.py:2831` at `core-v0.5.3`), whose
 `read_source_file` raises `InputTooLargeError` over `MAX_SOURCE_FILE_BYTES`
 (`security/paths.py:557`, the same tag). The refusal moved from accept to the
@@ -1536,15 +1540,15 @@ grammar, about a commit that resolves here and touched the file, or about
 [#1016](https://github.com/theurian/theurian/issues/1016)'s case on git below
 2.45.
 
-**Four breaking changes shipped in breach of the rule above: recorded, not
+**Four BREAKING entries shipped in breach of the rule above: recorded, not
 exempted.** Each shipped under a released `theurian/v1` with no bump, and is
 recorded here under #1003 on 2026-12-30. No recorded leg holds for any of them.
 The second shared leg needs a pre-1.0 MINOR. The ground `milestone`'s exemption
 used, a `dev` line with no known external integration, is the one that leg rules
 out because Core is on PyPI, and Core was on PyPI at both releases: the first
 uploads of `theurian` 0.1.0.dev0, 0.1.0.dev11 and 0.5.1 are dated 2026-08-07,
-2026-08-25 and 2026-10-05 (UTC) on PyPI. Nobody ran the first shared leg's
-consumer census for any of them. The four stay unexempted, and a bump or a new
+2026-08-25 and 2026-10-05 (UTC) on PyPI. No consumer census, the first shared
+leg, is recorded for any of them. The four stay unexempted, and a bump or a new
 leg is the owner's decision.
 
 - `[0.5.1]`'s *`theurian propose` and `knowledge.proposeChange` refuse a
