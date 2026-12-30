@@ -94,11 +94,12 @@ class StatusTransitionError(MigrationError):
             f"from `{prior}` to `{new}`, and no status move leaves `{prior}`."
         )
         self.remedy = (
-            "No later migration cures this: edit the refused migration so it moves no item "
-            "out of `rejected`, or remove it if that move is all it does. If that migration "
-            "was already applied, the edit or the removal also trips an applied-migration "
-            "guard -- delete `.theurian/state/` after it and run `theurian migrate apply`, "
-            "which rebuilds canonical state from the corrected migrations (FR-K4)."
+            "No later migration cures this. Edit the refused migration so it moves no item out of "
+            "`rejected`, or remove it if that move is all it does and drop its id from every "
+            "`dependsOn` that names it; commit the change, then run `theurian migrate apply`. If "
+            "that migration was already applied, the change also trips an applied-migration guard: "
+            "delete `.theurian/state/` before that apply, which then rebuilds canonical state from "
+            "the corrected migrations (FR-K4)."
         )
 
 

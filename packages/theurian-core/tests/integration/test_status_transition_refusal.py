@@ -34,11 +34,11 @@ from theurian.domain.state import state_inputs_from
 pytestmark = pytest.mark.integration
 
 _REMEDY: Final = (
-    "No later migration cures this: edit the refused migration so it moves no item out of "
-    "`rejected`, or remove it if that move is all it does. If that migration was already applied, "
-    "the edit or the removal also trips an applied-migration guard -- delete `.theurian/state/` "
-    "after it and run `theurian migrate apply`, which rebuilds canonical state from the corrected "
-    "migrations (FR-K4)."
+    "No later migration cures this. Edit the refused migration so it moves no item out of "
+    "`rejected`, or remove it if that move is all it does and drop its id from every `dependsOn` "
+    "that names it; commit the change, then run `theurian migrate apply`. If that migration was "
+    "already applied, the change also trips an applied-migration guard: delete `.theurian/state/` "
+    "before that apply, which then rebuilds canonical state from the corrected migrations (FR-K4)."
 )
 
 _IN_PLACE_BODY: Final = "in-place.md"
@@ -151,30 +151,34 @@ def test_editing_an_unapplied_refused_migration_as_the_remedy_says_lets_apply_th
     assert item_row(project.root, ITEM_ID)["status"] == "rejected"
 
 
+#: A migration that names the refused one in ``dependsOn``, without and with that line.
+_DEPENDENT: Final = ".theurian/migrations/01K1CCCCCC01234567890ABCDE-hand.yaml"
+_UNTIED: Final = _migration(
+    f"  - op: changeOwner\n    itemId: {ITEM_ID}\n    owner: sec-team\n"
+).replace(SORTS_BEFORE_A_DRAFT, Path(_DEPENDENT).name[:26])
+_TIED: Final = f"{_UNTIED}dependsOn: [{SORTS_BEFORE_A_DRAFT}]\n"
+
+
 def _remove(project: LabelledProject) -> None:
     (project.root / f".theurian/migrations/{SORTS_BEFORE_A_DRAFT}-hand.yaml").unlink()
+    (project.root / _DEPENDENT).write_text(_UNTIED)
 
 
-@pytest.mark.parametrize(
-    ("cure", "guard"),
-    [(_stop_moving_out_of_rejected, "checksum"), (_remove, "no longer present")],
-    ids=["edit", "remove"],
-)
+@pytest.mark.parametrize("cure", [_stop_moving_out_of_rejected, _remove], ids=["edit", "remove"])
 @pytest.mark.parametrize("earlier_build", [True, False], ids=["earlier-build", "race"])
 def test_a_refused_migration_that_was_applied_is_cured_by_the_remedy_and_a_state_rebuild(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     earlier_build: bool,
     cure: Callable[[LabelledProject], None],
-    guard: str,
 ) -> None:
     """Either cure alone trips an applied-migration guard, so a remedy stopping there dead-ends.
 
     The earlier build is engine version 1 with the terminal check off. In the race,
     this build applies the move, then a rejection that sorts before it is merged.
     """
-    if earlier_build:
-        with monkeypatch.context() as earlier:
+    with monkeypatch.context() as earlier:
+        if earlier_build:
             earlier.setattr(
                 "theurian.application.project_service.state_inputs_from",
                 lambda *a, **k: dataclasses.replace(state_inputs_from(*a, **k), engine_version=1),
@@ -182,13 +186,12 @@ def test_a_refused_migration_that_was_applied_is_cured_by_the_remedy_and_a_state
             earlier.setattr(
                 "theurian.application.migration_engine._refuse_leaving_terminal", lambda *_: None
             )
-            project = _rejected_then(tmp_path, monkeypatch, _IN_PLACE_APPROVAL_MIGRATION)
-            cli_ok("migrate", "apply")
-    else:
-        project = _rejected_then(
-            tmp_path, monkeypatch, _IN_PLACE_APPROVAL_MIGRATION, status="approved"
-        )
+        status = "rejected" if earlier_build else "approved"
+        project = _rejected_then(tmp_path, monkeypatch, _IN_PLACE_APPROVAL_MIGRATION, status)
+        if cure is _remove:
+            (project.root / _DEPENDENT).write_text(_TIED)
         cli_ok("migrate", "apply")
+    if not earlier_build:
         rejection = _IN_PLACE_APPROVAL_MIGRATION.replace(SORTS_BEFORE_A_DRAFT, _MERGED_LATER)
         (project.root / f".theurian/migrations/{_MERGED_LATER}-hand.yaml").write_text(
             rejection.replace("status: approved", "status: rejected")
@@ -199,7 +202,7 @@ def test_a_refused_migration_that_was_applied_is_cured_by_the_remedy_and_a_state
     assert (code, payload.get("remedy")) == (4, _REMEDY), payload
     cure(project)
     code, payload = cli("migrate", "apply")
-    assert code == 4 and guard in str(payload.get("error")), payload
+    assert code == 4 and "checksum" in str(payload.get("error")), payload
 
     shutil.rmtree(project.root / ".theurian/state")
     cli_ok("migrate", "apply")
