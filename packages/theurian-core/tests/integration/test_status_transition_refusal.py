@@ -109,9 +109,10 @@ def test_apply_refuses_a_move_out_of_rejected_and_leaves_the_state_alone(
     code, payload = cli("migrate", "apply")
 
     assert code == 4, payload
-    error = str(payload.get("error", ""))
-    named = (SORTS_BEFORE_A_DRAFT, ITEM_ID, "`rejected`", f"`{new}`", operation)
-    assert [token for token in named if token not in error] == [], error
+    assert payload.get("error") == (
+        f"Migration `{SORTS_BEFORE_A_DRAFT}`: `{operation}` would move `{ITEM_ID}` "
+        f"from `rejected` to `{new}`, and no status move leaves `rejected`."
+    ), payload
     assert payload.get("remedy") == _REMEDY, payload
     assert _served(project.root) == before
 

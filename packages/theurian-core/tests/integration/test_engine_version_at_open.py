@@ -229,7 +229,7 @@ def test_apply_replaces_a_state_another_engine_built_and_the_item_is_served_agai
     assert BODY.splitlines()[-1] in json.dumps(after)
 
 
-def test_every_tool_refuses_an_older_engines_state_until_apply_rebuilds_it(
+def test_get_search_status_and_propose_change_refuse_an_older_engines_state_until_apply_rebuilds_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """What the bump owes a state the previous engine built, hash included (ADR-0041 decision 4)."""
