@@ -320,7 +320,8 @@ failure Theurian exists to prevent. A withdrawal that an update's labels undo
 is not a revision conflict, because `deprecateItem`, `changeSensitivity` and an
 [in-place](#one-body-file-one-revision-issue-210) `upsertRevision` move no
 revision; it is [reported as a permissive
-move](#permissive-moves-are-reported-not-refused).
+move](#permissive-moves-are-reported-not-refused), and a write that would undo
+a rejection is refused.
 
 ### Permissive moves are reported, not refused
 

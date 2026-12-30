@@ -1755,8 +1755,9 @@ that admits `restoreItem` has to bring three things with it:
 > readmits a deprecated or superseded item too
 > (`test_migration_engine.py::test_an_upsert_moves_an_item_between_any_two_statuses_except_out_of_rejected`),
 > and a hand-written migration runs no floor.
-> The GHSA-v2qg-23fc-7fqp amendment's *Decided: a report, not a refusal* and
-> *Known cost* hold but for a withdrawal to `rejected` that a later write would undo: that write
+> The GHSA-v2qg-23fc-7fqp amendment's *Decided: a report, not a refusal*,
+> *Known cost* and *The advisory's item B3* hold but for a withdrawal to
+> `rejected` that a later write would undo: that write
 > is refused, `migrate apply` exiting 4 and `migrate validate` naming it in
 > `permissiveMovesUnavailable`
 > (`test_permissive_move_report.py::test_a_rejection_that_a_later_write_would_undo_is_refused_instead_of_reported`).
