@@ -89,7 +89,7 @@ claim has to stay.
    the ADR said, what implementing it revealed, and why the new answer is
    better. The reasoning is the artifact; the conclusion alone is not.
 
-3. **Breaking changes are named as such.** In the CHANGELOG under `#### Changed`
+3. **Breaking changes are named as such.** In the CHANGELOG under `### Changed`
    with a `BREAKING` marker, and in the commit message as a
    `BREAKING CHANGE:` trailer. State the old shape and the new one.
 
