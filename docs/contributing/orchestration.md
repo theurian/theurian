@@ -62,11 +62,11 @@ excluded from the published documentation site for that reason.
   the pull-request limit CLAUDE.md sets. A brief with no budget is not Small.
 - Name, as `Refs: <item-id>` lines, the knowledge items whose decision the
   change implements, enforces or amends — never as a topic tag. Put them in the
-  brief and under a `## Refs` heading in the PR body; implementers copy them
-  into their commit bodies verbatim. Item ids only: `Refs: #N` is refused
-  (ADR-0040 decision 3(a)), so an issue stays `Refs #N`. `migrate apply` walks
-  first-parent commits only (ADR-0040 decision 2), and a squash leaves a PR
-  one commit on `main`, so an id its body omits is never an edge there.
+  brief and under the PR body's `## Refs` heading, whose lines the squash
+  carries (MERGE). Implementers copy them into their commit bodies verbatim, so
+  that a `migrate apply` on the branch collects them: it walks first-parent
+  history at `HEAD` (ADR-0040 decision 2). Item ids only: `Refs: #N` is refused
+  (ADR-0040 decision 3(a)), so an issue stays `Refs #N`.
 - Put the authority question in the brief: **what authority makes each factual
   question factual?** Ask it in round one, not at the round where the class
   finally names itself.
@@ -372,7 +372,9 @@ does not fire on — is [#724](https://github.com/theurian/theurian/issues/724).
   decision 2).
 - Count landed trailers with
   `git log -1 --format='%B' <sha> | grep -c '^Review-Finding:'`, and `Refs:`
-  lines with `git log -1 --format='%B' <sha> | grep -c '^Refs: '`. There are two
+  lines with `git log -1 --format='%B' <sha> | grep -c '^Refs: '`, expecting the
+  count of lines under the PR body's `## Refs` heading, not the branch count,
+  where commits repeat them. There are two
   ways to get a wrong number here and both of them read as success:
   - **Omit the `-1` and you have counted the whole reachable history.** The
     `Review-Finding:` key over `75fe9b4f` gives 27 with `-1` and 869 without;
