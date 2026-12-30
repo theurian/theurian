@@ -391,7 +391,10 @@ does not fire on — is [#724](https://github.com/theurian/theurian/issues/724).
   comparison above, and enters the served findings corpus as a finding whose
   text is half a sentence. This file's own introducing branch produced one and
   had to rewrite the commit to remove it. Keep the token off column 0 anywhere
-  it is not a real trailer.
+  it is not a real trailer. Grep for `^Refs: ` too: prose wrapped to a column-0
+  `Refs: ` whose remainder is exactly one valid item id is collected as edges to
+  that id, one per changed path, whether or not the item exists (ADR-0040
+  decision 3(b)); any other remainder is only counted as refused.
 - After any history rewrite, re-check **both** trailers on every commit — the
   signature and the `Signed-off-by`. `git commit --amend -F <file>` replaces the
   whole message, so a sign-off that `-s` had added is gone unless `-s` is passed
