@@ -232,6 +232,14 @@ The pre-check has four stages, in this order:
 > and asserts two calls, the first with the proposal and the second without
 > it; `::test_the_spy_sees_a_failing_landed_replay_too` makes the second call
 > raise and asserts a non-zero exit carrying the raised words.
+>
+> > **Amended 2026-12-30, by [ADR-0041](0041-the-status-transition-graph-enforced-at-apply.md)'s
+> > implementation (#272).** Of the moves stage 6 guards against, `migrate
+> > apply` refuses the `rejected` face: a later write that would undo a
+> > rejection is refused, `migrate apply` exiting 4 and `migrate validate`
+> > naming it in `permissiveMovesUnavailable`
+> > (`test_permissive_move_report.py::test_a_rejection_that_a_later_write_would_undo_is_refused_instead_of_reported`).
+> > The rest it still only reports.
 
 **Stages 3 and 4 overlap, deliberately, and the stage list should not be read
 as a partition.** `MigrationEngine.apply` calls `refuse_unenforceable_scope`,

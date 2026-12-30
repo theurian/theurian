@@ -3,9 +3,11 @@
 The accept floors compare at accept time, so a withdrawal merged after an accept
 but sorting before it replays first and is then undone by the accepted upsert's
 ``status`` / ``sensitivity``. Refusing that would stop histories that already
-apply, so the engine reports it instead and no exit code moves. A field is
-reported when an upsert itself loosened it and the upsert's migration, at its
-end, left it looser than the migration found it. A migration is reported as
+apply, so the engine reports it instead and no exit code moves, but for a
+withdrawal to ``rejected``: the write that would undo it raises
+``StatusTransitionError`` instead (ADR-0041). A field is reported when an upsert
+itself loosened it and the upsert's migration, at its end, left it looser than
+the migration found it. A migration is reported as
 ``reorders`` when the field's largest-id writer before the migration has a larger id than
 the migration's own, the migration found the field at or above the level that writer left,
 and its end leaves it below that level, whatever operation wrote it.

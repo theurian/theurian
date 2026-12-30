@@ -7,8 +7,8 @@ item back in the served set, with no reviewer asked to readmit it.
 The floor compares effective post-state, never document keys: for an item the
 landed set holds, the status after replaying the landed set alone must not be
 non-surfaceable while the status after replaying landed plus proposal is
-surfaceable. Readmission is a hand-authored ``restoreItem`` migration. Moving
-between surfaceable statuses (``proposed`` or ``draft`` to ``approved``) stays
+surfaceable. The readmission the remedies name is a hand-authored ``restoreItem``
+migration. Moving between surfaceable statuses (``proposed`` or ``draft`` to ``approved``) stays
 allowed: the merge of the proposal is the approval.
 
 ``rejected`` is the exception: no migration moves an item out of it (ADR-0041),

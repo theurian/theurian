@@ -3,9 +3,9 @@
 The draft-side refusal and the accept status floor made three older remedies
 false for a retired item: each routes the reader to ``theurian propose`` or to
 an ``expectedRevision`` edit, and the command that follows refuses a retired
-item. For a deprecated or superseded item the only route back is a hand-authored ``restoreItem``
-migration, so each remedy here must name it and must not name the step that is
-refused.
+item. For a deprecated or superseded item the route back the remedies name is a
+hand-authored ``restoreItem`` migration, so each remedy here must name it and
+must not name the step that is refused.
 
 The three faces, one test each. RED before the fix, GREEN after: the combined
 refusal for a confidential and deprecated create-only item; the CLI's
