@@ -242,8 +242,8 @@ def test_the_state_hash_reads_no_git() -> None:
 
 
 def test_the_migration_engine_version_has_not_been_bumped() -> None:
-    """Decision 5 rejects the bump: it would invalidate every state built from an acyclic set."""
-    assert MIGRATION_ENGINE_VERSION == 1
+    """ADR-0040 decision 5 took no bump; ADR-0041 decision 4's bump moved it to 2."""
+    assert MIGRATION_ENGINE_VERSION == 2
 
 
 _CALL_KEY: Final = re.compile(r"\.must_be_acyclic([^a-z_]|$)")
