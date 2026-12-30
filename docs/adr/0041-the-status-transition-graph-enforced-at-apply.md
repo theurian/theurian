@@ -59,15 +59,18 @@ D1b in the Phase D plan, lands after the core-v0.7.0 tag and closes #272
 > no knowledge content" needs that restart.
 >
 > **Decisions 3 and 4's cure.** They name amending or rewriting the history as
-> the cure, and the wedge as lasting until then. Once an earlier build applied
-> the refused migration, an edit alone is refused: it trips the
-> applied-migration checksum guard. The remedy `StatusTransitionError` carries
-> adds deleting `.theurian/state/` after the edit and running
-> `theurian migrate apply`, which rebuilds the state, and the wedge lasts until
-> that cure.
-> `test_status_transition_refusal.py::test_a_refused_migration_an_earlier_build_applied_is_cured_by_the_edit_and_a_state_rebuild`
-> runs it: the edit alone exits 4 naming the checksum, and after the deletion
-> the apply exits 0 with the item `rejected`.
+> the cure, and the wedge as lasting until then. Where the refused migration
+> was already applied, by an earlier build or by this one before a rejection
+> sorting ahead of it was merged (T-29 residual 1), an edit alone trips the
+> applied-migration checksum guard and a removal alone the missing-file guard.
+> The remedy `StatusTransitionError` carries adds deleting `.theurian/state/`
+> after either and running `theurian migrate apply`, which rebuilds the state,
+> and the wedge lasts until that cure.
+> `test_status_transition_refusal.py::test_a_refused_migration_that_was_applied_is_cured_by_the_remedy_and_a_state_rebuild`
+> runs an in-place `upsertRevision` both ways, the earlier build as engine
+> version 1 with the check off, and each cure: the apply exits 4 with that
+> remedy, the cure alone exits 4 with `checksum` or `no longer present` in its
+> error, and after the deletion the apply exits 0 with the item `rejected`.
 
 **Source facts were read at `origin/main` `724c2e7a`**, whose
 `packages/theurian-core/src/` and `.theurian/` equal `e11ece59`'s
