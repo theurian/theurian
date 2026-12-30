@@ -10,6 +10,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 from typing import Final
 
@@ -33,14 +34,17 @@ from theurian.domain.state import state_inputs_from
 pytestmark = pytest.mark.integration
 
 _REMEDY: Final = (
-    "No later migration cures this: change the refused migration so it moves no item out of "
-    "`rejected`. If that migration was already applied, by an earlier build, editing it also "
-    "trips the applied-migration checksum guard -- delete `.theurian/state/` after the edit and "
-    "run `theurian migrate apply`, which rebuilds canonical state from the corrected migrations "
-    "(FR-K4)."
+    "No later migration cures this: edit the refused migration so it moves no item out of "
+    "`rejected`, or remove it if that move is all it does. If that migration was already applied, "
+    "the edit or the removal also trips an applied-migration guard -- delete `.theurian/state/` "
+    "after it and run `theurian migrate apply`, which rebuilds canonical state from the corrected "
+    "migrations (FR-K4)."
 )
 
 _IN_PLACE_BODY: Final = "in-place.md"
+
+#: Sorts after the root migration and before ``SORTS_BEFORE_A_DRAFT``.
+_MERGED_LATER: Final = "01K1AAAAAB01234567890ABCDE"
 
 
 def _migration(operation: str) -> str:
@@ -93,11 +97,11 @@ def _served(root: Path) -> tuple[bytes, bytes]:
 
 
 def _rejected_then(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, migration: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, migration: str, status: str = "rejected"
 ) -> LabelledProject:
-    """An applied project whose item is ``rejected``, plus one unapplied migration."""
-    project = labelled_project(tmp_path, monkeypatch, sensitivity="internal", status="rejected")
-    assert item_row(project.root, ITEM_ID)["status"] == "rejected"
+    """An applied project whose item is ``status``, plus one unapplied migration."""
+    project = labelled_project(tmp_path, monkeypatch, sensitivity="internal", status=status)
+    assert item_row(project.root, ITEM_ID)["status"] == status
     (project.root / f".theurian/knowledge/architecture/{_IN_PLACE_BODY}").write_text(BODY)
     (project.root / f".theurian/migrations/{SORTS_BEFORE_A_DRAFT}-hand.yaml").write_text(migration)
     return project
@@ -147,30 +151,55 @@ def test_editing_an_unapplied_refused_migration_as_the_remedy_says_lets_apply_th
     assert item_row(project.root, ITEM_ID)["status"] == "rejected"
 
 
-def test_a_refused_migration_an_earlier_build_applied_is_cured_by_the_edit_and_a_state_rebuild(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The edit alone trips FR-K5's checksum guard, so a remedy stopping there dead-ends.
+def _remove(project: LabelledProject) -> None:
+    (project.root / f".theurian/migrations/{SORTS_BEFORE_A_DRAFT}-hand.yaml").unlink()
 
-    The earlier build is engine version 1 with the terminal check off.
+
+@pytest.mark.parametrize(
+    ("cure", "guard"),
+    [(_stop_moving_out_of_rejected, "checksum"), (_remove, "no longer present")],
+    ids=["edit", "remove"],
+)
+@pytest.mark.parametrize("earlier_build", [True, False], ids=["earlier-build", "race"])
+def test_a_refused_migration_that_was_applied_is_cured_by_the_remedy_and_a_state_rebuild(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    earlier_build: bool,
+    cure: Callable[[LabelledProject], None],
+    guard: str,
+) -> None:
+    """Either cure alone trips an applied-migration guard, so a remedy stopping there dead-ends.
+
+    The earlier build is engine version 1 with the terminal check off. In the race,
+    this build applies the move, then a rejection that sorts before it is merged.
     """
-    with monkeypatch.context() as earlier:
-        earlier.setattr(
-            "theurian.application.project_service.state_inputs_from",
-            lambda *a, **k: dataclasses.replace(state_inputs_from(*a, **k), engine_version=1),
+    if earlier_build:
+        with monkeypatch.context() as earlier:
+            earlier.setattr(
+                "theurian.application.project_service.state_inputs_from",
+                lambda *a, **k: dataclasses.replace(state_inputs_from(*a, **k), engine_version=1),
+            )
+            earlier.setattr(
+                "theurian.application.migration_engine._refuse_leaving_terminal", lambda *_: None
+            )
+            project = _rejected_then(tmp_path, monkeypatch, _IN_PLACE_APPROVAL_MIGRATION)
+            cli_ok("migrate", "apply")
+    else:
+        project = _rejected_then(
+            tmp_path, monkeypatch, _IN_PLACE_APPROVAL_MIGRATION, status="approved"
         )
-        earlier.setattr(
-            "theurian.application.migration_engine._refuse_leaving_terminal", lambda *_: None
-        )
-        project = _rejected_then(tmp_path, monkeypatch, _IN_PLACE_APPROVAL_MIGRATION)
         cli_ok("migrate", "apply")
+        rejection = _IN_PLACE_APPROVAL_MIGRATION.replace(SORTS_BEFORE_A_DRAFT, _MERGED_LATER)
+        (project.root / f".theurian/migrations/{_MERGED_LATER}-hand.yaml").write_text(
+            rejection.replace("status: approved", "status: rejected")
+        )
     assert item_row(project.root, ITEM_ID)["status"] == "approved"
 
     code, payload = cli("migrate", "apply")
     assert (code, payload.get("remedy")) == (4, _REMEDY), payload
-    _stop_moving_out_of_rejected(project)
+    cure(project)
     code, payload = cli("migrate", "apply")
-    assert code == 4 and "checksum" in str(payload.get("error")), payload
+    assert code == 4 and guard in str(payload.get("error")), payload
 
     shutil.rmtree(project.root / ".theurian/state")
     cli_ok("migrate", "apply")
