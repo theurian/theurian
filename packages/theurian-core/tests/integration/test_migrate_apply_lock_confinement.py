@@ -68,6 +68,7 @@ from typer.testing import CliRunner
 from theurian.application.project_service import BuildProvenance, ProjectPaths
 from theurian.application.project_service import write_active_state as real_write_active_state
 from theurian.cli.main import app
+from theurian.domain.migration import MIGRATION_ENGINE_VERSION
 from theurian.domain.ports import Clock
 from theurian.domain.state import ActiveState, StateHash
 from theurian.infrastructure.sqlite.connection import LOCK_OPEN_FLAGS
@@ -880,7 +881,7 @@ def test_a_refused_write_lock_gives_its_descriptor_back(tmp_path: Path) -> None:
     reader = os.open(lock, os.O_RDONLY | os.O_NONBLOCK)
     database = tmp_path / "state" / "theurian-state-abc.sqlite"
     database.parent.mkdir(parents=True)
-    real_create_database(database, "a" * 64, 1)
+    real_create_database(database, "a" * 64, MIGRATION_ENGINE_VERSION)
     try:
         before = _open_descriptors()
         for _ in range(50):

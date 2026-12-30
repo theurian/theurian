@@ -39,6 +39,7 @@ from theurian.domain.knowledge import (
     RevisionMetadata,
     SourceAnchor,
 )
+from theurian.domain.migration import MIGRATION_ENGINE_VERSION
 from theurian.domain.project import Project
 from theurian.domain.values import MARKDOWN, ValidityPeriod
 from theurian.infrastructure.sqlite.connection import (
@@ -125,7 +126,7 @@ def lock(tmp_path: Path) -> Path:
 def database(tmp_path: Path, lock: Path) -> Path:
     """A state database holding exactly one item, written the way `migrate apply` does."""
     path = tmp_path / "state" / "theurian-state-snapshot.sqlite"
-    create_database(path, state_hash="a" * 64, engine_version=1)
+    create_database(path, state_hash="a" * 64, engine_version=MIGRATION_ENGINE_VERSION)
     with write_transaction(path, lock) as connection:
         writer = SqliteWriter(connection)
         writer.register_project(_project())

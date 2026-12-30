@@ -45,7 +45,12 @@ from theurian.domain.knowledge import (
     RevisionMetadata,
     SourceAnchor,
 )
-from theurian.domain.migration import AddRelation, Migration, MigrationSet
+from theurian.domain.migration import (
+    MIGRATION_ENGINE_VERSION,
+    AddRelation,
+    Migration,
+    MigrationSet,
+)
 from theurian.domain.project import Project
 from theurian.domain.specification import TraceabilityEdge, TraceNode
 from theurian.domain.values import MARKDOWN, ContentHash, ValidityPeriod
@@ -97,7 +102,7 @@ ANCHOR = SourceAnchor(
 @pytest.fixture
 def database(tmp_path: Path) -> Path:
     path = tmp_path / "state" / "theurian-state-abc123.sqlite"
-    create_database(path, state_hash="a" * 64, engine_version=1)
+    create_database(path, state_hash="a" * 64, engine_version=MIGRATION_ENGINE_VERSION)
     return path
 
 
@@ -890,7 +895,7 @@ def test_a_state_database_written_at_version_one_is_refused(database: Path) -> N
 def test_creating_over_an_existing_database_is_refused(database: Path) -> None:
     """Overwriting would discard a state another process may be reading."""
     with pytest.raises(FileExistsError):
-        create_database(database, state_hash="b" * 64, engine_version=1)
+        create_database(database, state_hash="b" * 64, engine_version=MIGRATION_ENGINE_VERSION)
 
 
 def test_a_read_connection_cannot_write(database: Path) -> None:
@@ -950,7 +955,7 @@ def test_a_state_database_written_at_version_four_is_refused(database: Path) -> 
 
 
 def _apply(database: Path, lock: Path, migrations: MigrationSet) -> None:
-    create_database(database, state_hash="b" * 64, engine_version=1)
+    create_database(database, state_hash="b" * 64, engine_version=MIGRATION_ENGINE_VERSION)
     with write_transaction(database, lock) as connection:
         writer = SqliteWriter(connection)
         writer.register_project(_project())
@@ -1060,7 +1065,7 @@ def test_an_alias_another_project_stores_closes_no_cycle_in_this_one(
 ) -> None:
     """`_LOOP`'s two rows, one in each of two projects sharing the store."""
     database, other = tmp_path / "s.sqlite", ProjectId("other")
-    create_database(database, state_hash="b" * 64, engine_version=1)
+    create_database(database, state_hash="b" * 64, engine_version=MIGRATION_ENGINE_VERSION)
 
     for project_id, step in ((other, "alias x a"), (PROJECT, "sup a x")):
         with write_transaction(database, lock) as connection:

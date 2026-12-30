@@ -140,6 +140,7 @@ from theurian.domain.knowledge import (
     RevisionMetadata,
     SourceAnchor,
 )
+from theurian.domain.migration import MIGRATION_ENGINE_VERSION
 from theurian.domain.project import Project
 from theurian.domain.ranking import RetrieverPage
 from theurian.domain.values import MARKDOWN, ValidityPeriod
@@ -453,7 +454,7 @@ def _build_corpus(root: Path, *, visible: int, withheld: int) -> Corpus:
     paths.state.mkdir(parents=True, exist_ok=True)
     paths.runtime.mkdir(parents=True, exist_ok=True)
     database = paths.state / "state.sqlite3"
-    create_database(database, state_hash=STATE_HASH, engine_version=1)
+    create_database(database, state_hash=STATE_HASH, engine_version=MIGRATION_ENGINE_VERSION)
 
     withheld_documents, visible_documents = _documents(visible, withheld)
 

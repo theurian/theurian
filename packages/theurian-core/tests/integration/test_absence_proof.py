@@ -334,6 +334,7 @@ from theurian.domain.knowledge import (
     RevisionMetadata,
     SourceAnchor,
 )
+from theurian.domain.migration import MIGRATION_ENGINE_VERSION
 from theurian.domain.project import Project
 from theurian.domain.state import ActiveState, StateHash
 from theurian.domain.values import MARKDOWN, ContentHash, ValidityPeriod
@@ -1050,7 +1051,7 @@ def _build_project(  # noqa: PLR0913 - one per axis a generated shape varies
     paths.state.mkdir(parents=True, exist_ok=True)
     paths.runtime.mkdir(parents=True, exist_ok=True)
     database = paths.database_for(STATE_NOW)
-    create_database(database, state_hash=str(STATE_NOW), engine_version=1)
+    create_database(database, state_hash=str(STATE_NOW), engine_version=MIGRATION_ENGINE_VERSION)
 
     with write_transaction(database, paths.write_lock) as connection:
         writer = SqliteWriter(connection)

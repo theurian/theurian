@@ -54,6 +54,7 @@ from theurian.domain.knowledge import (
     RevisionMetadata,
     SourceAnchor,
 )
+from theurian.domain.migration import MIGRATION_ENGINE_VERSION
 from theurian.domain.project import Project
 from theurian.domain.specification import TraceabilityEdge, TraceNode
 from theurian.domain.values import MARKDOWN, ValidityPeriod
@@ -676,7 +677,7 @@ ELSEWHERE: Final = "architecture.elsewhere"
 def two_projects(tmp_path: Path) -> Path:
     """`alpha` holds an edge naming `ELSEWHERE`; only `beta` holds that item."""
     database = tmp_path / "state.sqlite"
-    create_database(database, state_hash="a" * 64, engine_version=1)
+    create_database(database, state_hash="a" * 64, engine_version=MIGRATION_ENGINE_VERSION)
     revision = KnowledgeRevision.create(
         revision_id=RevisionId("01K1REV00101234567890ABCDE"),
         item_id=ItemId(ELSEWHERE),

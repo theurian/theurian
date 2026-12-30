@@ -111,6 +111,7 @@ from theurian.domain.knowledge import (
     SourceAnchor,
     served_content_hash,
 )
+from theurian.domain.migration import MIGRATION_ENGINE_VERSION
 from theurian.domain.project import Project
 from theurian.domain.ranking import Ranked
 from theurian.domain.specification import TraceabilityEdge, TraceNode
@@ -278,7 +279,7 @@ def _database(tmp_path: Path, *, withheld_status: KnowledgeStatus) -> Path:
     withdraw-after-build shape.
     """
     database = tmp_path / "state.sqlite3"
-    create_database(database, state_hash=STATE_HASH, engine_version=1)
+    create_database(database, state_hash=STATE_HASH, engine_version=MIGRATION_ENGINE_VERSION)
     with write_transaction(database, tmp_path / "write.lock") as connection:
         writer = SqliteWriter(connection)
         writer.register_project(
@@ -461,7 +462,7 @@ def _registered_project(root: Path, *, withheld_status: KnowledgeStatus) -> Proj
     paths.runtime.mkdir(parents=True, exist_ok=True)
 
     database = paths.database_for(STATE)
-    create_database(database, state_hash=str(STATE), engine_version=1)
+    create_database(database, state_hash=str(STATE), engine_version=MIGRATION_ENGINE_VERSION)
     with write_transaction(database, paths.write_lock) as connection:
         writer = SqliteWriter(connection)
         writer.register_project(

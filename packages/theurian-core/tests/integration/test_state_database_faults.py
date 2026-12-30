@@ -36,6 +36,7 @@ from typer.testing import CliRunner
 
 from theurian.cli.commands import STATE_REBUILD_REMEDY
 from theurian.cli.main import app
+from theurian.domain.migration import MIGRATION_ENGINE_VERSION
 from theurian.infrastructure.sqlite.connection import StateDatabaseUnreadableError
 
 pytestmark = pytest.mark.integration
@@ -637,7 +638,7 @@ def test_a_uri_hostile_project_name_opens_its_own_database_and_creates_nothing(
     project = home / name
     project.mkdir()
     database = project / "theurian-state-abc123.sqlite"
-    create_database(database, state_hash="a" * 64, engine_version=1)
+    create_database(database, state_hash="a" * 64, engine_version=MIGRATION_ENGINE_VERSION)
     before = sorted(entry.name for entry in home.iterdir())
 
     connection = open_read_connection(database)
