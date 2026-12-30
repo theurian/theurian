@@ -10,7 +10,6 @@ from __future__ import annotations
 import dataclasses
 import json
 import shutil
-import sqlite3
 from pathlib import Path
 from typing import Final
 
@@ -93,16 +92,6 @@ def _served(root: Path) -> tuple[bytes, bytes]:
     return pointer, (state / json.loads(pointer)["databaseFilename"]).read_bytes()
 
 
-def _set_engine(root: Path, engine: int) -> None:
-    """The version the served database records, which its opener checks."""
-    state = root / ".theurian/state"
-    active = json.loads((state / "active.json").read_text())
-    connection = sqlite3.connect(state / active["databaseFilename"])
-    with connection:
-        connection.execute("UPDATE schema_metadata SET engine_version = ?", (engine,))
-    connection.close()
-
-
 def _rejected_then(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, migration: str
 ) -> LabelledProject:
@@ -175,7 +164,6 @@ def test_a_refused_migration_an_earlier_build_applied_is_cured_by_the_edit_and_a
         )
         project = _rejected_then(tmp_path, monkeypatch, _IN_PLACE_APPROVAL_MIGRATION)
         cli_ok("migrate", "apply")
-    _set_engine(project.root, 1)
     assert item_row(project.root, ITEM_ID)["status"] == "approved"
 
     code, payload = cli("migrate", "apply")
