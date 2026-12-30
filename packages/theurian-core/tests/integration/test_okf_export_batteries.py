@@ -84,6 +84,7 @@ from theurian.domain.knowledge import (
     RevisionMetadata,
     SourceAnchor,
 )
+from theurian.domain.migration import MIGRATION_ENGINE_VERSION
 from theurian.domain.project import Project
 from theurian.domain.values import (
     MARKDOWN,
@@ -297,7 +298,9 @@ def corpus(
     """A state database holding ``rows``, ``edges`` and ``aliases``, written the real way."""
     database = directory / "state" / "theurian-state-okf.sqlite"
     lock = directory / "runtime" / "write.lock"
-    create_database(database, state_hash=state_hash_of(rows), engine_version=1)
+    create_database(
+        database, state_hash=state_hash_of(rows), engine_version=MIGRATION_ENGINE_VERSION
+    )
     with write_transaction(database, lock) as connection:
         writer = SqliteWriter(connection)
         writer.register_project(_project())

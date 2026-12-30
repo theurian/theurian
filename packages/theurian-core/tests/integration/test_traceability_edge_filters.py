@@ -19,6 +19,7 @@ import pytest
 from theurian.domain.context import RequestContext
 from theurian.domain.enums import RelationType, TraceNodeType
 from theurian.domain.identifiers import EdgeId, ProjectId
+from theurian.domain.migration import MIGRATION_ENGINE_VERSION
 from theurian.domain.project import Project
 from theurian.domain.specification import TraceabilityEdge, TraceNode
 from theurian.infrastructure.sqlite.connection import create_database, write_transaction
@@ -34,7 +35,7 @@ NOW = datetime(2026, 8, 2, 12, 0, tzinfo=UTC)
 @pytest.fixture
 def database(tmp_path: Path) -> Path:
     path = tmp_path / "state" / "theurian-state-abc123.sqlite"
-    create_database(path, state_hash="a" * 64, engine_version=1)
+    create_database(path, state_hash="a" * 64, engine_version=MIGRATION_ENGINE_VERSION)
     return path
 
 

@@ -44,6 +44,7 @@ from theurian.domain.knowledge import (
     RevisionMetadata,
     SourceAnchor,
 )
+from theurian.domain.migration import MIGRATION_ENGINE_VERSION
 from theurian.domain.project import Project
 from theurian.domain.values import MARKDOWN, ValidityPeriod
 from theurian.infrastructure.sqlite.connection import create_database, write_transaction
@@ -110,7 +111,7 @@ def writer(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Migration
         return
 
     database = tmp_path / "state" / "theurian-state-abc123.sqlite"
-    create_database(database, state_hash="a" * 64, engine_version=1)
+    create_database(database, state_hash="a" * 64, engine_version=MIGRATION_ENGINE_VERSION)
     lock = tmp_path / "runtime" / "write.lock"
     with write_transaction(database, lock) as connection:
         real = SqliteWriter(connection)
