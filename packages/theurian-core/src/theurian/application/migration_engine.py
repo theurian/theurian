@@ -27,6 +27,7 @@ from theurian.application.migration_body_guards import refuse_duplicate_content_
 from theurian.application.migration_relation_guards import refuse_relation_cycles
 from theurian.application.permissive_moves import LabelWriters, Overwrite, PermissiveMove
 from theurian.domain.enums import (
+    TERMINAL_STATUSES,
     KnowledgeStatus,
     RelationType,
     Sensitivity,
@@ -39,6 +40,7 @@ from theurian.domain.errors import (
     MigrationHistoryMissingError,
     RevisionConflictError,
     ScopeViolation,
+    StatusTransitionError,
     UnenforceableScopeError,
 )
 from theurian.domain.identifiers import ItemId, MigrationId, ProjectId, RevisionId, SpecId
@@ -515,7 +517,7 @@ class MigrationEngine:
                 labels.upserted(migration.migration_id, prior, landed)
             case DeprecateItem():
                 prior, landed = self._set_status(
-                    writer, project_id, operation.item_id, KnowledgeStatus.DEPRECATED
+                    writer, project_id, migration, operation, KnowledgeStatus.DEPRECATED
                 )
                 labels.wrote(migration.migration_id, operation, prior=prior, landed=landed)
                 if operation.superseded_by is not None:
@@ -531,7 +533,7 @@ class MigrationEngine:
                     )
             case RestoreItem():
                 prior, landed = self._set_status(
-                    writer, project_id, operation.item_id, KnowledgeStatus.APPROVED
+                    writer, project_id, migration, operation, KnowledgeStatus.APPROVED
                 )
                 labels.wrote(migration.migration_id, operation, prior=prior, landed=landed)
             case AddRelation():
@@ -694,6 +696,8 @@ class MigrationEngine:
                 validity=ValidityPeriod(valid_from=valid_from),
             )
         landed = item.with_revision(revision)
+        if prior is not None:
+            _refuse_leaving_terminal(migration, operation, prior, landed)
         writer.put_item(landed)
         return prior, landed
 
@@ -722,14 +726,16 @@ class MigrationEngine:
         self,
         writer: MigrationWriter,
         project_id: ProjectId,
-        item_id: ItemId,
+        migration: Migration,
+        operation: DeprecateItem | RestoreItem,
         status: KnowledgeStatus,
     ) -> tuple[KnowledgeItem, KnowledgeItem]:
         """Set ``status``; return the item as it was before, and as it is now."""
-        item = writer.get_item(project_id, item_id)
+        item = writer.get_item(project_id, operation.item_id)
         if item is None:
-            raise MigrationError(f"Cannot change the status of unknown item {item_id}")
+            raise MigrationError(f"Cannot change the status of unknown item {operation.item_id}")
         landed = item.with_status(status)
+        _refuse_leaving_terminal(migration, operation, item, landed)
         writer.put_item(landed)
         return item, landed
 
@@ -769,6 +775,15 @@ class MigrationEngine:
                 source_uri=operation.source_uri,
                 validity=ValidityPeriod(valid_from=self._clock.now()),
             )
+        )
+
+
+def _refuse_leaving_terminal(
+    migration: Migration, operation: Operation, prior: KnowledgeItem, landed: KnowledgeItem
+) -> None:
+    if prior.status in TERMINAL_STATUSES and landed.status is not prior.status:
+        raise StatusTransitionError(
+            migration.migration_id, prior.item_id, prior.status, landed.status, operation.kind
         )
 
 

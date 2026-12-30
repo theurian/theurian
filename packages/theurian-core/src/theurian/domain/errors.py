@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Literal, NamedTuple
 from theurian.domain.enums import INVERSE_RELATIONS
 
 if TYPE_CHECKING:
-    from theurian.domain.enums import RelationType
+    from theurian.domain.enums import KnowledgeStatus, RelationType
     from theurian.domain.identifiers import ItemId, MigrationId, ProjectId, RevisionId
 
 
@@ -71,6 +71,32 @@ class RevisionConflictError(DomainError):
 
 class MigrationError(TheurianError):
     """A knowledge migration could not be validated or applied."""
+
+
+class StatusTransitionError(MigrationError):
+    """An operation would move an item out of a terminal status (ADR-0041 decision 1)."""
+
+    def __init__(
+        self,
+        migration_id: MigrationId,
+        item_id: ItemId,
+        prior: KnowledgeStatus,
+        new: KnowledgeStatus,
+        operation: str,
+    ) -> None:
+        self.migration_id = migration_id
+        self.item_id = item_id
+        self.prior = prior
+        self.new = new
+        self.operation = operation
+        super().__init__(
+            f"Migration `{migration_id}`: `{operation}` would move `{item_id}` "
+            f"from `{prior}` to `{new}`, and no status move leaves `{prior}`."
+        )
+        self.remedy = (
+            "No later migration cures this: change the refused migration, or, once it has "
+            "landed, amend or rewrite the migration history."
+        )
 
 
 class MigrationChecksumMismatchError(MigrationError):

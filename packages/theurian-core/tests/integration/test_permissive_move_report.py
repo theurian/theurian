@@ -528,7 +528,6 @@ def test_a_declassification_is_not_a_withdrawal_so_a_further_lowering_is_reporte
 
 #: (status, sensitivity) the in-place upsert states; the field, before and after the race row.
 _IN_PLACE_WITHDRAWALS: Final = [
-    ("rejected", "internal", "status", "rejected", "approved"),
     ("superseded", "internal", "status", "superseded", "approved"),
     ("deprecated", "internal", "status", "deprecated", "approved"),
     ("approved", "confidential", "sensitivity", "confidential", "internal"),
@@ -538,7 +537,7 @@ _IN_PLACE_WITHDRAWALS: Final = [
 @pytest.mark.parametrize(
     "case",
     _IN_PLACE_WITHDRAWALS,
-    ids=["rejected", "superseded", "deprecated-by-upsert", "sensitivity-raised-by-upsert"],
+    ids=["superseded", "deprecated-by-upsert", "sensitivity-raised-by-upsert"],
 )
 def test_an_in_place_withdrawal_by_upsert_is_what_an_accepted_update_is_reported_undoing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: tuple[str, str, str, str, str]
@@ -646,9 +645,8 @@ def _in_place(status: str) -> str:
 #: (first withdrawal, second write between retired statuses, the status the update finds,
 #: whether both are one migration). The second write changes the value, not surfaceability.
 _RETIRED_BETWEEN_RETIRED: Final = [
-    (_DEPRECATE.format(item=ITEM_ID), _in_place("rejected"), "rejected", False),
     (_DEPRECATE.format(item=ITEM_ID), _in_place("superseded"), "superseded", False),
-    (_in_place("rejected"), _DEPRECATE.format(item=ITEM_ID), "deprecated", False),
+    (_in_place("superseded"), _DEPRECATE.format(item=ITEM_ID), "deprecated", False),
     (_DEPRECATE.format(item=ITEM_ID), _in_place("superseded"), "superseded", True),
 ]
 
@@ -657,9 +655,8 @@ _RETIRED_BETWEEN_RETIRED: Final = [
     "case",
     _RETIRED_BETWEEN_RETIRED,
     ids=[
-        "deprecate-then-reject",
         "deprecate-then-supersede",
-        "reject-then-deprecate",
+        "supersede-then-deprecate",
         "deprecate-then-supersede-in-one-migration",
     ],
 )
@@ -673,8 +670,6 @@ def test_a_retired_to_retired_write_does_not_displace_the_withdrawal_an_update_i
     The report and the accept floors judge a withdrawal by surfaceability. Recording
     the second write as the field's writer filed the readmitting update ``lowers``
     and named a restatement where the first write is the reviewed withdrawal.
-    ``reject-then-deprecate`` read ``undoes`` under the operation-typed rule that preceded
-    the effect rule, so it is the regression face.
     """
     first, second, found, one_migration = case
     project, drafted = _accepted_update(tmp_path, monkeypatch)
@@ -702,6 +697,46 @@ def test_a_retired_to_retired_write_does_not_displace_the_withdrawal_an_update_i
     assert applied is not None
     assert _rows(validated) == expected
     assert _rows(applied) == expected
+
+
+#: (first write, second write or none, the new status refused, the refused hand migration or None)
+_LEAVING_REJECTED: Final = [
+    (_in_place("rejected"), None, "`approved`", None),
+    (_DEPRECATE.format(item=ITEM_ID), _in_place("rejected"), "`approved`", None),
+    (_in_place("rejected"), _DEPRECATE.format(item=ITEM_ID), "`deprecated`", _HAND_MIGRATION),
+]
+
+
+@pytest.mark.parametrize(
+    "case",
+    _LEAVING_REJECTED,
+    ids=["rejected-in-place", "deprecate-then-reject", "reject-then-deprecate"],
+)
+def test_a_rejection_that_a_later_write_would_undo_is_refused_instead_of_reported(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    case: tuple[str, str | None, str, str | None],
+) -> None:
+    """``rejected`` is terminal, so there is no move to report (ADR-0041 decision 1).
+
+    The refused write is the accepted update's own unless an earlier one already
+    leaves ``rejected``.
+    """
+    first, second, new, refused_at = case
+    project, drafted = _accepted_update(tmp_path, monkeypatch)
+    _write_migration(project, SORTS_BEFORE_A_DRAFT, _migration(SORTS_BEFORE_A_DRAFT, first))
+    if second is not None:
+        _write_migration(project, _HAND_MIGRATION, _migration(_HAND_MIGRATION, second))
+    named = (refused_at or drafted["migrationId"], "`rejected`", new)
+
+    validated = cli_ok("migrate", "validate")
+    code, applied = cli("migrate", "apply")
+
+    unavailable = str(validated.get("permissiveMovesUnavailable"))
+    assert validated["valid"] is True and validated["permissiveMoves"] is None, validated
+    assert [token for token in named if token not in unavailable] == [], validated
+    assert code == 4, applied
+    assert [token for token in named if token not in str(applied.get("error"))] == [], applied
 
 
 def test_a_create_item_is_never_a_withdrawal_so_a_later_lowering_is_reported_as_lowers(
