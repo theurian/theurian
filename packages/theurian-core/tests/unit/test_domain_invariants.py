@@ -363,6 +363,20 @@ def test_evidence_confidence_is_bounded(confidence: float) -> None:
         )
 
 
+def test_evidence_confidence_accepts_its_inclusive_lower_bound() -> None:
+    """The migration schema's minimum 0 and the database CHECK both accept 0.0 (#1332)."""
+    evidence = KnowledgeEvidence(
+        item_id=ITEM,
+        project_id=PROJECT,
+        anchor=ANCHOR,
+        description="Derived from PR #431",
+        confidence=0.0,
+        created_at=NOW,
+    )
+
+    assert evidence.confidence == 0.0
+
+
 # -- Source anchors --------------------------------------------------------
 
 
