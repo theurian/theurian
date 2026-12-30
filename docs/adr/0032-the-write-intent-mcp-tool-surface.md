@@ -1750,8 +1750,13 @@ that admits `restoreItem` has to bring three things with it:
 > from every status but `rejected`, and `deprecateItem` then `restoreItem`
 > routes around it. Item 3's apply-time seat is filled; item 1 stays the
 > tool-side precondition, and `restoreItem` stays out of `generateMigrationDraft`.
-> The GHSA-v2qg-23fc-7fqp amendment's *Decided: a report, not a refusal* holds
-> but for a withdrawal to `rejected` that a later write would undo: that write
+> Where the GHSA-v2qg-23fc-7fqp amendment gives readmission one path, it is the
+> one the remedies name: a hand-written in-place `upsertRevision` restating `approved`
+> readmits a deprecated or superseded item too
+> (`test_migration_engine.py::test_an_upsert_moves_an_item_between_any_two_statuses_except_out_of_rejected`),
+> and a hand-written migration runs no floor.
+> The GHSA-v2qg-23fc-7fqp amendment's *Decided: a report, not a refusal* and
+> *Known cost* hold but for a withdrawal to `rejected` that a later write would undo: that write
 > is refused, `migrate apply` exiting 4 and `migrate validate` naming it in
 > `permissiveMovesUnavailable`
 > (`test_permissive_move_report.py::test_a_rejection_that_a_later_write_would_undo_is_refused_instead_of_reported`).

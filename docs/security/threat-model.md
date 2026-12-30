@@ -8004,8 +8004,8 @@ another module is named:
    (`_refuse_a_lower_sensitivity`) in a constant that names no level, with the
    one declassification path as its remedy: a hand-authored
    `changeSensitivity`. A retired item is refused (`_refuse_a_retired_item`) in
-   a constant that names no status, with the one readmission path for a
-   deprecated or superseded item: a hand-authored `restoreItem` (a `rejected`
+   a constant that names no status, with the readmission its remedy names for
+   a deprecated or superseded item: a hand-authored `restoreItem` (a `rejected`
    item has none, ADR-0041). Only the CLI's and the import's lookups return a
    retired item; over MCP it is answered as an absent id, and the `accept`
    floors are what refuse its draft. `theurian okf import` records that refusal
@@ -8226,7 +8226,8 @@ it there.
 **A known cost, not a residual of the fix.** There is no way to acknowledge a
 row. A history that already holds a reported upsert, the original defect's
 victims included, is reported on every `migrate validate` and every
-`migrate apply` that replays it.
+`migrate apply` that replays it; one whose upsert moves an item out of
+`rejected` is refused instead (ADR-0041).
 
 **Outside the class.** Trust level, namespace, owner and kind feed no read
 gate, so neither floor compares them. A value a caller names lands as named,

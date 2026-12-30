@@ -18,14 +18,16 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   ([#272](https://github.com/theurian/theurian/issues/272), ADR-0041). Old
   shape: a `restoreItem`, `deprecateItem` or `upsertRevision` moved a
   `rejected` item, where a secret that caused the rejection still lives, and a
-  `restoreItem` served it again. New shape: exit 4, naming the migration, the
-  item, both statuses and the operation, with the remedy "No later migration
-  cures this: change the refused migration, or, once it has landed, amend or
-  rewrite the migration history." Every other move still applies, and
+  `restoreItem` served it again; where a later write undid a rejection,
+  `permissiveMoves` reported it with exit 0. New shape: exit 4, naming the
+  migration, the item, both statuses and the operation, with a remedy: no
+  later migration cures it, so change the refused migration, and where an
+  earlier build already applied it, the edit alone trips the applied-migration
+  checksum guard, so delete `.theurian/state/` after it and run
+  `theurian migrate apply`, which rebuilds the state. Every other move still applies, and
   `migrate validate` still reports such a set `valid`
   ([#1056](https://github.com/theurian/theurian/issues/1056)). A project whose
-  landed history holds such a move is refused by every replay, with no cure
-  inside the format until that history is amended or rewritten.
+  landed history holds such a move is refused by every replay until that cure.
   `MIGRATION_ENGINE_VERSION` goes 1 → 2: the first `migrate apply` after
   upgrading rebuilds each project's state, and until then a daemon of this
   build refuses it with the `theurian migrate apply` cure. `theurian propose`,

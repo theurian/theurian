@@ -27,7 +27,7 @@ D1b in the Phase D plan, lands after the core-v0.7.0 tag and closes #272
 > owed" describe the state before it, and keep their sentences.
 >
 > - **Items 1, 2, 5 and 8.** `TERMINAL_STATUSES`, `StatusTransitionError` raised
->   by both writers, and `MIGRATION_ENGINE_VERSION` 2;
+>   by both writers, and `MIGRATION_ENGINE_VERSION` 2, which ADR-0039's Amendment 10 records;
 >   `tests/unit/test_migration_engine.py` drives each writer from every status.
 >   Decision 1's 4 tests are rebuilt as three cases of
 >   `test_permissive_move_report.py::test_a_rejection_that_a_later_write_would_undo_is_refused_instead_of_reported` and
@@ -40,8 +40,8 @@ D1b in the Phase D plan, lands after the core-v0.7.0 tag and closes #272
 >   (D1b's DoR). `test_root_corpus_applies.py` applies the dogfood corpus under
 >   the check. B's estimate is declined: B is rejected, and no decision rests on it.
 > - **Item 6.** By `git grep -n restoreItem -- packages/theurian-core/src docs`
->   and item 6's key: ADR-0032, ADR-0039, `docs/roadmap.md`,
->   `docs/protocol/migrations.md`, T-28 and three comments under `application/`.
+>   and item 6's key: ADR-0032, `docs/roadmap.md`,
+>   `docs/protocol/migrations.md`, T-28 and comments in three `application/` modules.
 > - **Items 7 and 10.** The CHANGELOG's `### Changed`, the file's own level, and
 >   `tests/unit/test_adr_0041_claims.py`. **Item 9** stays #1056's, **item 12** unchanged.
 > - **Item 11.** Discharged by #1329:
@@ -52,11 +52,22 @@ D1b in the Phase D plan, lands after the core-v0.7.0 tag and closes #272
 >   since #1337 its cure follows the direction, which a downgrade inverts (#1338).
 >
 > Decision 2's *pre-upgrade state* is closed for a daemon of this build by #1329's
-> check at open (`test_every_tool_refuses_an_older_engines_state_until_apply_rebuilds_it`).
+> check at open (`test_get_search_status_and_propose_change_refuse_an_older_engines_state_until_apply_rebuilds_it`).
 > A `core-v0.7.0` daemon reads no `engine_version` (D1b's DoR, measured): until
 > restarted, it serves each project's pre-upgrade state up to its first
-> successful apply, and a wedged project's indefinitely, so decision 4's "serves
+> successful apply, which a wedged project reaches through the cure below, so decision 4's "serves
 > no knowledge content" needs that restart.
+>
+> **Decisions 3 and 4's cure.** They name amending or rewriting the history as
+> the cure, and the wedge as lasting until then. Once an earlier build applied
+> the refused migration, an edit alone is refused: it trips the
+> applied-migration checksum guard. The remedy `StatusTransitionError` carries
+> adds deleting `.theurian/state/` after the edit and running
+> `theurian migrate apply`, which rebuilds the state, and the wedge lasts until
+> that cure.
+> `test_status_transition_refusal.py::test_a_refused_migration_an_earlier_build_applied_is_cured_by_the_edit_and_a_state_rebuild`
+> runs it: the edit alone exits 4 naming the checksum, and after the deletion
+> the apply exits 0 with the item `rejected`.
 
 **Source facts were read at `origin/main` `724c2e7a`**, whose
 `packages/theurian-core/src/` and `.theurian/` equal `e11ece59`'s

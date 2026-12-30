@@ -114,7 +114,7 @@ def lowered_sensitivities(
     )
 
 
-#: The one way to readmit a retired item. A content update is not it: the item
+#: The readmission the remedies name. A content update is not it: the item
 #: was withdrawn by a reviewed decision, and bringing it back is its own
 #: reviewed migration. The same sentence serves the draft-side refusal, which
 #: must name no item's status.

@@ -2019,8 +2019,8 @@ class ProposalService:
         The status floor reads the same two replays: an item the landed set holds
         as deprecated, superseded or rejected must not end surfaceable. The floor has
         to compare the status the replays leave because ``upsertRevision`` adopts
-        ``metadata.status`` and the drafter always writes ``approved``. Readmission is
-        a hand-authored ``restoreItem`` migration, and never of a ``rejected`` item.
+        ``metadata.status`` and the drafter always writes ``approved``. The remedies
+        name a hand-authored ``restoreItem`` migration, which never readmits a ``rejected`` item.
 
         An empty landed set holds no item to lower and is not replayed.
 
@@ -2216,7 +2216,8 @@ class ProposalService:
             # honest cure *here* and nowhere else on this path -- nothing of this
             # proposal was consumed, so a second draft duplicates nothing (#89).
             # Not for an item the landed set alone leaves retired: a draft for it is
-            # refused and so is an expectedRevision edit, so only readmission works.
+            # refused and so is an expectedRevision edit, so only readmission works,
+            # and only for a deprecated or superseded item (ADR-0041).
             # Asked of `_refuse_a_retired_item`, so the status gate keeps one reader here.
             held_item = held.get(error.item_id)
             if held_item is not None:

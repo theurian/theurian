@@ -171,8 +171,8 @@ declares none, and a hand-chosen id, or one from a clock running ahead, sorts
 after every draft. Only `dependsOn` places the new draft after it; without it
 the draft can replay before that migration and be refused again.
 
-**Readmitting a deprecated or superseded item is a hand-written `restoreItem`
-migration and nothing else, and no migration readmits a `rejected` one
+**A deprecated or superseded item is readmitted by the migration the remedies
+name, a hand-written `restoreItem`, and no migration readmits a `rejected` one
 (ADR-0041).** A retired item is one whose status is `deprecated`,
 `superseded` or `rejected`, and no flag serves any of them. Write the
 `restoreItem` under `.theurian/migrations/`, check it with

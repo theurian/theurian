@@ -467,6 +467,8 @@ class MigrationEngine:
                 not -- form a cycle INV-6 forbids (ADR-0040 decision 5). Checked
                 after the pending loop, so the caller's transaction rolls back
                 every write this apply made.
+            StatusTransitionError: If an operation would move an item out of
+                ``rejected`` (ADR-0041 decision 1).
         """
         plan = self.plan(writer, project_id, migration_set)
         run_static_migration_guards(migration_set)
