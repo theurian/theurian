@@ -7,7 +7,10 @@ out of it (#272).
 
 from __future__ import annotations
 
+import dataclasses
 import json
+import shutil
+import sqlite3
 from pathlib import Path
 from typing import Final
 
@@ -26,11 +29,16 @@ from label_inheritance_support import (
 )
 from migration_fixtures import body_pin
 
+from theurian.domain.state import state_inputs_from
+
 pytestmark = pytest.mark.integration
 
 _REMEDY: Final = (
-    "No later migration cures this: change the refused migration, or, once it has landed, "
-    "amend or rewrite the migration history."
+    "No later migration cures this: change the refused migration so it moves no item out of "
+    "`rejected`. If that migration was already applied, by an earlier build, editing it also "
+    "trips the applied-migration checksum guard -- delete `.theurian/state/` after the edit and "
+    "run `theurian migrate apply`, which rebuilds canonical state from the corrected migrations "
+    "(FR-K4)."
 )
 
 _IN_PLACE_BODY: Final = "in-place.md"
@@ -64,6 +72,8 @@ _IN_PLACE_APPROVAL: Final = f"""  - op: upsertRevision
           sourceUri: git://demo/auth-policy.md
 """
 
+_IN_PLACE_APPROVAL_MIGRATION: Final = _migration(_IN_PLACE_APPROVAL)
+
 #: (operation, the status it would write, the migration that carries it)
 _WRITERS: Final = [
     (
@@ -72,7 +82,7 @@ _WRITERS: Final = [
         _migration(f"  - op: restoreItem\n    itemId: {ITEM_ID}\n"),
     ),
     ("deprecateItem", "deprecated", deprecation(SORTS_BEFORE_A_DRAFT, ITEM_ID)),
-    ("upsertRevision", "approved", _migration(_IN_PLACE_APPROVAL)),
+    ("upsertRevision", "approved", _IN_PLACE_APPROVAL_MIGRATION),
 ]
 
 
@@ -81,6 +91,16 @@ def _served(root: Path) -> tuple[bytes, bytes]:
     state = root / ".theurian/state"
     pointer = (state / "active.json").read_bytes()
     return pointer, (state / json.loads(pointer)["databaseFilename"]).read_bytes()
+
+
+def _set_engine(root: Path, engine: int) -> None:
+    """The version the served database records, which its opener checks."""
+    state = root / ".theurian/state"
+    active = json.loads((state / "active.json").read_text())
+    connection = sqlite3.connect(state / active["databaseFilename"])
+    with connection:
+        connection.execute("UPDATE schema_metadata SET engine_version = ?", (engine,))
+    connection.close()
 
 
 def _rejected_then(
@@ -115,6 +135,59 @@ def test_apply_refuses_a_move_out_of_rejected_and_leaves_the_state_alone(
     ), payload
     assert payload.get("remedy") == _REMEDY, payload
     assert _served(project.root) == before
+
+
+def _stop_moving_out_of_rejected(project: LabelledProject) -> None:
+    """The remedy's edit: ``_IN_PLACE_APPROVAL`` re-declares ``rejected`` instead."""
+    migration = project.root / f".theurian/migrations/{SORTS_BEFORE_A_DRAFT}-hand.yaml"
+    text = migration.read_text()
+    assert text.count("status: approved") == 1, text
+    migration.write_text(text.replace("status: approved", "status: rejected"))
+
+
+def test_editing_an_unapplied_refused_migration_as_the_remedy_says_lets_apply_through(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = _rejected_then(tmp_path, monkeypatch, _IN_PLACE_APPROVAL_MIGRATION)
+    code, payload = cli("migrate", "apply")
+    assert (code, payload.get("remedy")) == (4, _REMEDY), payload
+
+    _stop_moving_out_of_rejected(project)
+    cli_ok("migrate", "apply")
+
+    assert item_row(project.root, ITEM_ID)["status"] == "rejected"
+
+
+def test_a_refused_migration_an_earlier_build_applied_is_cured_by_the_edit_and_a_state_rebuild(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The edit alone trips FR-K5's checksum guard, so a remedy stopping there dead-ends.
+
+    The earlier build is engine version 1 with the terminal check off.
+    """
+    with monkeypatch.context() as earlier:
+        earlier.setattr(
+            "theurian.application.project_service.state_inputs_from",
+            lambda *a, **k: dataclasses.replace(state_inputs_from(*a, **k), engine_version=1),
+        )
+        earlier.setattr(
+            "theurian.application.migration_engine._refuse_leaving_terminal", lambda *_: None
+        )
+        project = _rejected_then(tmp_path, monkeypatch, _IN_PLACE_APPROVAL_MIGRATION)
+        cli_ok("migrate", "apply")
+    _set_engine(project.root, 1)
+    assert item_row(project.root, ITEM_ID)["status"] == "approved"
+
+    code, payload = cli("migrate", "apply")
+    assert (code, payload.get("remedy")) == (4, _REMEDY), payload
+    _stop_moving_out_of_rejected(project)
+    code, payload = cli("migrate", "apply")
+    assert code == 4 and "checksum" in str(payload.get("error")), payload
+
+    shutil.rmtree(project.root / ".theurian/state")
+    cli_ok("migrate", "apply")
+
+    assert item_row(project.root, ITEM_ID)["status"] == "rejected"
 
 
 def test_validate_names_the_refused_transition_and_still_calls_the_set_valid(

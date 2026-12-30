@@ -128,10 +128,10 @@ READMIT_REMEDY = (
 ACCEPT_READMISSION_REMEDY = (
     "Nothing has moved. "
     + READMIT_REMEDY
-    + " Once it lands, draft the update again with `theurian propose` rather than accepting "
-    "this proposal again: its migration id predates the restoreItem and replays before it, "
-    "and only `dependsOn` places the new draft after it, so edit that migration's id into "
-    "the `dependsOn` of the new draft's migration file."
+    + " Once that `restoreItem` migration lands, draft the update again with `theurian propose` "
+    "rather than accepting this proposal again: its migration id predates the restoreItem and "
+    "replays before it, and only `dependsOn` places the new draft after it, so edit that "
+    "migration's id into the `dependsOn` of the new draft's migration file."
 )
 
 
