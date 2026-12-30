@@ -7936,7 +7936,7 @@ and asserts none reaches a *canonical* write is a second, narrower control: it
 reaches one level and so does not, by itself, hold the first clause — which is
 why the facade above is what does (ADR-0032 decision 8).
 
-#### T-28 — A content update re-asserts an existing item's governance labels, so an accepted proposal lowers its sensitivity or readmits it (Tampering / Information disclosure, High — closed in 0.5.1 at draft and `accept`; its replay-order face, GHSA-wwq9-p8wq-5m68 (Critical), closed at `accept` in 0.5.2; its redraft-remedy face, GHSA-fjqq-grr7-53cc (Critical), closed in 0.5.3; the merge-order race and a hand-authored migration's replay-order inversion are detected, not prevented; an in-place withdrawal to `draft` or `proposed`, undone by the race or by a `dependsOn` replay, is neither refused nor reported (residual 8))
+#### T-28 — A content update re-asserts an existing item's governance labels, so an accepted proposal lowers its sensitivity or readmits it (Tampering / Information disclosure, High — closed in 0.5.1 at draft and `accept`; its replay-order face, GHSA-wwq9-p8wq-5m68 (Critical), closed at `accept` in 0.5.2; its redraft-remedy face, GHSA-fjqq-grr7-53cc (Critical), closed in 0.5.3; the merge-order race and a hand-authored migration's replay-order inversion are detected, not prevented, but where either would undo a rejection, which `migrate apply` refuses (ADR-0041); an in-place withdrawal to `draft` or `proposed`, undone by the race or by a `dependsOn` replay, is neither refused nor reported (residual 8))
 
 Class: **a proposal moves a gate label input in the permissive direction** —
 `status` from non-surfaceable to surfaceable, or `sensitivity` to a lower class.
@@ -8096,10 +8096,12 @@ it there.
 0.5.3's remedy is what sends a hand-authored redraft back to `accept`'s floors.
 
 1. **The floors compare at `accept` time only.** Nothing compares labels when
-   a pull request merges or when `migrate apply` runs.
+   a pull request merges or when `migrate apply` runs, but for its refusal of
+   a status move out of `rejected` (ADR-0041).
 2. **A proposal accepted before the upgrade and merged after it is not
    floored.** `accept` is the only floor; the migration is already under
-   `.theurian/migrations/`, and `migrate apply` lands it. Its upsert is
+   `.theurian/migrations/`, and `migrate apply` lands it unless it moves an
+   item out of `rejected`. Its upsert is
    reported if it meets the report's two clauses.
 3. **A state database an earlier Core built is reused for an unchanged
    migration set, so `migrate apply` reports `[]`.** The state hash has no Core
@@ -8107,13 +8109,15 @@ it there.
    `theurian migrate validate` once after upgrading, which replays the whole
    set. [#853](https://github.com/theurian/theurian/issues/853) tracks checking
    which build wrote a state database.
-4. **A move between two retired statuses is not compared.** Neither the
+4. **A move between two retired statuses is not compared**, but out of
+   `rejected`, which `migrate apply` refuses (ADR-0041). Neither the
    status floor nor the report sees `deprecated` → `rejected`, because
    `may_surface` answers both alike.
 5. **A hand-authored migration runs no floor, by design.** `migrate apply`
-   applies what was merged. Its upserts are reported; a sanctioned
+   applies what was merged, but refuses a status move out of `rejected`
+   (ADR-0041). Its upserts are reported; a sanctioned
    `restoreItem` or `changeSensitivity` only as `reorders` (0.5.2), by control
-   4's rule, and in id order not at all (T-29 residual 2); none is prevented, for the
+   4's rule, and in id order not at all (T-29 residual 2); otherwise none is prevented, for the
    reason ADR-0032's 2026-10-06 amendment records. A `reorders` row's `after`
    is where its own migration left the field, and a further lowering that
    starts below the attributed level is not another such row, so read the
@@ -8246,7 +8250,7 @@ served path that returns `permissiveMoves`, whose rows name labels an item
 held before it was loosened; or the post-accept race, T-29 residual 1, reached
 without a human merging both migrations.
 
-#### T-29 — The replay order decides which of two reviewed label writes an item ends with, so a landed migration undoes what a later proposal set (Tampering / Information disclosure, **Critical** as shipped (GHSA-wwq9-p8wq-5m68), High after 0.5.2 — closed at `accept` in 0.5.2, but for an in-place withdrawal to `draft` or `proposed` (T-28 residual 8); without `accept`, or after it, reported at most and never refused)
+#### T-29 — The replay order decides which of two reviewed label writes an item ends with, so a landed migration undoes what a later proposal set (Tampering / Information disclosure, **Critical** as shipped (GHSA-wwq9-p8wq-5m68), High after 0.5.2 — closed at `accept` in 0.5.2, but for an in-place withdrawal to `draft` or `proposed` (T-28 residual 8); without `accept`, or after it, reported at most, and refused where it would undo a rejection (ADR-0041))
 
 Class: **a label write's effect depends on which writes replay after it, and
 the replay order is not the order the migrations were reviewed in.** Named by
@@ -8349,10 +8353,13 @@ report exactly one row: the `dependsOn` migration's, `kind: reorders`,
 100 < 200 < 300 stand for migration ids that sort that way.
 
 1. **The post-accept race is detected, not prevented, and no exit code
-   moves** (T-28 residual 6 until this entry). A withdrawal merged after an
+   moves, but for a rejection** (T-28 residual 6 until this entry). A withdrawal merged after an
    update was accepted, with a migration id that sorts before the update's,
    is undone, and only `permissiveMoves` says so; an in-place withdrawal to
    `draft` or `proposed` it undoes is not reported either (T-28 residual 8).
+   A rejection is not undone: `migrate apply` refuses, with exit 4, the first
+   later write that would move the item out of `rejected`
+   (`test_permissive_move_report.py::test_a_rejection_that_a_later_write_would_undo_is_refused_instead_of_reported`).
    The operator actions below are the control.
 2. **Two sanctioned label operations merged against their id order replay so
    that the later id wins, with no report, absent `dependsOn`** (T-28
@@ -9493,7 +9500,7 @@ fix.
 | T-25 | An MCP error response names the operator's resolved filesystem layout | I | High | Closed in 0.2.0 — GHSA-923w-f36f-jcfq. Constant refusals interpolating nothing across both tool boundaries, executable cures from fixed vocabulary; pinned by the raise-site population test, the no-resolved-form response sweep and the executable-cure ratchet |
 | T-26 | A canonical read materialises a withheld item's body before the gate, so a refusal's timing carries the body's size | I | High | Closed in 0.2.3 — GHSA-qg39-w622-q4xw. Bodyless `get_item_metadata`/`get_item_exact_metadata` gate the three read paths (`knowledge.get`, `_relation_is_visible`, `_may_surface`) on the pointer row, a body read only after a row clears the gate (GHSA-3f65 preserved). ADR-0032's write-intent surface adds a fourth consumer — `proposeChange`'s caller-scoped lookup (`current_revision`, renamed `current_item` in 0.5.1) — also body-free (`get_item_metadata`), closed on the write path at slice B4 (0.3.0) with a content-independent ~9 µs existence residual ~155× below the same floor. #1034's `knowledge.trace` adds a fifth — its start and recorded-edge hops, through `_gated_endpoint` (`get_item_exact_metadata`), its relation hops through `_relation_is_visible` — its read pinned by `test_knowledge_trace.py::test_every_endpoint_is_read_once_through_the_literal_metadata_read`, and the real handler's body-freeness at its start and recorded-edge hops by `test_pre_gate_body_materialization.py::test_the_real_knowledge_trace_handler_reads_no_body_at_a_start_or_a_hop` (zero `get_item`, `get_item_exact` and `current_revision` calls). Size-independent **by construction**: `_ITEM_METADATA_SQL` projects only `knowledge_items` columns and materialises no body, pinned bidirectionally by the zero-body-read counters (`test_pre_gate_body_materialization.py`: `get_item`, `get_item_exact` and `current_revision` over the paths the real-handler tests drive, `get_revision` only where four tests hand `_BodyReadCounter` to a gate directly, [#1180](https://github.com/theurian/theurian/issues/1180)) and the explicit-column projection fact test (`test_gate_call_sites.py`, RED on a `SELECT *` or a revisions join — closing the counters' `SELECT *` blind spot). Corroborated out of band: refusal identical at 256 B and 8 MiB, ~175× below TB-1's 1.40 ms floor (work log 2026-09-16-t26-timing). A canonical-store body-materialisation channel, distinct from T-17a (derived-index statistics) and T-22 (a per-row count term, #338) |
 | T-27 | A distributed OKF bundle holds knowledge this deployment has since withdrawn | I | High | Accepted residual, recorded ([ADR-0037](../adr/0037-okf-is-the-knowledge-layer-interchange.md) *What this does not close* item 1). Four controls, three of them operator-side — the bundle is Index-class, `theurian_bundle_digest` makes staleness detectable by regenerate-and-compare, and the shipped guidance is regenerate-never-edit — and **one that travels**: the manifest's mandatory fixed-text holder notice. Export-side surface recorded in the entry: no bundle file carries SEC-15's safety triple (unowned); a body's rendered sections are not authenticated against the front matter ([#814](https://github.com/theurian/theurian/issues/814)); containment is at or under the canonical export target, with ancestor links followed and a dangling one's chain created — bounded to name occupation — and the check-to-use component race left with [#577](https://github.com/theurian/theurian/issues/577). The concurrent-merge face is closed by the atomic publish, not accepted |
-| T-28 | A content update re-asserts an existing item's governance labels, so an accepted proposal lowers its sensitivity or readmits it | T/I | High | Closed in 0.5.1 at draft and `accept` — GHSA-v2qg-23fc-7fqp; the replay-order face closed at `accept` in 0.5.2 — GHSA-wwq9-p8wq-5m68; the redraft-remedy face closed in 0.5.3 — GHSA-fjqq-grr7-53cc. Omitted labels inherit the item's own; a lower sensitivity and a retired item are refused at draft and by two `accept` floors comparing replayed state; `accept` never introduces or re-attributes a `permissiveMoves` row, and refuses a proposal the replay leaves looser than it set. The post-accept merge-order race and a hand-authored migration's replay-order inversion (`reorders`) are detected by `migrate validate`/`migrate apply`'s `permissiveMoves` and not prevented, and an in-place withdrawal to `draft` or `proposed`, undone by the race or by a `dependsOn` replay, is neither refused nor reported (residual 8); ten open residuals and one closed, recorded in the entry, two of the open ones by pointer to T-29 |
+| T-28 | A content update re-asserts an existing item's governance labels, so an accepted proposal lowers its sensitivity or readmits it | T/I | High | Closed in 0.5.1 at draft and `accept` — GHSA-v2qg-23fc-7fqp; the replay-order face closed at `accept` in 0.5.2 — GHSA-wwq9-p8wq-5m68; the redraft-remedy face closed in 0.5.3 — GHSA-fjqq-grr7-53cc. Omitted labels inherit the item's own; a lower sensitivity and a retired item are refused at draft and by two `accept` floors comparing replayed state; `accept` never introduces or re-attributes a `permissiveMoves` row, and refuses a proposal the replay leaves looser than it set. The post-accept merge-order race and a hand-authored migration's replay-order inversion (`reorders`) are detected by `migrate validate`/`migrate apply`'s `permissiveMoves` and not prevented, but where either would undo a rejection, which `migrate apply` refuses (ADR-0041), and an in-place withdrawal to `draft` or `proposed`, undone by the race or by a `dependsOn` replay, is neither refused nor reported (residual 8); ten open residuals and one closed, recorded in the entry, two of the open ones by pointer to T-29 |
 | T-29 | The replay order decides which of two reviewed label writes an item ends with, so a landed migration undoes what a later proposal set | T/I | Critical as shipped (GHSA-wwq9-p8wq-5m68); High after 0.5.2 | Closed at `accept` in 0.5.2 — GHSA-wwq9-p8wq-5m68 — by T-28's control 5 and its residual 10's end-state refusal, but for an in-place withdrawal to `draft` or `proposed` (T-28 residual 8). Without `accept`, or after it, T-28 control 4 reports `reorders` rows and refuses nothing. Four open residuals, recorded in the entry: the post-accept race; two sanctioned operations merged against id order, and a `changeSensitivity` lowering or `restoreItem` replaying last by its larger id; and the tightening inversion ([#897](https://github.com/theurian/theurian/issues/897)) |
 
 ## Explicitly out of scope

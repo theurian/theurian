@@ -330,20 +330,25 @@ accepted, with a migration id that sorts before the update's, replays first,
 and the update's own `status` or `sensitivity` then replays over it. The
 withdrawal is undone and the set still applies. Neither pull request's diff
 shows the other, so neither merge approved the outcome. The withdrawal can be
-an in-place `upsertRevision` re-declaring the current revision `rejected`,
-`superseded` or `deprecated`, or at a higher class; a `deprecateItem`; or a
+an in-place `upsertRevision` re-declaring the current revision `superseded`
+or `deprecated`, or at a higher class; a `deprecateItem`; or a
 `changeSensitivity` that raises the class.
 `test_permissive_move_report.py::test_an_update_accepted_after_a_withdrawal_that_sorts_first_is_reported_undoing_it`
 builds the last two, a `deprecated` item that ends `approved` and a
 `confidential` one that ends `internal`, and
 `::test_an_in_place_withdrawal_by_upsert_is_what_an_accepted_update_is_reported_undoing`
-the first, once for each of the three statuses and once raising `internal` to
-`confidential`.
+the first, once for each of the two statuses and once raising `internal` to
+`confidential`. A withdrawal to `rejected` is not undone: the first later write
+that would move the item out of `rejected` is refused, so `migrate apply`
+exits 4 naming it, and `migrate validate` reports `valid: true`,
+`permissiveMoves: null` and the refusal in `permissiveMovesUnavailable`
+(`::test_a_rejection_that_a_later_write_would_undo_is_refused_instead_of_reported`,
+for an in-place rejection alone, after a `deprecateItem`, and followed by one).
 
 `theurian migrate validate` and `theurian migrate apply` name each such update
-in `permissiveMoves`. It is a report, not a refusal: both commands exit 0 on
-that race, as they did before the report existed, so a history that already
-holds such an update keeps applying. With `--json` it is a list with one object
+in `permissiveMoves`. It is a report, not a refusal: but for that rejection,
+both commands exit 0 on the race, as they did before the report existed, so a
+history that already holds such an update keeps applying. With `--json` it is a list with one object
 per loosened field:
 
 | Key | Value |
@@ -363,7 +368,7 @@ per loosened field:
 changes that answer, and the change is a withdrawal when it tightened the field
 — `status` to a value the predicate does not admit, or `sensitivity` raised — on
 an item that existed when its migration began. So an in-place `upsertRevision`
-to `rejected` is one
+to `superseded` is one
 (`::test_an_in_place_withdrawal_by_upsert_is_what_an_accepted_update_is_reported_undoing`),
 and a `changeSensitivity` that lowers the class is not
 (`::test_a_declassification_is_not_a_withdrawal_so_a_further_lowering_is_reported_as_lowers`).
@@ -372,12 +377,13 @@ A `createItem` is never one
 nor is a write in the migration that created the item: that is its first
 labelling. A write between two retired statuses leaves the predicate as it
 found it, so it is not a change and does not take the withdrawal's place in
-`undoes`. After a `deprecateItem` then an in-place upsert to `rejected` or to
-`superseded`, an in-place `rejected` then a `deprecateItem`, or a
+`undoes`. After a `deprecateItem` then an in-place upsert to `superseded`, an
+in-place `superseded` then a `deprecateItem`, or a
 `deprecateItem` and an in-place `superseded` in one migration, all sorting
 before an accepted update, the update's row names the first write's migration,
 `kind: undoes`
-(`::test_a_retired_to_retired_write_does_not_displace_the_withdrawal_an_update_is_reported_undoing`);
+(`::test_a_retired_to_retired_write_does_not_displace_the_withdrawal_an_update_is_reported_undoing`;
+with `rejected` as either write the set is refused, above);
 nor does an upsert restating `deprecated` take the deprecation's place
 (`::test_a_restated_status_does_not_replace_the_withdrawal_that_set_it`).
 `DISCLOSURE_ORDER` is a total order, so every change of a `sensitivity` value is
@@ -849,7 +855,8 @@ habits cover the race:
 
 A history that already holds such an update, one this race produced before the
 report existed included, is reported on every `migrate validate` and on every
-`migrate apply` that replays it. The report is true, and nothing silences it.
+`migrate apply` that replays it, unless the update undoes a rejection, which
+is refused (above). The report is true, and nothing silences it.
 
 Measured on 2026-10-02: this repository's own 49 migrations report no row from
 `migrate validate`, which

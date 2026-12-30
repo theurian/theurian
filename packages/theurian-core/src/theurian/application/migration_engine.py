@@ -171,7 +171,8 @@ class ApplyReport:
     #: looser at its end than it found them, and those a migration ended below the level of the
     #: field's largest-id writer before the migration, that id being larger than its own, after
     #: finding it at or above that level, in replay order (GHSA-v2qg-23fc-7fqp, GHSA-wwq9).
-    #: Reported, never refused.
+    #: Reported, never refused. A write moving an item out of ``rejected`` raises
+    #: ``StatusTransitionError`` before it is recorded here (ADR-0041).
     permissive_moves: list[PermissiveMove] = field(default_factory=list)
     #: In replay order, for ``accept``.
     overwrites: list[Overwrite] = field(default_factory=list)

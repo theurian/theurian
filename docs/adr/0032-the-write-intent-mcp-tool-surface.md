@@ -1750,6 +1750,20 @@ that admits `restoreItem` has to bring three things with it:
 > from every status but `rejected`, and `deprecateItem` then `restoreItem`
 > routes around it. Item 3's apply-time seat is filled; item 1 stays the
 > tool-side precondition, and `restoreItem` stays out of `generateMigrationDraft`.
+> The GHSA-v2qg-23fc-7fqp amendment's *Decided: a report, not a refusal* holds
+> but for a withdrawal to `rejected` that a later write would undo: that write
+> is refused, `migrate apply` exiting 4 and `migrate validate` naming it in
+> `permissiveMovesUnavailable`
+> (`test_permissive_move_report.py::test_a_rejection_that_a_later_write_would_undo_is_refused_instead_of_reported`).
+> Of the tests that amendment describes, `::test_an_in_place_withdrawal_by_upsert_is_what_an_accepted_update_is_reported_undoing`
+> now states `superseded` or `deprecated`;
+> `::test_a_retired_to_retired_write_does_not_displace_the_withdrawal_an_update_is_reported_undoing`
+> builds a `deprecateItem` then an in-place `superseded`, the reverse, and the
+> first pair in one migration; and
+> `test_accept_status_floor.py::test_accept_refuses_a_proposal_that_would_readmit_a_retired_item`
+> plants a `deprecated` and a `superseded` item, its `rejected` case now
+> `::test_accept_refuses_a_proposal_that_would_move_a_rejected_item_naming_the_transition`,
+> which asserts exit 1, the transition named and nothing moved.
 
 **`addAlias` carries the T-21 shape, and what is owed about it is *when* the
 refusal arrives, not whether.** An alias key equal to a live item id let a read
