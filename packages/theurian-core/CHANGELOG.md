@@ -14,6 +14,28 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
 
 ### Changed
 
+- **BREAKING — `migrate apply` refuses a status move out of `rejected`**
+  ([#272](https://github.com/theurian/theurian/issues/272), ADR-0041). Old
+  shape: a `restoreItem`, `deprecateItem` or `upsertRevision` moved a
+  `rejected` item, where a secret that caused the rejection still lives, and a
+  `restoreItem` served it again. New shape: exit 4, naming the migration, the
+  item, both statuses and the operation, with the remedy "No later migration
+  cures this: change the refused migration, or, once it has landed, amend or
+  rewrite the migration history." Every other move still applies, and
+  `migrate validate` still reports such a set `valid`
+  ([#1056](https://github.com/theurian/theurian/issues/1056)). A project whose
+  landed history holds such a move is refused by every replay, with no cure
+  inside the format until that history is amended or rewritten.
+  `MIGRATION_ENGINE_VERSION` goes 1 → 2: the first `migrate apply` after
+  upgrading rebuilds each project's state, and until then a daemon of this
+  build refuses it with the `theurian migrate apply` cure. `theurian propose`,
+  its `--help` and `propose accept` now say a `rejected` item never comes back.
+  **Restart the daemon after upgrading:** a 0.7.0 daemon does not read the
+  engine version and keeps serving what `active.json` names, which, where the
+  history moves an item out of `rejected`, is the pre-upgrade state, that item
+  included. Held by `tests/integration/test_status_transition_refusal.py`,
+  `tests/unit/test_migration_engine.py`, `tests/unit/test_readmission_advice.py`
+  and `tests/integration/test_engine_version_at_open.py`.
 - **A migration operation refused by its schema is now named by field, or as an
   unknown operation** ([#849](https://github.com/theurian/theurian/issues/849)).
   Such a refusal read `… at operations/<N>: does not satisfy 'oneOf' (expected
@@ -33,8 +55,8 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
 
 - **A state database another migration engine built is refused at open**
   ([#853](https://github.com/theurian/theurian/issues/853)). Such a database
-  was opened and served. No released build has written an engine version
-  other than 1. Both the read and the write opener now refuse it, and
+  was opened and served. No earlier release wrote an engine version other
+  than 1. Both the read and the write opener now refuse it, and
   `theurian migrate apply` from the refusing build replaces it. FR-K5's check
   of applied migrations still reads its migration history across the engine
   change. Held by `tests/integration/test_engine_version_at_open.py`.
