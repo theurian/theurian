@@ -1502,8 +1502,9 @@ refuse a body over `MAX_SOURCE_FILE_BYTES` (8 MiB) in UTF-8**
 0.6.0, under the BREAKING entry of that title in the Core changelog's
 `[0.6.0]`, and is recorded here retroactively, under
 [#1003](https://github.com/theurian/theurian/issues/1003) on 2026-12-30, after
-shipping unexempted. A body within the published `maxLength` of 26,214,400 code
-points but over 8,388,608 bytes in UTF-8 was drafted; it is now refused, and
+shipping unexempted. A body over 8,388,608 bytes in UTF-8, sent in a request
+within the transport's 26,214,400-byte cap (`MAX_REQUEST_BODY_BYTES`,
+`daemon/server.py:306` at `core-v0.5.3`), was drafted; it is now refused, and
 nothing is written. Its own ground is that `theurian propose accept` already
 refused the proposal such a draft wrote: through 0.5.3, accept read each
 incoming body through `_read_within_project`
@@ -1535,21 +1536,21 @@ grammar, about a commit that resolves here and touched the file, or about
 [#1016](https://github.com/theurian/theurian/issues/1016)'s case on git below
 2.45.
 
-**Three breaking changes shipped in breach of the rule above: recorded, not
+**Four breaking changes shipped in breach of the rule above: recorded, not
 exempted.** Each shipped under a released `theurian/v1` with no bump, and is
 recorded here under #1003 on 2026-12-30. No recorded leg holds for any of them.
 The second shared leg needs a pre-1.0 MINOR. The ground `milestone`'s exemption
 used, a `dev` line with no known external integration, is the one that leg rules
 out because Core is on PyPI, and Core was on PyPI at both releases: the first
 uploads of `theurian` 0.1.0.dev0, 0.1.0.dev11 and 0.5.1 are dated 2026-08-07,
-2026-08-25 and 2026-10-05 (UTC) on PyPI. The first shared leg is the census
-SEC-12's three rest on, run for none of these. The three stay unexempted, and a
-bump or a new leg is the owner's decision.
+2026-08-25 and 2026-10-05 (UTC) on PyPI. Nobody ran the first shared leg's
+consumer census for any of them. The four stay unexempted, and a bump or a new
+leg is the owner's decision.
 
 - `[0.5.1]`'s *`theurian propose` and `knowledge.proposeChange` refuse a
   sensitivity below the item's*. `[0.5.1]` follows `[0.5.0]`, so it is a PATCH.
-  The refusal is part 2 of the fix for GHSA-v2qg-23fc-7fqp (HIGH), in
-  `[0.5.1]`'s Security entry, and the call it refuses, naming
+  The refusal is the draft half of part 2 of the fix for GHSA-v2qg-23fc-7fqp
+  (HIGH), in `[0.5.1]`'s Security entry, and the call it refuses, naming
   `sensitivity: public` on an `internal` item, is the one that entry records
   working over MCP in the default configuration.
 - `[0.1.0.dev11]`'s *a new `fallbackReason`, `serving-profile-mismatch`, joins
@@ -1559,8 +1560,19 @@ bump or a new leg is the owner's decision.
   force (`mcp/search.py:445-451` at `core-v0.1.0.dev11`), and that ceiling
   arrived in the same release, under its *Added* entry *A deployment declares
   one sensitivity ceiling, and it is enforced*.
-- `[0.1.0.dev11]`'s *`knowledge.status`'s `itemCount` and `itemsByStatus` are
-  narrowed by the ceiling*. Not a MINOR, as above. The two counts follow that
-  ceiling because they are "a statistic over rows the caller may not see", in
-  the entry's words, and `knowledge-status-response.schema.json` changed only
-  its `description`s between `core-v0.1.0.dev10` and `core-v0.1.0.dev11`.
+- `[0.1.0.dev11]`'s default ceiling, under two entries: *the shipped default
+  sensitivity ceiling is `internal`, so `confidential` and `restricted`
+  knowledge is withheld until an operator raises it*, and *`knowledge.status`'s
+  `itemCount` and `itemsByStatus` are narrowed by the ceiling*. Not a MINOR, as
+  above. The first entry's old behaviour is "every level was served, because
+  nothing read the label"; now a deployment that declares no serving profile
+  has the ceiling `internal` (`DEFAULT_CEILING`,
+  `application/authorization.py:90` at `core-v0.1.0.dev11`). Content above it
+  is withheld from `knowledge.search`, `knowledge.get` and `knowledge.status`'s
+  counts (`mcp/tools.py:748`, `:762`, `:862` and `:980`, the same tag). That
+  entry measured the old default: a default `knowledge.search` returned four
+  `confidential` items in its top six, and `knowledge.get` served a
+  5,058-character `confidential` body. The counts are narrowed because,
+  unnarrowed, they would be "a statistic over rows the caller may not see", in
+  the second entry's words, and `knowledge-status-response.schema.json` changed
+  only its `description`s between `core-v0.1.0.dev10` and `core-v0.1.0.dev11`.
