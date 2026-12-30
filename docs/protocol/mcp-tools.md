@@ -1495,3 +1495,42 @@ nothing about the bearer check's `/health` 401 the same release changed, and
 nothing about a limit added later.
 The changelog entries are what tell an integrator. `protocolVersion` stays
 `theurian/v1`.
+
+**The eleventh: `knowledge.proposeChange` and `review.generateKnowledgeCandidate`
+refuse a body over `MAX_SOURCE_FILE_BYTES` (8 MiB) in UTF-8**
+([#691](https://github.com/theurian/theurian/issues/691)). It shipped in Core
+0.6.0, under the BREAKING entry of that title in the Core changelog's
+`[0.6.0]`, and is recorded here retroactively, under
+[#1003](https://github.com/theurian/theurian/issues/1003) on 2026-12-30, after
+shipping unexempted. A body within the published `maxLength` of 26,214,400 code
+points but over 8,388,608 bytes in UTF-8 was drafted; it is now refused, and
+nothing is written. Its own ground is that `theurian propose accept` already
+refused the proposal such a draft wrote: through 0.5.3, accept read each
+incoming body through `_read_within_project`
+(`application/proposal_service.py:2831` at `core-v0.5.3`), whose
+`read_source_file` raises `InputTooLargeError` over `MAX_SOURCE_FILE_BYTES`
+(`security/paths.py:557`, the same tag). The refusal moved from accept to the
+draft. It rests on the second shared leg above:
+`[0.6.0]` follows `[0.5.3]`, so it is a pre-1.0 MINOR. **Scoped to a body's
+size in UTF-8 on these two tools**: it says nothing about the published
+`maxLength`, which still admits such a body (#691), or about any other bound.
+
+**The twelfth: `review.generateKnowledgeCandidate` refuses a `fixCommit` it
+cannot verify from this repository's own objects**
+([#981](https://github.com/theurian/theurian/issues/981)). It shipped in Core
+0.6.0, under the BREAKING entry of that title in the Core changelog's
+`[0.6.0]`, and is recorded here retroactively, under #1003 on 2026-12-30, after
+shipping unexempted. Through 0.5.3, a shallow clone's boundary commit verified
+for any path in its tree, and a partial clone fetched an unfetched commit or
+tree from its promisor and could verify; 0.6.0 refuses both. Its own ground is
+the fifth's and the eighth's: the change moves the behaviour toward a meaning
+this contract already published. At `core-v0.5.3`, the `fixCommit` description
+in `review-generate-knowledge-candidate-input.schema.json` said "the commit
+must resolve here and must have touched the `filePath` the stored thread is
+anchored to". A boundary commit that verifies for any path does not show it
+touched that file, and an object fetched from the promisor did not resolve
+here. It rests on the second shared leg above, as the eleventh does. **Scoped
+to these two clone shapes**: it says nothing about the published `fixCommit`
+grammar, about a commit that resolves here and touched the file, or about
+[#1016](https://github.com/theurian/theurian/issues/1016)'s case on git below
+2.45.
