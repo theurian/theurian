@@ -1,6 +1,6 @@
 # ADR-0041: The status-transition graph, enforced at migration apply
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-20
 - Deciders: Theurian maintainers
 - Requirements: FR-K2, FR-K3, FR-K4, FR-K5
