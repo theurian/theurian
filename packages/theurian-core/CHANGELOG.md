@@ -22,8 +22,8 @@ Pre-1.0, a MINOR bump may change the protocol. Post-1.0, only a MAJOR may.
   naming the migration, the item, both statuses and the operation, with a
   remedy: no later migration cures it, so edit the refused migration so it
   moves no item out of `rejected`, or remove it if that move is all it does and
-  drop its id from every `dependsOn` that names it, then commit the change and
-  run `theurian migrate apply`. Where the refused migration was already
+  no migration names it in `dependsOn`, then commit the change and run
+  `theurian migrate apply`. Where the refused migration was already
   applied, by an earlier build or by this one before a rejection that replays
   ahead of it was merged or committed, the change trips an applied-migration
   guard, so delete `.theurian/state/` before that apply, which then rebuilds

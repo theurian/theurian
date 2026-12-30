@@ -60,20 +60,23 @@ D1b in the Phase D plan, lands after the core-v0.7.0 tag and closes #272
 >
 > **Decisions 3 and 4's cure.** They name amending or rewriting the history as the cure,
 > and the wedge as lasting until then. `StatusTransitionError`'s remedy names it: edit
-> the refused migration, or remove it and drop its id from every `dependsOn` that names
-> it, then commit the change and run `theurian migrate apply`. Where the refused
-> migration was already applied, by an earlier build or by this one before a rejection
-> that replays ahead of it, by a smaller id in the same round (T-29 residual 1) or in an
-> earlier Kahn round, was merged or committed, an edit alone trips the applied-migration
-> checksum guard and a bare removal the missing-file guard (`test_migration_engine.py`
-> pins its `MigrationHistoryMissingError`). The remedy adds deleting `.theurian/state/`
-> before that apply, which rebuilds the state, and the wedge lasts until that cure.
+> the refused migration, or remove it if that move is all it does and no migration names
+> it in `dependsOn`, then commit the change and run `theurian migrate apply`. Removal is
+> narrowed because a dependent whose `dependsOn` drops the removed id can replay ahead
+> of a migration it depended on transitively. Where the refused migration was already
+> applied, by an earlier build or by this one before a rejection that replays ahead of
+> it, by a smaller id in the same round (T-29 residual 1) or in an earlier Kahn round,
+> was merged or committed, an edit alone trips the applied-migration checksum guard and
+> the removal the missing-file guard. The remedy adds deleting `.theurian/state/` before
+> that apply, which rebuilds the state, and the wedge lasts until that cure.
 > `test_status_transition_refusal.py::test_a_refused_migration_that_was_applied_is_cured_by_the_remedy_and_a_state_rebuild`
 > runs an in-place `upsertRevision` applied by the earlier build, as engine version 1
 > with the check off, and by this one before a smaller-id rejection is added, with each
-> cure, the removal with a migration N naming it in `dependsOn`: the apply exits 4
-> with that remedy, the cure alone exits 4 with `checksum` in its error, N's for the
-> removal, and after the deletion the apply exits 0 with the item `rejected`.
+> cure, the edit with an applied dependent N and the removal with none: the apply
+> exits 4 with that remedy, the cure alone exits 4 with `checksum` in its error,
+> `no longer present` for the removal, and after the deletion the apply exits 0 with the
+> item `rejected`. `::test_a_depended_on_removal_is_refused` removes it unapplied while
+> N names it: the apply exits 4 with `depends on unknown migration` in its error.
 
 **Source facts were read at `origin/main` `724c2e7a`**, whose
 `packages/theurian-core/src/` and `.theurian/` equal `e11ece59`'s
