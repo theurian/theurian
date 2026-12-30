@@ -1534,3 +1534,33 @@ to these two clone shapes**: it says nothing about the published `fixCommit`
 grammar, about a commit that resolves here and touched the file, or about
 [#1016](https://github.com/theurian/theurian/issues/1016)'s case on git below
 2.45.
+
+**Three breaking changes shipped in breach of the rule above: recorded, not
+exempted.** Each shipped under a released `theurian/v1` with no bump, and is
+recorded here under #1003 on 2026-12-30. No recorded leg holds for any of them.
+The second shared leg needs a pre-1.0 MINOR. The ground `milestone`'s exemption
+used, a `dev` line with no known external integration, is the one that leg rules
+out because Core is on PyPI, and Core was on PyPI at both releases: the first
+uploads of `theurian` 0.1.0.dev0, 0.1.0.dev11 and 0.5.1 are dated 2026-08-07,
+2026-08-25 and 2026-10-05 (UTC) on PyPI. The first shared leg is the census
+SEC-12's three rest on, run for none of these. The three stay unexempted, and a
+bump or a new leg is the owner's decision.
+
+- `[0.5.1]`'s *`theurian propose` and `knowledge.proposeChange` refuse a
+  sensitivity below the item's*. `[0.5.1]` follows `[0.5.0]`, so it is a PATCH.
+  The refusal is part 2 of the fix for GHSA-v2qg-23fc-7fqp (HIGH), in
+  `[0.5.1]`'s Security entry, and the call it refuses, naming
+  `sensitivity: public` on an `internal` item, is the one that entry records
+  working over MCP in the default configuration.
+- `[0.1.0.dev11]`'s *a new `fallbackReason`, `serving-profile-mismatch`, joins
+  the published enum*. `[0.1.0.dev11]` is a development release of 0.1.0
+  following `[0.1.0.dev10]`, not a MINOR. The value fires only when a build's
+  disclosure flavor is unrecorded or differs from the sensitivity ceiling in
+  force (`mcp/search.py:445-451` at `core-v0.1.0.dev11`), and that ceiling
+  arrived in the same release, under its *Added* entry *A deployment declares
+  one sensitivity ceiling, and it is enforced*.
+- `[0.1.0.dev11]`'s *`knowledge.status`'s `itemCount` and `itemsByStatus` are
+  narrowed by the ceiling*. Not a MINOR, as above. The two counts follow that
+  ceiling because they are "a statistic over rows the caller may not see", in
+  the entry's words, and `knowledge-status-response.schema.json` changed only
+  its `description`s between `core-v0.1.0.dev10` and `core-v0.1.0.dev11`.
