@@ -35,8 +35,8 @@ pytestmark = pytest.mark.integration
 
 _REMEDY: Final = (
     "No later migration cures this. Edit the refused migration so it moves no item out of "
-    "`rejected`, or remove it if that move is all it does and drop its id from every `dependsOn` "
-    "that names it; commit the change, then run `theurian migrate apply`. If that migration was "
+    "`rejected`, or remove it if that move is all it does and no migration names it in "
+    "`dependsOn`; commit the change, then run `theurian migrate apply`. If that migration was "
     "already applied, the change also trips an applied-migration guard: delete `.theurian/state/` "
     "before that apply, which then rebuilds canonical state from the corrected migrations (FR-K4)."
 )
@@ -151,7 +151,6 @@ def test_editing_an_unapplied_refused_migration_as_the_remedy_says_lets_apply_th
     assert item_row(project.root, ITEM_ID)["status"] == "rejected"
 
 
-#: A migration that names the refused one in ``dependsOn``, without and with that line.
 _DEPENDENT: Final = ".theurian/migrations/01K1CCCCCC01234567890ABCDE-hand.yaml"
 _UNTIED: Final = _migration(
     f"  - op: changeOwner\n    itemId: {ITEM_ID}\n    owner: sec-team\n"
@@ -161,7 +160,19 @@ _TIED: Final = f"{_UNTIED}dependsOn: [{SORTS_BEFORE_A_DRAFT}]\n"
 
 def _remove(project: LabelledProject) -> None:
     (project.root / f".theurian/migrations/{SORTS_BEFORE_A_DRAFT}-hand.yaml").unlink()
-    (project.root / _DEPENDENT).write_text(_UNTIED)
+
+
+def test_a_depended_on_removal_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Why the remedy offers removal only when no ``dependsOn`` names the migration."""
+    project = _rejected_then(tmp_path, monkeypatch, _IN_PLACE_APPROVAL_MIGRATION)
+    (project.root / _DEPENDENT).write_text(_TIED)
+    assert cli("migrate", "apply")[1].get("remedy") == _REMEDY
+
+    _remove(project)
+    code, payload = cli("migrate", "apply")
+
+    assert code == 4 and "depends on unknown migration" in str(payload.get("error")), payload
+    assert item_row(project.root, ITEM_ID)["status"] == "rejected"
 
 
 @pytest.mark.parametrize("cure", [_stop_moving_out_of_rejected, _remove], ids=["edit", "remove"])
@@ -188,7 +199,7 @@ def test_a_refused_migration_that_was_applied_is_cured_by_the_remedy_and_a_state
             )
         status = "rejected" if earlier_build else "approved"
         project = _rejected_then(tmp_path, monkeypatch, _IN_PLACE_APPROVAL_MIGRATION, status)
-        if cure is _remove:
+        if cure is _stop_moving_out_of_rejected:
             (project.root / _DEPENDENT).write_text(_TIED)
         cli_ok("migrate", "apply")
     if not earlier_build:
@@ -202,7 +213,8 @@ def test_a_refused_migration_that_was_applied_is_cured_by_the_remedy_and_a_state
     assert (code, payload.get("remedy")) == (4, _REMEDY), payload
     cure(project)
     code, payload = cli("migrate", "apply")
-    assert code == 4 and "checksum" in str(payload.get("error")), payload
+    guard = "no longer present" if cure is _remove else "checksum"
+    assert code == 4 and guard in str(payload.get("error")), payload
 
     shutil.rmtree(project.root / ".theurian/state")
     cli_ok("migrate", "apply")
