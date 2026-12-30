@@ -897,9 +897,11 @@ def _echo(instance: object) -> str:
       the longest string the render actually reached, and `_echo` names that true
       length instead (MEDIUM, round one).
 
-    Where no scalar is oversized, `_bounded` bounds the *length* of the whole
-    render, so a wide container of many medium fields is still capped at
-    :data:`MAX_ECHOED_VALUE` and says how large it was.
+    Where no scalar is oversized, `_bounded` cuts the whole render at
+    :data:`MAX_ECHOED_VALUE` and, past that cap, names the length of the render
+    `reprlib` left after cutting each container to at most :data:`_ECHO_WIDTH`
+    entries -- so a wide container whose cut render fits under the cap is echoed
+    with no length.
     """
     renderer = _new_echo_repr()
     rendered = renderer.repr(instance)
