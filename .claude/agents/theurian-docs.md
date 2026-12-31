@@ -89,9 +89,20 @@ claim has to stay.
    the ADR said, what implementing it revealed, and why the new answer is
    better. The reasoning is the artifact; the conclusion alone is not.
 
-3. **Breaking changes are named as such.** In the CHANGELOG under `#### Changed`
+3. **Breaking changes are named as such.** In the CHANGELOG under `### Changed`
    with a `BREAKING` marker, and in the commit message as a
    `BREAKING CHANGE:` trailer. State the old shape and the new one.
+
+   `BREAKING` marks a deliberate change to an outcome that was
+   not itself a defect: a stance decision, a wire value, or a request the
+   published schemas call valid that is now refused. Example, under `[0.7.0]`:
+   "`system.capabilities`' `traceability` changes meaning". A *Fixed* entry
+   whose old success was the defect (a silent drop, data loss, a wrong success,
+   a laundered input) is not `BREAKING`; it still states the old and new shapes,
+   which are what a script author reads. Example, under `[0.7.0]`:
+   "`theurian ingest` now reports a source file over the 8 MiB size cap".
+   (Burned in after the CHANGELOG entries from #1141 and #1261 missed it;
+   ruled by WatchDog on #1283, 2026-12-21.)
 
 4. **Verify every command you document.** Run it. A README that shows a `curl`
    returning `400 Missing session ID` is worse than a README with no example —

@@ -743,7 +743,8 @@ async def test_a_broken_index_is_never_reported_as_a_healthy_one(
     ``indexed: true`` over a file that could not be searched is what let a v1
     index answer every Japanese query with silence and still look healthy. The
     mode is asserted with it: an unranked scan must not describe itself as
-    hybrid, lexical or dense.
+    hybrid, lexical or dense, and the wire contract says its ``embeddingModel``
+    is empty.
     """
     _, arguments = broken
 
@@ -751,6 +752,7 @@ async def test_a_broken_index_is_never_reported_as_a_healthy_one(
 
     assert result["retrieval"]["indexed"] is False
     assert result["retrieval"]["mode"] == "substring"
+    assert result["retrieval"]["embeddingModel"] == ""
 
 
 @_CASES
