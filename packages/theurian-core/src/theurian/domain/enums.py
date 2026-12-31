@@ -13,6 +13,7 @@ on: what state the item is in, and what disclosure class this deployment serves.
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Final
 
 
 class KnowledgeStatus(StrEnum):
@@ -217,6 +218,9 @@ SURFACEABLE_STATUSES: frozenset[KnowledgeStatus] = frozenset(
         KnowledgeStatus.PROPOSED,
     }
 )
+
+#: The statuses no status move leaves (ADR-0041 decision 1).
+TERMINAL_STATUSES: Final = frozenset({KnowledgeStatus.REJECTED})
 
 
 def may_surface(status: KnowledgeStatus, *, include_unapproved: bool) -> bool:

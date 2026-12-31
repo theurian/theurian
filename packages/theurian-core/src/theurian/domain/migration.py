@@ -37,7 +37,7 @@ MIGRATION_API_VERSION: Final = "theurian.dev/v1"
 #: different canonical state from identical inputs. It is hashed into the state
 #: hash so an engine change invalidates cached state instead of silently
 #: reinterpreting it (ADR-0007).
-MIGRATION_ENGINE_VERSION: Final = 1
+MIGRATION_ENGINE_VERSION: Final = 2
 
 #: The governed metadata a revision acquires when its migration omits it. These
 #: are the single source of truth: the dataclass defaults below, the loader's

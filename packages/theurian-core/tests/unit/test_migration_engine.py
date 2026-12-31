@@ -51,6 +51,7 @@ from theurian.domain.errors import (
     MigrationHistoryMissingError,
     RelationCycleError,
     RevisionConflictError,
+    StatusTransitionError,
     UnenforceableScopeError,
 )
 from theurian.domain.identifiers import ItemId, MigrationId, ProjectId, RevisionId
@@ -2121,3 +2122,109 @@ def test_a_duplicate_body_is_reported_before_an_alias_collision() -> None:
 
     with pytest.raises(DuplicateContentFileError):
         run_static_migration_guards(migrations)
+
+
+# -- The status-transition graph (ADR-0041 decision 1) -----------------------------
+
+
+def _restate(status: KnowledgeStatus, migration_id: str = MIG_2) -> Migration:
+    """REV_1 re-declared with ``status`` (ADR-0024 decision 5's in-place form)."""
+    return _migration(
+        migration_id,
+        UpsertRevision(
+            item_id=ITEM,
+            revision_id=REV_1,
+            content_file_path="../knowledge/a.md",
+            metadata=_metadata(status=status),
+            content_sha256=ContentHash.of_text(BODY_V1),
+        ),
+    )
+
+
+def _holding(status: KnowledgeStatus) -> InMemoryWriter:
+    """A writer whose one item was created at ``status``."""
+    writer = InMemoryWriter()
+    created = _create_and_upsert(MIG_1, REV_1, BODY_V1, _metadata(status=status))
+    _engine(BODY_V1).apply(writer, PROJECT, MigrationSet.ordered((created,)))
+    return writer
+
+
+def _assert_moves_unless_rejected(
+    migration: Migration, prior: KnowledgeStatus, new: KnowledgeStatus, operation: str
+) -> InMemoryWriter:
+    writer = _holding(prior)
+    pending = MigrationSet.ordered((migration,))
+
+    if prior is KnowledgeStatus.REJECTED and new is not KnowledgeStatus.REJECTED:
+        with pytest.raises(StatusTransitionError) as refused:
+            _engine(BODY_V1).apply(writer, PROJECT, pending)
+        error = refused.value
+        assert (error.migration_id, error.item_id) == (migration.migration_id, ITEM)
+        assert (error.prior, error.new, error.operation) == (prior, new, operation)
+    else:
+        _engine(BODY_V1).apply(writer, PROJECT, pending)
+        item = writer.get_item(PROJECT, ITEM)
+        assert item is not None and item.status is new
+    return writer
+
+
+@pytest.mark.parametrize("new", list(KnowledgeStatus))
+@pytest.mark.parametrize("prior", list(KnowledgeStatus))
+def test_an_upsert_moves_an_item_between_any_two_statuses_except_out_of_rejected(
+    prior: KnowledgeStatus, new: KnowledgeStatus
+) -> None:
+    """Every pair, so a graph that refuses more than ``rejected``'s exits goes RED too."""
+    _assert_moves_unless_rejected(_restate(new), prior, new, "upsertRevision")
+
+
+@pytest.mark.parametrize("prior", list(KnowledgeStatus))
+def test_a_restore_is_refused_only_over_a_rejected_item(prior: KnowledgeStatus) -> None:
+    restore = _migration(MIG_2, RestoreItem(item_id=ITEM))
+
+    _assert_moves_unless_rejected(restore, prior, KnowledgeStatus.APPROVED, "restoreItem")
+
+
+@pytest.mark.parametrize("prior", list(KnowledgeStatus))
+def test_a_deprecation_is_refused_only_over_a_rejected_item_and_before_its_relation(
+    prior: KnowledgeStatus,
+) -> None:
+    """The successor relation would name the rejected item (#272's second face)."""
+    deprecate = _migration(
+        MIG_2,
+        DeprecateItem(item_id=ITEM, reason="Retired", superseded_by=ItemId("architecture.next")),
+    )
+
+    writer = _assert_moves_unless_rejected(
+        deprecate, prior, KnowledgeStatus.DEPRECATED, "deprecateItem"
+    )
+
+    assert len(writer.relations) == (0 if prior is KnowledgeStatus.REJECTED else 1)
+
+
+def test_creating_an_item_is_never_refused() -> None:
+    """Creation has no prior status, so the rule has nothing to compare."""
+    writer = InMemoryWriter()
+    create = _migration(
+        MIG_1,
+        CreateItem(
+            item_id=ITEM,
+            kind_=KnowledgeKind.ARCHITECTURE,
+            namespace="backend",
+            owner="platform-team",
+        ),
+    )
+
+    _engine().apply(writer, PROJECT, MigrationSet.ordered((create,)))
+
+    item = writer.get_item(PROJECT, ITEM)
+    assert item is not None and item.status is KnowledgeStatus.DRAFT
+
+
+@pytest.mark.parametrize("status", [KnowledgeStatus.REJECTED, KnowledgeStatus.APPROVED])
+def test_an_upsert_that_finds_no_item_is_never_refused(status: KnowledgeStatus) -> None:
+    writer = InMemoryWriter()
+
+    _engine(BODY_V1).apply(writer, PROJECT, MigrationSet.ordered((_restate(status, MIG_1),)))
+
+    item = writer.get_item(PROJECT, ITEM)
+    assert item is not None and item.status is status

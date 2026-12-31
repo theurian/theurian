@@ -214,7 +214,7 @@ def test_each_python_mirror_equals_its_published_set_member_for_member(name: str
     assert len(published) == int(row[3])
 
 
-def test_the_engine_version_is_one_hashed_into_the_state_and_published_by_project_status() -> None:
+def test_the_engine_version_is_hashed_into_the_state_and_published_by_project_status() -> None:
     inputs = StateInputs(
         migrations=(), content_checksums=(), schema_version=sqlite_schema.SCHEMA_VERSION
     )
@@ -227,7 +227,7 @@ def test_the_engine_version_is_one_hashed_into_the_state_and_published_by_projec
         if isinstance(key, ast.Constant) and key.value == "engineVersion"
     }
 
-    assert MIGRATION_ENGINE_VERSION == 1
+    assert MIGRATION_ENGINE_VERSION == 2
     assert compute_state_hash(inputs) != compute_state_hash(bumped)
     assert published == {"MIGRATION_ENGINE_VERSION"}
 

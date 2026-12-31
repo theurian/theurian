@@ -1,15 +1,18 @@
 """``propose accept`` refuses a proposal that readmits a retired item (GHSA-v2qg-23fc-7fqp).
 
 ``upsertRevision`` adopts ``metadata.status`` and the drafter always writes
-``status: approved``, so a content update lands any deprecated, superseded or
-rejected item back in the served set, with no reviewer asked to readmit it.
+``status: approved``, so a content update would land a deprecated or superseded
+item back in the served set, with no reviewer asked to readmit it.
 
 The floor compares effective post-state, never document keys: for an item the
 landed set holds, the status after replaying the landed set alone must not be
 non-surfaceable while the status after replaying landed plus proposal is
-surfaceable. Readmission is a hand-authored ``restoreItem`` migration. Moving
-between surfaceable statuses (``proposed`` or ``draft`` to ``approved``) stays
+surfaceable. The readmission the remedies name is a hand-authored ``restoreItem``
+migration. Moving between surfaceable statuses (``proposed`` or ``draft`` to ``approved``) stays
 allowed: the merge of the proposal is the approval.
+
+``rejected`` is the exception: no migration moves an item out of it (ADR-0041),
+so the replay ``accept`` rehearses refuses the proposal before the floor reads it.
 
 A retired item cannot be drafted for over the CLI once the draft-side refusal
 exists, so the proposals here are built the way a pre-upgrade build left them: a
@@ -157,7 +160,7 @@ def _refused_and_nothing_moved(project: LabelledProject, drafted: dict[str, Any]
 # -- A retired item is not readmitted by an update --------------------------------
 
 
-@pytest.mark.parametrize("status", _RETIRED)
+@pytest.mark.parametrize("status", ["deprecated", "superseded"])
 def test_accept_refuses_a_proposal_that_would_readmit_a_retired_item(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: str
 ) -> None:
@@ -169,6 +172,25 @@ def test_accept_refuses_a_proposal_that_would_readmit_a_retired_item(
 
     row = item_row(project.root, project.item_id)
     assert (row["status"], row["current_revision_id"]) == (status, ROOT_REVISION_ID)
+
+
+def test_accept_refuses_a_proposal_that_would_move_a_rejected_item_naming_the_transition(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No ``restoreItem`` readmits a ``rejected`` item, so the refusal is the engine's own."""
+    project, drafted = _retired_project_with_a_donor_proposal(tmp_path, monkeypatch, "rejected")
+    before = landing_zone(project.root)
+
+    code, payload = cli("propose", "accept", drafted["proposalId"])
+
+    assert code == 1, payload
+    error = str(payload.get("error", ""))
+    named = (drafted["migrationId"], project.item_id, "`rejected`", "`approved`", "upsertRevision")
+    assert [token for token in named if token not in error] == [], payload
+    assert landing_zone(project.root) == before, "a refused accept moved files"
+    cli_ok("migrate", "apply")
+    row = item_row(project.root, project.item_id)
+    assert (row["status"], row["current_revision_id"]) == ("rejected", ROOT_REVISION_ID)
 
 
 @pytest.mark.parametrize("readmitted_as", ["draft", "proposed"])

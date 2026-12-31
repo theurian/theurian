@@ -21,6 +21,63 @@
 D1b in the Phase D plan, lands after the core-v0.7.0 tag and closes #272
 (*Compliance*).
 
+> **Amended 2026-12-30: D1b implements decisions 1 to 4
+> ([PR #1344](https://github.com/theurian/theurian/pull/1344)).** The paragraph
+> above, *Context*'s "No transition check exists" and *Compliance*'s "Still
+> owed" describe the state before it, and keep their sentences.
+>
+> - **Items 1, 2, 5 and 8.** `TERMINAL_STATUSES`, `StatusTransitionError` raised
+>   by both writers, and `MIGRATION_ENGINE_VERSION` 2, which ADR-0039's Amendment 10 records;
+>   `tests/unit/test_migration_engine.py` drives each writer from every status.
+>   Decision 1's 4 tests are rebuilt as three cases of
+>   `test_permissive_move_report.py::test_a_rejection_that_a_later_write_would_undo_is_refused_instead_of_reported` and
+>   `test_accept_status_floor.py::test_accept_refuses_a_proposal_that_would_move_a_rejected_item_naming_the_transition`.
+> - **Item 3.** `tests/integration/test_status_transition_refusal.py`: exit 4,
+>   the subtype's remedy and the served state unchanged, per writer.
+> - **Item 4.** At `d4641090`, rule 1 over the whole non-e2e suite failed
+>   decision 1's 4 tests, as at `724c2e7a`, and the environmental
+>   `test_bare_install`; all 7 moves out of `rejected` it logged were theirs
+>   (D1b's DoR). `test_root_corpus_applies.py` applies the dogfood corpus under
+>   the check. B's estimate is declined: B is rejected, and no decision rests on it.
+> - **Item 6.** By `git grep -n restoreItem -- packages/theurian-core/src docs`
+>   and item 6's key: ADR-0032, `docs/roadmap.md`,
+>   `docs/protocol/migrations.md`, T-28 and comments in three `application/` modules.
+> - **Items 7 and 10.** The CHANGELOG's `### Changed`, the file's own level, and
+>   `tests/unit/test_adr_0041_claims.py`. **Item 9** stays #1056's, **item 12** unchanged.
+> - **Item 11.** Discharged by #1329:
+>   `test_engine_version_at_open.py::test_no_tool_serves_from_a_state_another_engine_built`
+>   has each surface item 11 names refuse a state one engine version below and
+>   one above, `current_item` through `knowledge.proposeChange`. The refusal is
+>   not identical both ways: its type and its first sentence's form are, but
+>   since #1337 its cure follows the direction, which a downgrade inverts (#1338).
+>
+> Decision 2's *pre-upgrade state* is closed for a daemon of this build by #1329's
+> check at open (`test_get_search_status_and_propose_change_refuse_an_older_engines_state_until_apply_rebuilds_it`).
+> A `core-v0.7.0` daemon reads no `engine_version` (D1b's DoR, measured): until
+> restarted, it serves each project's pre-upgrade state up to its first
+> successful apply, which a wedged project reaches through the cure below, so decision 4's "serves
+> no knowledge content" needs that restart.
+>
+> **Decisions 3 and 4's cure.** They name amending or rewriting the history as the cure,
+> and the wedge as lasting until then. `StatusTransitionError`'s remedy names it: edit
+> the refused migration, or remove it if that move is all it does and no migration names
+> it in `dependsOn`, then commit the change and run `theurian migrate apply`. Removal is
+> narrowed because a dependent whose `dependsOn` drops the removed id can replay ahead
+> of a migration it depended on transitively. Where the refused migration was already
+> applied, by an earlier build or by this one before a rejection that replays ahead of
+> it, by a smaller id in the same round (T-29 residual 1) or in an earlier Kahn round,
+> was merged or committed, an edit alone trips the applied-migration checksum guard and
+> the removal the missing-file guard. The remedy adds deleting `.theurian/state/` before
+> that apply, which rebuilds the state, and the wedge lasts until that cure.
+> `test_status_transition_refusal.py::test_a_refused_migration_that_was_applied_is_cured_by_the_remedy_and_a_state_rebuild`
+> runs an in-place `upsertRevision` applied by the earlier build, as engine version 1
+> with the check off, and by this one before a smaller-id rejection is added, with each
+> cure, the edit with an applied dependent N and the removal with none: the apply
+> exits 4 with that remedy, the cure alone exits 4 with `checksum` in its error,
+> `no longer present` for the removal, and after the deletion the apply exits 0 with the
+> item `rejected`. `::test_a_depended_on_removal_is_refused` removes it unapplied while
+> N names it: the apply exits 4 with `depends on unknown migration` in its error.
+
 **Source facts were read at `origin/main` `724c2e7a`**, whose
 `packages/theurian-core/src/` and `.theurian/` equal `e11ece59`'s
 (`git diff --stat e11ece59 724c2e7a` names one test file). Source paths are

@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Literal, NamedTuple
 from theurian.domain.enums import INVERSE_RELATIONS
 
 if TYPE_CHECKING:
-    from theurian.domain.enums import RelationType
+    from theurian.domain.enums import KnowledgeStatus, RelationType
     from theurian.domain.identifiers import ItemId, MigrationId, ProjectId, RevisionId
 
 
@@ -71,6 +71,36 @@ class RevisionConflictError(DomainError):
 
 class MigrationError(TheurianError):
     """A knowledge migration could not be validated or applied."""
+
+
+class StatusTransitionError(MigrationError):
+    """An operation would move an item out of a terminal status (ADR-0041 decision 1)."""
+
+    def __init__(
+        self,
+        migration_id: MigrationId,
+        item_id: ItemId,
+        prior: KnowledgeStatus,
+        new: KnowledgeStatus,
+        operation: str,
+    ) -> None:
+        self.migration_id = migration_id
+        self.item_id = item_id
+        self.prior = prior
+        self.new = new
+        self.operation = operation
+        super().__init__(
+            f"Migration `{migration_id}`: `{operation}` would move `{item_id}` "
+            f"from `{prior}` to `{new}`, and no status move leaves `{prior}`."
+        )
+        self.remedy = (
+            "No later migration cures this. Edit the refused migration so it moves no item out of "
+            "`rejected`, or remove it if that move is all it does and no migration names it in "
+            "`dependsOn`; commit the change, then run `theurian migrate apply`. If that migration "
+            "was already applied, the change also trips an applied-migration guard: delete "
+            "`.theurian/state/` before that apply, which then rebuilds canonical state from the "
+            "corrected migrations (FR-K4)."
+        )
 
 
 class MigrationChecksumMismatchError(MigrationError):

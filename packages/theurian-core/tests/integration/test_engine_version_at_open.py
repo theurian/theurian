@@ -229,6 +229,38 @@ def test_apply_replaces_a_state_another_engine_built_and_the_item_is_served_agai
     assert BODY.splitlines()[-1] in json.dumps(after)
 
 
+def test_get_search_status_and_propose_change_refuse_an_older_engines_state_until_apply_rebuilds_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What the bump owes a state the previous engine built, hash included (ADR-0041 decision 4)."""
+    older = MIGRATION_ENGINE_VERSION - 1
+    project = _built_by(older, tmp_path, monkeypatch)
+    old = _database(project)
+    literal = (
+        f"{old.name} was written at engine version {older}, but this build uses "
+        f"{MIGRATION_ENGINE_VERSION}. State databases are derived; rebuild with "
+        "`theurian migrate apply` rather than migrating this file."
+    )
+    tools: tuple[tuple[str, dict[str, Any]], ...] = (
+        ("knowledge.get", {"itemId": ITEM_ID}),
+        ("knowledge.search", {"query": "signed token"}),
+        ("knowledge.status", {}),
+        ("knowledge.proposeChange", PROPOSE),
+    )
+
+    for tool, arguments in tools:
+        refusal = _call(project, tmp_path, tool, arguments)
+        assert _is_engine_refusal(refusal), (tool, refusal)
+        assert literal in refusal["content"][0]["text"], (tool, refusal)
+
+    applied = cli_ok("migrate", "apply")
+
+    assert applied["databaseCreated"] is True, applied
+    after = _get(project, tmp_path)
+    assert after["isError"] is not True, after
+    assert BODY.splitlines()[-1] in json.dumps(after)
+
+
 def test_apply_still_refuses_an_edited_applied_migration_across_an_engine_change(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

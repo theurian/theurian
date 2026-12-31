@@ -1737,6 +1737,40 @@ that admits `restoreItem` has to bring three things with it:
    migration engine"). A tool-side refusal is narrower than that and does not
    substitute for it; whichever lands first, the other is still owed.
 
+> **Amended 2026-12-30, by [ADR-0041](0041-the-status-transition-graph-enforced-at-apply.md)'s
+> implementation (#272).** `migrate apply` refuses any status move out of
+> `rejected`. Where this record says `restoreItem` readmits from any status with
+> no transition check (this decision's reason and *One*, the
+> GHSA-v2qg-23fc-7fqp amendment's item on pulling it, *Compliance*'s dated
+> reading) or names it the readmission path for any retired item, that is the
+> state before: it readmits a `deprecated` or `superseded` item, never a
+> `rejected` one, and `docs/protocol/migrations.md:86` no longer says "Undo a
+> deprecation". ADR-0041 decision 2 declines item 1's apply-time half, which
+> carries no readmission property at apply: `upsertRevision` reaches `approved`
+> from every status but `rejected`, and `deprecateItem` then `restoreItem`
+> routes around it. Item 3's apply-time seat is filled; item 1 stays the
+> tool-side precondition, and `restoreItem` stays out of `generateMigrationDraft`.
+> Where the GHSA-v2qg-23fc-7fqp amendment gives readmission one path, it is the
+> one the remedies name: a hand-written in-place `upsertRevision` restating `approved`
+> readmits a deprecated or superseded item too
+> (`test_migration_engine.py::test_an_upsert_moves_an_item_between_any_two_statuses_except_out_of_rejected`),
+> and a hand-written migration runs no floor.
+> The GHSA-v2qg-23fc-7fqp amendment's *Decided: a report, not a refusal*,
+> *Known cost* and *The advisory's item B3* hold but for a withdrawal to
+> `rejected` that a later write would undo: that write
+> is refused, `migrate apply` exiting 4 and `migrate validate` naming it in
+> `permissiveMovesUnavailable`
+> (`test_permissive_move_report.py::test_a_rejection_that_a_later_write_would_undo_is_refused_instead_of_reported`).
+> Of the tests that amendment describes, `::test_an_in_place_withdrawal_by_upsert_is_what_an_accepted_update_is_reported_undoing`
+> now states `superseded` or `deprecated`;
+> `::test_a_retired_to_retired_write_does_not_displace_the_withdrawal_an_update_is_reported_undoing`
+> builds a `deprecateItem` then an in-place `superseded`, the reverse, and the
+> first pair in one migration; and
+> `test_accept_status_floor.py::test_accept_refuses_a_proposal_that_would_readmit_a_retired_item`
+> plants a `deprecated` and a `superseded` item, its `rejected` case now
+> `::test_accept_refuses_a_proposal_that_would_move_a_rejected_item_naming_the_transition`,
+> which asserts exit 1, the transition named and nothing moved.
+
 **`addAlias` carries the T-21 shape, and what is owed about it is *when* the
 refusal arrives, not whether.** An alias key equal to a live item id let a read
 gate that resolves the alias evaluate the wrong item's authority — closed in

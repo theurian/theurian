@@ -98,8 +98,9 @@ _REQUIRED: Final = (
 propose_app = typer.Typer(
     help="Draft a knowledge change as a reviewable proposal, or accept one.\n\n"
     "A draft for a retired item -- deprecated, superseded or rejected -- is refused "
-    "with exit 2 and writes nothing: bringing the item back is a hand-written "
-    "`restoreItem` migration, not a proposal.",
+    "with exit 2 and writes nothing: a deprecated or superseded item comes back "
+    "through a hand-written `restoreItem` migration, not a proposal, and a "
+    "`rejected` item never comes back (ADR-0041).",
     no_args_is_help=True,
 )
 

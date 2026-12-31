@@ -27,6 +27,7 @@ from theurian.application.migration_body_guards import refuse_duplicate_content_
 from theurian.application.migration_relation_guards import refuse_relation_cycles
 from theurian.application.permissive_moves import LabelWriters, Overwrite, PermissiveMove
 from theurian.domain.enums import (
+    TERMINAL_STATUSES,
     KnowledgeStatus,
     RelationType,
     Sensitivity,
@@ -39,6 +40,7 @@ from theurian.domain.errors import (
     MigrationHistoryMissingError,
     RevisionConflictError,
     ScopeViolation,
+    StatusTransitionError,
     UnenforceableScopeError,
 )
 from theurian.domain.identifiers import ItemId, MigrationId, ProjectId, RevisionId, SpecId
@@ -169,7 +171,8 @@ class ApplyReport:
     #: looser at its end than it found them, and those a migration ended below the level of the
     #: field's largest-id writer before the migration, that id being larger than its own, after
     #: finding it at or above that level, in replay order (GHSA-v2qg-23fc-7fqp, GHSA-wwq9).
-    #: Reported, never refused.
+    #: Reported, never refused. A write moving an item out of ``rejected`` raises
+    #: ``StatusTransitionError`` before it is recorded here (ADR-0041).
     permissive_moves: list[PermissiveMove] = field(default_factory=list)
     #: In replay order, for ``accept``.
     overwrites: list[Overwrite] = field(default_factory=list)
@@ -464,6 +467,8 @@ class MigrationEngine:
                 not -- form a cycle INV-6 forbids (ADR-0040 decision 5). Checked
                 after the pending loop, so the caller's transaction rolls back
                 every write this apply made.
+            StatusTransitionError: If an operation would move an item out of
+                ``rejected`` (ADR-0041 decision 1).
         """
         plan = self.plan(writer, project_id, migration_set)
         run_static_migration_guards(migration_set)
@@ -515,7 +520,7 @@ class MigrationEngine:
                 labels.upserted(migration.migration_id, prior, landed)
             case DeprecateItem():
                 prior, landed = self._set_status(
-                    writer, project_id, operation.item_id, KnowledgeStatus.DEPRECATED
+                    writer, project_id, migration, operation, KnowledgeStatus.DEPRECATED
                 )
                 labels.wrote(migration.migration_id, operation, prior=prior, landed=landed)
                 if operation.superseded_by is not None:
@@ -531,7 +536,7 @@ class MigrationEngine:
                     )
             case RestoreItem():
                 prior, landed = self._set_status(
-                    writer, project_id, operation.item_id, KnowledgeStatus.APPROVED
+                    writer, project_id, migration, operation, KnowledgeStatus.APPROVED
                 )
                 labels.wrote(migration.migration_id, operation, prior=prior, landed=landed)
             case AddRelation():
@@ -694,6 +699,8 @@ class MigrationEngine:
                 validity=ValidityPeriod(valid_from=valid_from),
             )
         landed = item.with_revision(revision)
+        if prior is not None:
+            _refuse_leaving_terminal(migration, operation, prior, landed)
         writer.put_item(landed)
         return prior, landed
 
@@ -722,14 +729,16 @@ class MigrationEngine:
         self,
         writer: MigrationWriter,
         project_id: ProjectId,
-        item_id: ItemId,
+        migration: Migration,
+        operation: DeprecateItem | RestoreItem,
         status: KnowledgeStatus,
     ) -> tuple[KnowledgeItem, KnowledgeItem]:
         """Set ``status``; return the item as it was before, and as it is now."""
-        item = writer.get_item(project_id, item_id)
+        item = writer.get_item(project_id, operation.item_id)
         if item is None:
-            raise MigrationError(f"Cannot change the status of unknown item {item_id}")
+            raise MigrationError(f"Cannot change the status of unknown item {operation.item_id}")
         landed = item.with_status(status)
+        _refuse_leaving_terminal(migration, operation, item, landed)
         writer.put_item(landed)
         return item, landed
 
@@ -772,6 +781,15 @@ class MigrationEngine:
         )
 
 
+def _refuse_leaving_terminal(
+    migration: Migration, operation: Operation, prior: KnowledgeItem, landed: KnowledgeItem
+) -> None:
+    if prior.status in TERMINAL_STATUSES and landed.status is not prior.status:
+        raise StatusTransitionError(
+            migration.migration_id, prior.item_id, prior.status, landed.status, operation.kind
+        )
+
+
 def _replace_item(item: KnowledgeItem, **changes: object) -> KnowledgeItem:
     """Return a copy of ``item`` with governance fields changed.
 
@@ -790,7 +808,7 @@ def _withdrawal_affected_item(operation: Operation) -> ItemId | None:
 
     The four operations that touch an item's status, its disclosure class, or its
     current revision: a ``deprecateItem``, a ``restoreItem`` (which can *undo* a
-    withdrawal), an ``upsertRevision`` (which can supersede an old revision, or --
+    withdrawal, not a rejection), an ``upsertRevision`` (which can supersede an old revision, or --
     reusing a revision id and only changing status -- reject an item in place),
     and a ``changeSensitivity``. The withdrawn set is then read off the final state
     of exactly these items, so an item some *other* apply withdrew and this one

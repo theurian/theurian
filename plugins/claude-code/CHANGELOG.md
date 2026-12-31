@@ -21,9 +21,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   An item that exists keeps its labels: an omitted `--sensitivity` or
   `--trust-level` takes the item's own, whether it has a revision or not, and a
   lower `--sensitivity` is refused. A deprecated, superseded or rejected item is
-  not drafted for. Lowering a sensitivity and bringing an item back are each a
-  hand-authored migration, named in the refusal's `remedy`, and the command
-  tells the agent they are the user's to write, not its own.
+  not drafted for. Lowering a sensitivity and bringing a deprecated or superseded
+  item back are each a hand-authored migration, named in the refusal's `remedy`,
+  and the command tells the agent they are the user's to write, not its own.
   `--expected-revision` is for an item that has a revision, so an item that
   exists with no revision takes its first revision without it. For
   `theurian propose accept`, the command adds the refusals of a proposal whose
@@ -77,6 +77,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **`/theurian:propose` offers the redraft a removal cure names** for a
   removed content update, as Core 0.6.0 prints it
   ([#937](https://github.com/theurian/theurian/issues/937)).
+- **`/theurian:propose` says a `rejected` item never comes back**, as Core does
+  after 0.7.0 ([#272](https://github.com/theurian/theurian/issues/272)). Core
+  0.7.0 and earlier readmit one through a hand-authored migration.
 
 ### Added
 

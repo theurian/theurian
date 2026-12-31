@@ -94,8 +94,9 @@ cannot approve knowledge"** rule below, not the front-matter
      user's to write, not yours.
    - **A retired item is not drafted for.** For an item that is deprecated,
      superseded or rejected, `theurian propose` refuses the draft and writes
-     nothing: bringing one back is a hand-authored migration of its own, named
-     in the refusal's `remedy`, and the user's to write, not yours.
+     nothing: a deprecated or superseded item comes back through a hand-authored
+     migration of its own, named in the refusal's `remedy`, and the user's to
+     write, not yours; a `rejected` item never comes back.
    - **Do not try to pin the digest or pick ids yourself.** The command computes
      `contentSha256` from the body you passed and mints fresh ULIDs for the
      proposal, the migration and the revision. Every revision must pin its body,
@@ -142,8 +143,9 @@ cannot approve knowledge"** rule below, not the front-matter
       pipeline `migrate apply` runs — the
       published schema, the whole-set guards, and a dry replay that reaches the
       invariants only applying can check, a revision's source anchor and a reused
-      revision id among them. And it refuses a proposal whose replay would lower
-      an item's sensitivity or bring a deprecated, superseded or rejected item
+      revision id among them. It refuses a proposal whose replay would move a
+      `rejected` item, naming the transition. And it refuses one whose replay
+      would lower an item's sensitivity or bring a deprecated or superseded item
       back; the `remedy` names the hand-authored migration that does either,
       and its cure depends on what the proposal carries. For an update this
       command drafted, once a migration bringing the item back or reclassifying
