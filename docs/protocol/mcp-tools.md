@@ -1495,3 +1495,88 @@ nothing about the bearer check's `/health` 401 the same release changed, and
 nothing about a limit added later.
 The changelog entries are what tell an integrator. `protocolVersion` stays
 `theurian/v1`.
+
+**The eleventh: `knowledge.proposeChange` and `review.generateKnowledgeCandidate`
+refuse a body over `MAX_SOURCE_FILE_BYTES` (8 MiB) in UTF-8**
+([#691](https://github.com/theurian/theurian/issues/691)). It shipped in Core
+0.6.0, under the BREAKING entry of that title in the Core changelog's
+`[0.6.0]`, and is recorded here retroactively, under
+[#1003](https://github.com/theurian/theurian/issues/1003) on 2026-12-30, after
+shipping unexempted. At `core-v0.5.3` a body over 8,388,608 bytes in UTF-8
+could be drafted. A 9,000,000-byte ASCII body passes that release's input
+validation on both tools (`InputSchemaSet.validate`), in a request within the
+transport's cap, and its draft checks no size: it writes
+`request.body.encode("utf-8")` (`application/proposal_service.py:987` and
+`:1019`, the same tag), and run on that body for a new item it wrote a
+9,000,000-byte file. Such a body is now refused, and nothing is written. Its own
+ground is that `theurian propose accept` already refused the proposal such a
+draft wrote: through 0.5.3, accept read each incoming body through
+`_read_within_project`
+(`application/proposal_service.py:2831` at `core-v0.5.3`), whose
+`read_source_file` raises `InputTooLargeError` over `MAX_SOURCE_FILE_BYTES`
+(`security/paths.py:557`, the same tag). The refusal moved from accept to the
+draft. It rests on the second shared leg above:
+`[0.6.0]` follows `[0.5.3]`, so it is a pre-1.0 MINOR. **Scoped to a body's
+size in UTF-8 on these two tools**: it says nothing about the published
+`maxLength`, which still admits such a body (#691), or about any other bound.
+
+**The twelfth: `review.generateKnowledgeCandidate` refuses a `fixCommit` it
+cannot verify from this repository's own objects**
+([#981](https://github.com/theurian/theurian/issues/981)). It shipped in Core
+0.6.0, under the BREAKING entry of that title in the Core changelog's
+`[0.6.0]`, and is recorded here retroactively, under #1003 on 2026-12-30, after
+shipping unexempted. Through 0.5.3, a shallow clone's boundary commit verified
+for any path in its tree, and a partial clone fetched an unfetched commit or
+tree from its promisor and could verify; 0.6.0 refuses both. Its own ground is
+the fifth's and the eighth's: the change moves the behaviour toward a meaning
+this contract already published. At `core-v0.5.3`, the `fixCommit` description
+in `review-generate-knowledge-candidate-input.schema.json` said "the commit
+must resolve here and must have touched the `filePath` the stored thread is
+anchored to". A boundary commit that verifies for any path does not show it
+touched that file, and an object fetched from the promisor did not resolve
+here. It rests on the second shared leg above, as the eleventh does. **Scoped
+to these two clone shapes**: it says nothing about the published `fixCommit`
+grammar, about a commit that resolves here and touched the file, or about
+[#1016](https://github.com/theurian/theurian/issues/1016)'s case on git below
+2.45.
+
+**Four BREAKING entries shipped in breach of the rule above: recorded, not
+exempted.** Each shipped under a released `theurian/v1` with no bump, and is
+recorded here under #1003 on 2026-12-30. No recorded leg holds for any of them.
+The second shared leg needs a pre-1.0 MINOR. The ground `milestone`'s exemption
+used, a `dev` line with no known external integration, is the one that leg rules
+out because Core is on PyPI, and Core was on PyPI at both releases: the first
+uploads of `theurian` 0.1.0.dev0, 0.1.0.dev11 and 0.5.1 are dated 2026-08-07,
+2026-08-25 and 2026-10-05 (UTC) on PyPI. No consumer census, the first shared
+leg, is recorded for any of them. The four stay unexempted, and a bump or a new
+leg is the owner's decision.
+
+- `[0.5.1]`'s *`theurian propose` and `knowledge.proposeChange` refuse a
+  sensitivity below the item's*. `[0.5.1]` follows `[0.5.0]`, so it is a PATCH.
+  The refusal is the draft half of part 2 of the fix for GHSA-v2qg-23fc-7fqp
+  (HIGH), in `[0.5.1]`'s Security entry, and the call it refuses, naming
+  `sensitivity: public` on an `internal` item, is the one that entry records
+  working over MCP in the default configuration.
+- `[0.1.0.dev11]`'s *a new `fallbackReason`, `serving-profile-mismatch`, joins
+  the published enum*. `[0.1.0.dev11]` is a development release of 0.1.0
+  following `[0.1.0.dev10]`, not a MINOR. The value fires only when a build's
+  disclosure flavor is unrecorded or differs from the sensitivity ceiling in
+  force (`mcp/search.py:445-451` at `core-v0.1.0.dev11`), and that ceiling
+  arrived in the same release, under its *Added* entry *A deployment declares
+  one sensitivity ceiling, and it is enforced*.
+- `[0.1.0.dev11]`'s default ceiling, under two entries: *the shipped default
+  sensitivity ceiling is `internal`, so `confidential` and `restricted`
+  knowledge is withheld until an operator raises it*, and *`knowledge.status`'s
+  `itemCount` and `itemsByStatus` are narrowed by the ceiling*. Not a MINOR, as
+  above. The first entry's old behaviour is "every level was served, because
+  nothing read the label"; now a deployment that declares no serving profile
+  has the ceiling `internal` (`DEFAULT_CEILING`,
+  `application/authorization.py:90` at `core-v0.1.0.dev11`). Content above it
+  is withheld from `knowledge.search`, `knowledge.get` and `knowledge.status`'s
+  counts (`mcp/tools.py:748`, `:762`, `:862` and `:980`, the same tag). That
+  entry measured the old default: a default `knowledge.search` returned four
+  `confidential` items in its top six, and `knowledge.get` served a
+  5,058-character `confidential` body. The counts are narrowed because,
+  unnarrowed, they would be "a statistic over rows the caller may not see", in
+  the second entry's words, and `knowledge-status-response.schema.json` changed
+  only its `description`s between `core-v0.1.0.dev10` and `core-v0.1.0.dev11`.
