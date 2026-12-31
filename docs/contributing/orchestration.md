@@ -60,6 +60,13 @@ excluded from the published documentation site for that reason.
   dispatch.
 - State the size budget in the brief — planned commits and changed lines, inside
   the pull-request limit CLAUDE.md sets. A brief with no budget is not Small.
+- Name, as `Refs: <item-id>` lines, the knowledge items whose decision the
+  change implements, enforces or amends — never as a topic tag. Put them in the
+  brief and under the PR body's `## Refs` heading, whose lines the squash
+  carries (MERGE). Implementers copy them into their commit bodies verbatim, so
+  that a `migrate apply` on the branch collects them: it walks first-parent
+  history at `HEAD` (ADR-0040 decision 2). Item ids only: `Refs: #N` is refused
+  (ADR-0040 decision 3(a)), so an issue stays `Refs #N`.
 - Put the authority question in the brief: **what authority makes each factual
   question factual?** Ask it in round one, not at the round where the class
   finally names itself.
@@ -352,7 +359,8 @@ does not fire on — is [#724](https://github.com/theurian/theurian/issues/724).
   limit, flip only with the owner's consent recorded in the round comment;
   without it, take the size line to the owner.
 - Pass an explicit `--body` to `gh pr merge --squash`, carrying that PR's
-  `Review-Finding:` and `Refs:` trailers and the DCO `Signed-off-by`. Without it
+  `Review-Finding:` trailers, every `Refs:` line under its body's `## Refs`
+  heading, and the DCO `Signed-off-by`. Without it
   the squash message is the PR title and description only, and the trailers are
   dropped: [#399](https://github.com/theurian/theurian/pull/399)'s squash
   `9d17a41` carries 0 trailers, and the recovery
@@ -363,10 +371,14 @@ does not fire on — is [#724](https://github.com/theurian/theurian/issues/724).
   ([ADR-0040](../adr/0040-traceability-representation-and-edge-sources.md)
   decision 2).
 - Count landed trailers with
-  `git log -1 --format='%B' <sha> | grep -c '^Review-Finding:'`. There are two
+  `git log -1 --format='%B' <sha> | grep -c '^Review-Finding:'`, and `Refs:`
+  lines with `git log -1 --format='%B' <sha> | grep -c '^Refs: '`, expecting the
+  count of lines under the PR body's `## Refs` heading, not the branch count,
+  where commits repeat them. There are two
   ways to get a wrong number here and both of them read as success:
-  - **Omit the `-1` and you have counted the whole reachable history.** The same
-    key over `75fe9b4f` gives 27 with `-1` and 869 without; over `9d17a41`, the
+  - **Omit the `-1` and you have counted the whole reachable history.** The
+    `Review-Finding:` key over `75fe9b4f` gives 27 with `-1` and 869 without;
+    over `9d17a41`, the
     squash that dropped its trailers, it gives 0 with `-1` and 92 without. The
     check meant to catch a squash drop stops detecting it at all.
   - **Omit `--format='%B'` and `git log`'s indented body defeats the `^`
@@ -379,7 +391,10 @@ does not fire on — is [#724](https://github.com/theurian/theurian/issues/724).
   comparison above, and enters the served findings corpus as a finding whose
   text is half a sentence. This file's own introducing branch produced one and
   had to rewrite the commit to remove it. Keep the token off column 0 anywhere
-  it is not a real trailer.
+  it is not a real trailer. Grep for `^Refs: ` too: prose wrapped to a column-0
+  `Refs: ` whose remainder is exactly one valid item id is collected as edges to
+  that id, one per changed path, whether or not the item exists (ADR-0040
+  decision 3(b)); any other remainder is only counted as refused.
 - After any history rewrite, re-check **both** trailers on every commit — the
   signature and the `Signed-off-by`. `git commit --amend -F <file>` replaces the
   whole message, so a sign-off that `-s` had added is gone unless `-s` is passed
