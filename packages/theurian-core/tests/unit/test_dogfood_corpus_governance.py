@@ -71,12 +71,14 @@ into a ``CalledProcessError``, and 11 of the 13 rules failed on it (measured:
 verdict in the batch, including the verdicts about this file.
 
 The manifest carries paths and nothing else -- it is ``git ls-files --cached
--z`` output verbatim -- so two things degrade on that path and say so in their
-own docstrings: :func:`test_no_tracked_corpus_path_is_a_symlink_or_executable`
-reads the mode from the working tree instead of the index, and
-:func:`test_every_pinned_body_is_byte_identical_to_its_source_anchor_commit`
-cannot run at all and skips with that reason. Everything else reads YAML, JSON
-or worktree bytes and is unaffected.
+-z`` output verbatim -- so three things degrade on that path:
+:func:`test_no_tracked_corpus_path_is_a_symlink_or_executable` reads the mode
+from the working tree instead of the index, and
+:func:`test_every_pinned_body_is_byte_identical_to_its_source_anchor_commit` and
+:func:`test_every_seeded_relation_is_backed_by_a_header_line_naming_its_target`
+read blobs at an anchor commit, so they cannot run at all and skip through
+:func:`_requires_git_objects`. Everything else reads YAML, JSON or worktree
+bytes and is unaffected.
 
 **Emptiness is a finding, not a pass.** Almost every rule below is a ``for``
 loop, and a loop over nothing asserts nothing -- so :func:`_corpus_paths`,
@@ -126,13 +128,15 @@ it belongs to https://github.com/theurian/theurian/issues/263, which is a CI
 concern with a different cadence: a live-drift check goes RED when someone edits
 an ADR, which is a normal thing to do, and turning that into a test failure here
 would make this module the thing people learn to ignore. Also out of scope: the
-*contents* of a body or of an ``evidence.json`` ``reasoning`` string. Nothing
+*contents* of a body, of an ``evidence.json`` ``reasoning`` string, or of a
+relation seed's ``note``, which ``mcp/trace.py`` publishes verbatim. Nothing
 here scans free text for secrets, and the evidence rules below close the
 *structural* escapes -- an unknown key, a stray file in a proposal directory, an
-anchor naming a document no migration names -- not the prose. SEC-11's scanner
-runs at ``theurian propose accept`` and nowhere else (#198), so it says nothing
-about a body already committed here: every one of these landed before the
-control shipped, and the corpus is not re-scanned.
+anchor naming a document no migration names -- not the prose. Unless the
+project's ``security.secretScan`` is ``off``, the SEC-11 controls that read it
+are the scanner at ``theurian propose accept`` (#198) and
+``theurian index build``'s scan of each served body and relation note
+(``_secrets_in`` and ``_relation_secrets`` in ``application/index_builder.py``).
 
 **Not marked ``unit``.** It runs ``git`` in a subprocess, which the ``unit``
 marker's own definition excludes. It lives here with the other structural
@@ -164,6 +168,7 @@ import pytest
 import yaml
 from jsonschema import Draft202012Validator
 
+from theurian.application.proposal_service import _ITEM_ID_OPERATION_FIELDS
 from theurian.domain.project import (
     GITIGNORE_BLOCK_END,
     GITIGNORE_BLOCK_START,
@@ -193,7 +198,7 @@ GOVERNED_METADATA: Final[Mapping[str, str]] = MappingProxyType(
     }
 )
 
-#: The operations a committed migration is allowed to declare, in order. Pinned
+#: The operations a committed revision migration is allowed to declare, in order. Pinned
 #: as a sequence rather than a set because the corpus is seeded, never edited:
 #: 26 migrations, each ``createItem`` then ``upsertRevision`` and nothing else
 #: (measured 2026-08-20).
@@ -219,6 +224,13 @@ GOVERNED_METADATA: Final[Mapping[str, str]] = MappingProxyType(
 #: rule now covers the new operation's metadata. The floor below carries the
 #: same convention for the same reason: a recorded constant is a decision, and
 #: moving it is a decision too.
+#:
+#: **A relation seed is the one other shape admitted, and it is not widened into this
+#: tuple** (#1351). Its operations are all ``addRelation`` (:func:`_is_relation_seed`),
+#: it carries no metadata for the revision rules to read, and the
+#: ``test_*seeded_relation*`` rules read its ``sourceItemId``, ``relationType`` and
+#: ``targetItemId`` instead -- not its ``note``, which is prose (see the module
+#: docstring). A revision migration with an ``addRelation`` mixed in is still refused here.
 GOVERNED_OPERATIONS: Final = ("createItem", "upsertRevision")
 
 #: The key set ``propose`` writes into ``.theurian/proposals/<id>/evidence.json``,
@@ -436,7 +448,9 @@ def _git_run(*arguments: str) -> subprocess.CompletedProcess[bytes] | None:
     ``safe.directory`` refusal need different answers.
     """
     try:
-        return subprocess.run(  # noqa: S603 - fixed argv, no shell, no caller input
+        # S603: no shell, and every argument is fixed here or begins with a commit sha
+        # already matched against _FULL_OBJECT_NAME.
+        return subprocess.run(  # noqa: S603
             [*_GIT, *arguments],
             cwd=REPO_ROOT,
             check=False,
@@ -648,13 +662,17 @@ def _requires_git_objects(what: str) -> Index:
 #: evidence file joined, so each of the three moved by one and ``tracked_paths`` by three;
 #: the two item-level counts did not move, because the item already had more than one
 #: revision.
+#: Moved on 2027-01-01 by the relation seed (#1351): one migration and one evidence file
+#: joined, so ``tracked_migrations`` and ``evidence_files`` each moved by one and
+#: ``tracked_paths`` by two. ``bodies`` and the item-level counts did not move: the seed's
+#: twelve ``addRelation`` operations write no body and no revision.
 EXPECTED_CORPUS_POPULATION: Final[Mapping[str, int]] = MappingProxyType(
     {
-        "tracked_migrations": 90,
+        "tracked_migrations": 91,
         "bodies": 90,
-        "evidence_files": 90,
+        "evidence_files": 91,
         "gitkeep_placeholders": 3,
-        "tracked_paths": 273,
+        "tracked_paths": 275,
         "distinct_items": 26,
         "multi_revision_items": 21,
     }
@@ -689,6 +707,35 @@ def _migration_paths() -> tuple[str, ...]:
 def _evidence_paths() -> tuple[str, ...]:
     """Tracked ``evidence.json`` files under ``.theurian/proposals/``."""
     return tuple(path for path in _corpus_paths() if _family(path) == "proposal-evidence")
+
+
+def _is_relation_seed(path: str) -> bool:
+    """Whether a migration is a relation seed: one or more operations, all ``addRelation`` (#1351).
+
+    Every other migration is a revision migration, and the rules that read
+    ``upsertRevision`` hold it as they always have -- which is what refuses a
+    migration mixing ``addRelation`` with anything else.
+    """
+    operations = _document(path).get("operations")
+    return (
+        isinstance(operations, list)
+        and bool(operations)
+        and all(
+            isinstance(operation, dict) and operation.get("op") == "addRelation"
+            for operation in operations
+        )
+    )
+
+
+@functools.cache
+def _revision_migration_paths() -> tuple[str, ...]:
+    return tuple(path for path in _migration_paths() if not _is_relation_seed(path))
+
+
+@functools.cache
+def _relation_seed_paths() -> tuple[str, ...]:
+    """The relation seeds; optional, so unlike :func:`_revisions` this refuses no emptiness."""
+    return tuple(path for path in _migration_paths() if _is_relation_seed(path))
 
 
 def _family(path: str) -> str | None:
@@ -1017,7 +1064,7 @@ def test_the_known_families_are_exactly_what_family_can_return() -> None:
 
 
 def test_every_committed_migration_declares_a_revision_the_governance_rules_can_read() -> None:
-    """Soundness for every rule below: they read ``upsertRevision`` operations.
+    """Soundness for the revision rules below: they read ``upsertRevision`` operations.
 
     A migration carrying none -- a rename, a hand-written document, an operation
     spelled differently -- would be scanned and found compliant without a single
@@ -1029,7 +1076,7 @@ def test_every_committed_migration_declares_a_revision_the_governance_rules_can_
     fail here while being perfectly governed, and the message would be wrong.
     """
     governed = {revision.migration for revision in _revisions()}
-    silent = [path for path in _migration_paths() if path not in governed]
+    silent = [path for path in _revision_migration_paths() if path not in governed]
 
     assert not silent, (
         f"committed migrations declaring no upsertRevision: {silent}. Every governance "
@@ -1041,7 +1088,7 @@ def test_every_committed_migration_declares_a_revision_the_governance_rules_can_
 def test_every_committed_migration_declares_exactly_the_governed_operations() -> None:
     """An appended operation moves governance behind every other rule's back.
 
-    Each rule here reads ``upsertRevision.metadata``. A migration that declares
+    Each governance rule here reads ``upsertRevision.metadata``. A migration that declares
     ``createItem``, ``upsertRevision`` **and then** ``changeSensitivity`` applies
     an item that is ``internal`` in the store while the metadata these rules read
     still says ``public`` -- so the corpus reports compliant and serves the other
@@ -1058,7 +1105,7 @@ def test_every_committed_migration_declares_exactly_the_governed_operations() ->
             operation.get("op") if isinstance(operation, dict) else operation
             for operation in _document(path).get("operations", [])
         )
-        for path in _migration_paths()
+        for path in _revision_migration_paths()
     }
     unexpected = {path: ops for path, ops in declared.items() if ops != GOVERNED_OPERATIONS}
 
@@ -1478,11 +1525,12 @@ def test_every_pinned_body_is_byte_identical_to_its_source_anchor_commit() -> No
     **which** kind: a commit this repository does not contain, or a path that
     does not exist at a commit it does.
 
-    Needs git objects, so it is the one rule that cannot run on the
-    ``.mutate-population`` path -- a ``tools/mutate.py`` copy has no repository
-    to read a blob from, and there is nothing a working-tree read could
-    substitute: the whole claim is about a blob that is *not* in the working
-    tree.
+    Needs git objects, so like
+    :func:`test_every_seeded_relation_is_backed_by_a_header_line_naming_its_target`
+    it cannot run on the ``.mutate-population`` path -- a ``tools/mutate.py``
+    copy has no repository to read a blob from, and there is nothing a
+    working-tree read could substitute: the whole claim is about a blob that is
+    *not* in the working tree.
     """
     _requires_git_objects("comparing a body against the blob at its anchor commit")
 
@@ -1499,7 +1547,7 @@ def test_every_pinned_body_is_byte_identical_to_its_source_anchor_commit() -> No
             commit, file_path = anchor["commitSha"], anchor["filePath"]
             shown = _git_run("cat-file", "blob", f"{commit}:{file_path}")
             if shown is None or shown.returncode != 0:
-                unreadable.append(_unreadable_anchor(revision, commit, file_path))
+                unreadable.append(_unreadable_anchor(revision.migration, commit, file_path))
                 continue
             if shown.stdout != body:
                 mismatched.append(
@@ -1516,7 +1564,7 @@ def test_every_pinned_body_is_byte_identical_to_its_source_anchor_commit() -> No
         )
 
 
-def _unreadable_anchor(revision: Revision, commit: str, file_path: str) -> str:
+def _unreadable_anchor(owner: str, commit: str, file_path: str) -> str:
     """Why one anchor could not be read: a shallow clone, a missing commit, or a missing path.
 
     The three are different findings and used to arrive as one message. A
@@ -1528,17 +1576,17 @@ def _unreadable_anchor(revision: Revision, commit: str, file_path: str) -> str:
     shallow = _git_run("rev-parse", "--is-shallow-repository")
     if shallow is not None and shallow.stdout.decode("utf-8", "replace").strip() == "true":
         return (
-            f"{revision.migration}: shallow clone, so {commit} is absent and its pin to "
+            f"{owner}: shallow clone, so {commit} is absent and its pin to "
             f"{file_path} cannot be read. Give the job `fetch-depth: 0` to run this rule"
         )
     present = _git_run("cat-file", "-e", f"{commit}^{{commit}}")
     if present is None or present.returncode != 0:
         raise AssertionError(
-            f"{revision.migration} anchors {file_path} to {commit}, which this complete "
+            f"{owner} anchors {file_path} to {commit}, which this complete "
             f"clone does not contain. The pin names a source nobody can verify against."
         )
     raise AssertionError(
-        f"{revision.migration} anchors {file_path} to {commit}. That commit is present, "
+        f"{owner} anchors {file_path} to {commit}. That commit is present, "
         f"and it holds no blob at that path -- the pin names a document that did not exist "
         f"there, so it has never been compared against anything."
     )
@@ -1760,12 +1808,14 @@ def test_every_evidence_anchor_is_one_a_committed_migration_also_names() -> None
     Shape alone does not catch it: ``provider: git`` with a 40-hex sha and a
     plausible ``filePath`` is well-formed.
 
-    So the rule is relational rather than syntactic: **every anchor an evidence
-    file cites must be an anchor some committed migration cites too.** The
-    migration's anchors are already verified byte-for-byte against the blob at
-    that commit, so an anchor that survives this is one the repository has
-    actually read. Measured 2026-08-20: the two multisets are identical, 26 and
-    26.
+    So the rule is relational rather than syntactic: **every anchor a revision
+    migration's evidence file cites must be an anchor some committed migration
+    cites too.** The migration's anchors are already verified byte-for-byte
+    against the blob at that commit, so an anchor that survives this is one the
+    repository has actually read. Measured 2026-08-20: the two multisets are
+    identical, 26 and 26. A relation seed's operations carry no anchors, so its
+    evidence anchors are read at their own commit instead, by
+    :func:`test_every_seeded_relation_is_backed_by_a_header_line_naming_its_target`.
     """
     published = {
         tuple(sorted((key, str(value)) for key, value in anchor.items()))
@@ -1775,7 +1825,7 @@ def test_every_evidence_anchor_is_one_a_committed_migration_also_names() -> None
     }
     uncited = [
         (evidence.path, dict(anchor) if isinstance(anchor, Mapping) else anchor)
-        for evidence in _evidence()
+        for evidence in _revision_evidence()
         for anchor in evidence.anchors
         if not isinstance(anchor, Mapping)
         or tuple(sorted((key, str(value)) for key, value in anchor.items())) not in published
@@ -1794,18 +1844,29 @@ def test_every_evidence_migration_claim_resolves_against_a_committed_migration()
     ``propose accept`` treats a committed ``evidence.json``'s optional
     ``migrationId``/``itemId`` as a *claim*, not as ground truth: it looks the
     named migration up in the loaded set and confirms the migration's own
-    operations -- ``createItem`` and ``upsertRevision``, the two
-    :data:`GOVERNED_OPERATIONS` permit, matching ``ProposalService``'s
-    ``_migration_item_ids`` exactly -- actually name the claimed item before
-    treating the proposal as accepted (``_landed_state``). Nothing here
-    re-derived that on the *committed* data: a hand-edited ``evidence.json``
-    could claim a ``migrationId`` naming nothing, or a real migration that
-    operates on a different item, and every rule in this module stayed
-    green -- the same shape as the anchor cross-check just above, applied to
-    the other cross-check field pair.
+    ``createItem``/``upsertRevision`` operations (``ProposalService``'s
+    ``_migration_item_ids``) actually name the claimed item before treating the
+    proposal as accepted (``_landed_state``). Nothing here re-derived that on
+    the *committed* data: a hand-edited ``evidence.json`` could claim a
+    ``migrationId`` naming nothing, or a real migration that operates on a
+    different item, and every rule in this module stayed green -- the same
+    shape as the anchor cross-check just above, applied to the other
+    cross-check field pair.
+
+    The items a migration operates on are read from every item-id field of
+    every operation, :data:`~theurian.application.proposal_service._ITEM_ID_OPERATION_FIELDS`:
+    the fields ``draft_from_document`` builds a relation seed's ``itemId`` list
+    from, so ``sourceItemId``/``targetItemId`` count (#1351). For a revision
+    migration that is its ``createItem``/``upsertRevision`` ``itemId``, as before.
+    Here the rule and the accept path diverge (#517): ``_migration_item_ids`` reads
+    only those two operations, so the product reads a relation seed's landed
+    migration as "cannot confirm" where this rule resolves the claim.
 
     ``migrationId`` gates the check; ``itemId`` is checked only when also
-    present. Both fields are independently optional
+    present, and every id it claims must be one the migration operates on. It is
+    one id, or -- for a relation seed's evidence alone, where
+    ``draft_from_document`` writes a list -- a non-empty list of them; a list in a
+    revision migration's evidence is refused. Both fields are independently optional
     (:data:`OPTIONAL_EVIDENCE_KEYS`, admitted one at a time), and a record
     with neither makes no claim for this rule to resolve.
     """
@@ -1817,13 +1878,14 @@ def test_every_evidence_migration_claim_resolves_against_a_committed_migration()
             continue
         operations = document.get("operations", [])
         item_ids_by_migration_id[migration_id] = frozenset(
-            str(operation["itemId"])
+            operation[field]
             for operation in operations
             if isinstance(operation, Mapping)
-            and operation.get("op") in {"createItem", "upsertRevision"}
-            and isinstance(operation.get("itemId"), str)
+            for field in _ITEM_ID_OPERATION_FIELDS
+            if isinstance(operation.get(field), str)
         )
 
+    seed_evidence = {evidence.path for evidence in _relation_seed_evidence()}
     unresolved = []
     for evidence in _evidence():
         migration_id = evidence.document.get("migrationId")
@@ -1837,13 +1899,23 @@ def test_every_evidence_migration_claim_resolves_against_a_committed_migration()
         item_id = evidence.document.get("itemId")
         if item_id is None:
             continue
-        if not isinstance(item_id, str) or item_id not in item_ids_by_migration_id[migration_id]:
+        listed = evidence.path in seed_evidence and not isinstance(item_id, str)
+        claimed = item_id if listed else (item_id,)
+        if (
+            not isinstance(claimed, tuple)
+            or not claimed
+            or not all(
+                isinstance(claim, str) and claim in item_ids_by_migration_id[migration_id]
+                for claim in claimed
+            )
+        ):
             unresolved.append(
                 (
                     evidence.path,
                     "itemId",
                     item_id,
-                    f"is not an item migration {migration_id} operates on",
+                    f"is not one id migration {migration_id} operates on, nor (for a relation "
+                    f"seed) a non-empty list of them",
                 )
             )
 
@@ -1853,6 +1925,199 @@ def test_every_evidence_migration_claim_resolves_against_a_committed_migration()
         f"the loaded migration set before treating a proposal as accepted; a claim nothing "
         f"here checks could be wrong in the committed corpus and nothing would notice."
     )
+
+
+# -- The relation seeds (#1351) ----------------------------------------------
+
+#: A relation seed's evidence anchor: a revision anchor's keys and the header line it cites.
+RELATION_ANCHOR_KEYS: Final = ANCHOR_KEYS | {"lineStart", "lineEnd"}
+
+_HEADER_LINK: Final = re.compile(r"- (?:Requirements|Refines):")
+_ADR_FILE: Final = re.compile(r"docs/adr/(\d{4})-[^/]+\.md")
+_ADR_REFERENCE: Final = re.compile(r"\bADR-(\d{4})\b")
+
+
+@dataclass(frozen=True, slots=True)
+class Relation:
+    migration: str
+    migration_document_id: str
+    source: str
+    relation_type: str
+    target: str
+
+
+@functools.cache
+def _relations() -> tuple[Relation, ...]:
+    """Every ``addRelation`` the relation seeds declare, in path order."""
+    found: list[Relation] = []
+    for path in _relation_seed_paths():
+        document = _document(path)
+        found.extend(
+            Relation(
+                migration=path,
+                migration_document_id=str(document.get("id", "")),
+                source=str(operation.get("sourceItemId", "")),
+                relation_type=str(operation.get("relationType", "")),
+                target=str(operation.get("targetItemId", "")),
+            )
+            for operation in document["operations"]
+        )
+    return tuple(found)
+
+
+def _relation_seed_evidence() -> tuple[Evidence, ...]:
+    seeds = {relation.migration_document_id for relation in _relations()}
+    return tuple(
+        evidence
+        for evidence in _evidence()
+        if isinstance(claimed := evidence.document.get("migrationId"), str) and claimed in seeds
+    )
+
+
+def _revision_evidence() -> tuple[Evidence, ...]:
+    seeded = {evidence.path for evidence in _relation_seed_evidence()}
+    return tuple(evidence for evidence in _evidence() if evidence.path not in seeded)
+
+
+def _cited_adr_numbers(anchor: Any) -> frozenset[str] | str | None:
+    """The ADR numbers the lines an anchor cites name, why they back nothing, or ``None``.
+
+    ``None`` means git here cannot read the blob, which
+    :func:`_unreadable_anchor` tells apart.
+
+    A cited line counts only if, at ``commitSha``, it reads ``- Requirements:`` or
+    ``- Refines:`` above the document's first ``## `` heading: a dependency the
+    header declares, not a mention in the body. Lines are split on ``\\n`` alone,
+    as git numbers them; ``str.splitlines`` also splits on a form feed.
+    """
+    if not isinstance(anchor, Mapping) or set(anchor) != RELATION_ANCHOR_KEYS:
+        return f"is not a mapping of exactly {sorted(RELATION_ANCHOR_KEYS)}"
+    commit, start, end = anchor["commitSha"], anchor["lineStart"], anchor["lineEnd"]
+    if not isinstance(commit, str) or not _FULL_OBJECT_NAME.match(commit):
+        return f"names commitSha {commit!r}, not a full 40-character object name"
+    if type(start) is not int or type(end) is not int or not 1 <= start <= end:
+        return f"names lines {start!r}-{end!r}, not a range of line numbers"
+    shown = _git_run("cat-file", "blob", f"{commit}:{anchor['filePath']}")
+    if shown is None or shown.returncode != 0:
+        return None
+    lines = shown.stdout.decode("utf-8", "replace").split("\n")
+    cited = lines[start - 1 : end]
+    if (
+        len(cited) != end - start + 1
+        or any(line.startswith("## ") for line in lines[: start - 1])
+        or not all(_HEADER_LINK.match(line) for line in cited)
+    ):
+        return f"cites lines {start}-{end}, not header `- Requirements:`/`- Refines:` lines"
+    return frozenset(_ADR_REFERENCE.findall("\n".join(cited)))
+
+
+def test_every_seeded_relation_joins_two_items_a_committed_migration_creates() -> None:
+    """Rule (a) of #1351: an endpoint no committed ``createItem`` creates is an edge to nothing."""
+    created = {
+        operation.get("itemId")
+        for path in _migration_paths()
+        for operation in _document(path).get("operations", [])
+        if isinstance(operation, dict) and operation.get("op") == "createItem"
+    }
+    dangling = [
+        relation
+        for relation in _relations()
+        if relation.source not in created or relation.target not in created
+    ]
+
+    assert not dangling, f"seeded relations with an endpoint no migration creates: {dangling}"
+
+
+def test_every_seeded_relation_is_a_depends_on() -> None:
+    """Rule (b) of #1351: a header's ``- Requirements:``/``- Refines:`` line declares a dependency.
+
+    Rule (c) verifies that line and nothing else, so a seed of any other type
+    would carry a meaning no anchor backs.
+    """
+    mistyped = [relation for relation in _relations() if relation.relation_type != "depends_on"]
+
+    assert not mistyped, f"seeded relations that are not depends_on: {mistyped}"
+
+
+def test_every_seeded_relation_is_backed_by_a_header_line_naming_its_target() -> None:
+    """Rule (c) of #1351: a seeded relation is a dependency its source declares in its header.
+
+    Each relation needs an anchor in its proposal's ``evidence.json`` that names
+    the source item's own document -- the ``provider``, ``sourceUri`` and
+    ``filePath`` its revisions anchor -- and, at ``commitSha``, header lines
+    there naming the target's ADR number (:func:`_cited_adr_numbers`). Checked
+    both ways: this evidence is exempt from
+    :func:`test_every_evidence_anchor_is_one_a_committed_migration_also_names`,
+    so an anchor that backs no relation would be a path published and never read.
+
+    An anchor git cannot read is handled as the pinned-body rule handles one
+    (:func:`_unreadable_anchor`): a skip naming ``fetch-depth: 0`` in a shallow
+    clone, a failure in a complete one.
+    """
+    _requires_git_objects("reading the header line a seeded relation's anchor cites")
+    documents: dict[str, list[tuple[Any, Any, Any]]] = {}
+    for revision in _revisions():
+        for anchor in revision.anchors:
+            if isinstance(anchor, Mapping):
+                documents.setdefault(revision.item_id, []).append(
+                    (anchor.get("provider"), anchor.get("sourceUri"), anchor.get("filePath"))
+                )
+    adr_numbers = {
+        item: match.group(1)
+        for item, anchored in documents.items()
+        for _, _, file_path in anchored
+        if isinstance(file_path, str) and (match := _ADR_FILE.fullmatch(file_path))
+    }
+
+    faults: list[str] = []
+    unreadable: list[str] = []
+    backed: set[Relation] = set()
+    for evidence in _relation_seed_evidence():
+        seeded = [
+            relation
+            for relation in _relations()
+            if relation.migration_document_id == evidence.document["migrationId"]
+        ]
+        for position, anchor in enumerate(evidence.anchors):
+            numbers = _cited_adr_numbers(anchor)
+            if numbers is None:
+                unreadable.append(
+                    _unreadable_anchor(evidence.path, anchor["commitSha"], anchor["filePath"])
+                )
+                continue
+            if isinstance(numbers, str):
+                faults.append(f"{evidence.path} anchor #{position} {numbers}")
+                continue
+            backs = {
+                relation
+                for relation in seeded
+                if (anchor["provider"], anchor["sourceUri"], anchor["filePath"])
+                in documents.get(relation.source, [])
+                and adr_numbers.get(relation.target) in numbers
+            }
+            if not backs:
+                faults.append(f"{evidence.path} anchor #{position} backs no relation seeded there")
+            backed |= backs
+
+    assert not faults, f"relation-seed evidence anchors that back nothing: {faults}"
+    if unreadable:
+        pytest.skip(
+            f"{len(unreadable)} anchor(s) could not be read, so the check that every seeded "
+            f"relation is backed did not run: {unreadable}"
+        )
+    unbacked = [relation for relation in _relations() if relation not in backed]
+    assert not unbacked, f"seeded relations no header-line anchor backs: {unbacked}"
+
+
+def test_no_seeded_relation_is_declared_twice_across_the_corpus() -> None:
+    """Rule (e) of #1351's relation-seed family."""
+    seen: dict[tuple[str, str, str], list[str]] = {}
+    for relation in _relations():
+        key = (relation.source, relation.relation_type, relation.target)
+        seen.setdefault(key, []).append(relation.migration)
+    duplicated = {key: paths for key, paths in seen.items() if len(paths) > 1}
+
+    assert not duplicated, f"relations seeded more than once: {duplicated}"
 
 
 # -- The managed ignore block ------------------------------------------------

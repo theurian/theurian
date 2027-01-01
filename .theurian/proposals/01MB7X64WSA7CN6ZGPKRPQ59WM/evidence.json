@@ -1,0 +1,90 @@
+{
+  "proposalId": "01MB7X64WSA7CN6ZGPKRPQ59WM",
+  "migrationId": "01MB7X64WSA7CN6ZGPKRPQ59WN",
+  "itemId": [
+    "architecture.deterministic-text-projection",
+    "architecture.front-matter-is-data-not-governance",
+    "architecture.index-lives-in-its-own-database",
+    "architecture.no-llm-vendor-lock-in",
+    "architecture.rank-fusion-over-score-normalisation",
+    "architecture.single-local-daemon-over-streamable-http",
+    "architecture.single-writer-synchronous-in-m1",
+    "architecture.sqlite-is-a-derived-artifact",
+    "architecture.sqlite-schema-versioning",
+    "architecture.state-hash-covers-the-working-tree",
+    "architecture.state-hash-partitioned-databases",
+    "architecture.three-layer-knowledge-model",
+    "architecture.trigram-index-beside-the-word-index",
+    "architecture.yaml-knowledge-migrations"
+  ],
+  "agentId": "theurian-tests",
+  "taskId": "e0-2-relation-seed",
+  "model": "claude-opus-5-5",
+  "reasoning": "Header-only population (#1351, E0-2): each relation is a '- Requirements:' or '- Refines:' line in the source ADR's header at 17d02615 naming another snapshotted ADR (ADR-0001 to ADR-0024); every target is lower-numbered, so depends_on stays acyclic (INV-6). Derived by reading lines 1-12 of each docs/adr/00NN file at that commit and keeping those two header keys, self-references dropped: 12 links from 7 ADRs. In-body cross-references are not seeded: a mention is not a declared dependency.",
+  "sourceAnchors": [
+    {
+      "provider": "git",
+      "sourceUri": "https://github.com/theurian/theurian.git",
+      "commitSha": "17d02615a97fce20dec7dd0dd7aa5e866abb8d5d",
+      "filePath": "docs/adr/0016-state-hash-covers-the-working-tree.md",
+      "lineStart": 6,
+      "lineEnd": 6
+    },
+    {
+      "provider": "git",
+      "sourceUri": "https://github.com/theurian/theurian.git",
+      "commitSha": "17d02615a97fce20dec7dd0dd7aa5e866abb8d5d",
+      "filePath": "docs/adr/0016-state-hash-covers-the-working-tree.md",
+      "lineStart": 7,
+      "lineEnd": 7
+    },
+    {
+      "provider": "git",
+      "sourceUri": "https://github.com/theurian/theurian.git",
+      "commitSha": "17d02615a97fce20dec7dd0dd7aa5e866abb8d5d",
+      "filePath": "docs/adr/0017-sqlite-schema-versioning.md",
+      "lineStart": 6,
+      "lineEnd": 6
+    },
+    {
+      "provider": "git",
+      "sourceUri": "https://github.com/theurian/theurian.git",
+      "commitSha": "17d02615a97fce20dec7dd0dd7aa5e866abb8d5d",
+      "filePath": "docs/adr/0018-single-writer-synchronous-in-m1.md",
+      "lineStart": 6,
+      "lineEnd": 6
+    },
+    {
+      "provider": "git",
+      "sourceUri": "https://github.com/theurian/theurian.git",
+      "commitSha": "17d02615a97fce20dec7dd0dd7aa5e866abb8d5d",
+      "filePath": "docs/adr/0019-front-matter-is-data-not-governance.md",
+      "lineStart": 6,
+      "lineEnd": 6
+    },
+    {
+      "provider": "git",
+      "sourceUri": "https://github.com/theurian/theurian.git",
+      "commitSha": "17d02615a97fce20dec7dd0dd7aa5e866abb8d5d",
+      "filePath": "docs/adr/0020-deterministic-text-projection.md",
+      "lineStart": 6,
+      "lineEnd": 6
+    },
+    {
+      "provider": "git",
+      "sourceUri": "https://github.com/theurian/theurian.git",
+      "commitSha": "17d02615a97fce20dec7dd0dd7aa5e866abb8d5d",
+      "filePath": "docs/adr/0022-index-lives-in-its-own-database.md",
+      "lineStart": 6,
+      "lineEnd": 6
+    },
+    {
+      "provider": "git",
+      "sourceUri": "https://github.com/theurian/theurian.git",
+      "commitSha": "17d02615a97fce20dec7dd0dd7aa5e866abb8d5d",
+      "filePath": "docs/adr/0023-trigram-index-beside-the-word-index.md",
+      "lineStart": 6,
+      "lineEnd": 6
+    }
+  ]
+}
