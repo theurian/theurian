@@ -88,8 +88,8 @@ empty report *plus* its population declaration".
   (`domain/knowledge.py:434-442`). An item's evidence carries one too:
   `KnowledgeEvidence.confidence` (`domain/knowledge.py:487`, checked at `:491`),
   written by `addEvidence` (`application/migration_engine.py:595`) and stored
-  (`infrastructure/sqlite/store.py:1493`). The walk reads no evidence row:
-  nothing under `mcp/` calls `list_evidence`.
+  (`infrastructure/sqlite/store.py:1493`). The walk reads no
+  `knowledge_evidence` row: nothing under `mcp/` calls `list_evidence`.
 - **Trace takes no admission gate.** `AdmissionGate` is acquired at
   `mcp/tools.py:2376`, `:3018` and `:3323`, for `knowledge.search`,
   `review.findings` and `review.search`
@@ -396,9 +396,10 @@ Still owed, with the slice that will satisfy it:
      descriptions that say *recorded* and state that coverage is not guaranteed.
    - The admission record in `_Walk`.
    - The bounds in T-6's query-side material, as decision 6 words them.
-   - An ADR-0039 amendment naming impact's `kind` fields and the `relationType`
-     and `nodeType` fields its own response schema carries in `nodes`, `edges`
-     and `relations`. It moves two pins in `test_adr_0039_wire.py`:
+   - An ADR-0039 amendment naming impact's `kind` fields and the two
+     `relationType` fields its response schema carries, on each `edges` entry
+     and each `relations` entry, as Amendment 5 counts them for trace. It moves
+     two pins in `packages/theurian-core/tests/unit/test_adr_0039_wire.py`:
      `test_no_mcp_response_publishes_a_knowledge_kind` (`:148`), which goes RED
      once code under `mcp/` reads a `.kind` attribute other than
      `review_search.py`'s `hit.kind`; and
