@@ -1,0 +1,66 @@
+apiVersion: theurian.dev/v1
+id: 01MB7X64WSA7CN6ZGPKRPQ59WN
+createdAt: '2027-01-01T05:57:26+00:00'
+author: Takehide Uchida
+description: 'E0-2: seed the 12 header-declared depends_on relations between ADRs'
+operations:
+- op: addRelation
+  sourceItemId: architecture.state-hash-covers-the-working-tree
+  relationType: depends_on
+  targetItemId: architecture.state-hash-partitioned-databases
+  note: 'docs/adr/0016 header: Requirements and Refines ADR-0007'
+- op: addRelation
+  sourceItemId: architecture.sqlite-schema-versioning
+  relationType: depends_on
+  targetItemId: architecture.sqlite-is-a-derived-artifact
+  note: 'docs/adr/0017 header: Requirements ADR-0004'
+- op: addRelation
+  sourceItemId: architecture.sqlite-schema-versioning
+  relationType: depends_on
+  targetItemId: architecture.state-hash-partitioned-databases
+  note: 'docs/adr/0017 header: Requirements ADR-0007'
+- op: addRelation
+  sourceItemId: architecture.single-writer-synchronous-in-m1
+  relationType: depends_on
+  targetItemId: architecture.single-local-daemon-over-streamable-http
+  note: 'docs/adr/0018 header: Requirements ADR-0002'
+- op: addRelation
+  sourceItemId: architecture.front-matter-is-data-not-governance
+  relationType: depends_on
+  targetItemId: architecture.yaml-knowledge-migrations
+  note: 'docs/adr/0019 header: Requirements ADR-0005'
+- op: addRelation
+  sourceItemId: architecture.front-matter-is-data-not-governance
+  relationType: depends_on
+  targetItemId: architecture.three-layer-knowledge-model
+  note: 'docs/adr/0019 header: Requirements ADR-0010'
+- op: addRelation
+  sourceItemId: architecture.deterministic-text-projection
+  relationType: depends_on
+  targetItemId: architecture.three-layer-knowledge-model
+  note: 'docs/adr/0020 header: Requirements ADR-0010'
+- op: addRelation
+  sourceItemId: architecture.index-lives-in-its-own-database
+  relationType: depends_on
+  targetItemId: architecture.sqlite-is-a-derived-artifact
+  note: 'docs/adr/0022 header: Requirements ADR-0004'
+- op: addRelation
+  sourceItemId: architecture.index-lives-in-its-own-database
+  relationType: depends_on
+  targetItemId: architecture.sqlite-schema-versioning
+  note: 'docs/adr/0022 header: Requirements ADR-0017'
+- op: addRelation
+  sourceItemId: architecture.trigram-index-beside-the-word-index
+  relationType: depends_on
+  targetItemId: architecture.no-llm-vendor-lock-in
+  note: 'docs/adr/0023 header: Requirements ADR-0009'
+- op: addRelation
+  sourceItemId: architecture.trigram-index-beside-the-word-index
+  relationType: depends_on
+  targetItemId: architecture.rank-fusion-over-score-normalisation
+  note: 'docs/adr/0023 header: Requirements ADR-0021'
+- op: addRelation
+  sourceItemId: architecture.trigram-index-beside-the-word-index
+  relationType: depends_on
+  targetItemId: architecture.index-lives-in-its-own-database
+  note: 'docs/adr/0023 header: Requirements ADR-0022'

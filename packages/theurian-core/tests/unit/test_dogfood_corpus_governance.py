@@ -657,13 +657,17 @@ def _requires_git_objects(what: str) -> Index:
 #: evidence file joined, so each of the three moved by one and ``tracked_paths`` by three;
 #: the two item-level counts did not move, because the item already had more than one
 #: revision.
+#: Moved on 2027-01-01 by the relation seed (#1351): one migration and one evidence file
+#: joined, so ``tracked_migrations`` and ``evidence_files`` each moved by one and
+#: ``tracked_paths`` by two. ``bodies`` and the item-level counts did not move: the seed's
+#: twelve ``addRelation`` operations write no body and no revision.
 EXPECTED_CORPUS_POPULATION: Final[Mapping[str, int]] = MappingProxyType(
     {
-        "tracked_migrations": 90,
+        "tracked_migrations": 91,
         "bodies": 90,
-        "evidence_files": 90,
+        "evidence_files": 91,
         "gitkeep_placeholders": 3,
-        "tracked_paths": 273,
+        "tracked_paths": 275,
         "distinct_items": 26,
         "multi_revision_items": 21,
     }
