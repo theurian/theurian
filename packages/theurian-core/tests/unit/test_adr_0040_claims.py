@@ -302,8 +302,9 @@ def _calls_anywhere(name: str) -> set[tuple[str, str]]:
     return {(relative, scope) for relative in _trees() for scope in _callers(relative, name)}
 
 
-def test_the_schema_version_is_five() -> None:
-    assert SCHEMA_VERSION == 5, STANDING.format(
+def test_the_schema_version_has_not_dropped_below_adr_0040s_bump() -> None:
+    """The 4 to 5 bump is ADR-0040's; a later record moves the version on."""
+    assert SCHEMA_VERSION >= 5, STANDING.format(
         where="decision 4", sentence="These are DDL changes, so `SCHEMA_VERSION` goes from 4 to 5."
     )
 

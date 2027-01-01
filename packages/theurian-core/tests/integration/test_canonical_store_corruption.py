@@ -424,7 +424,8 @@ REFUSED_OVER_A_NON_ISO_VALID_TO: Final = frozenset(
     }
 )
 
-UNPOPULATED_TABLES: Final[frozenset[str]] = frozenset()
+#: `history_declarations`: no migration document can declare until the schema admits the field.
+UNPOPULATED_TABLES: Final[frozenset[str]] = frozenset({"history_declarations"})
 
 #: How many columns a single ``UPDATE`` can put a string into, across the whole
 #: populated schema. Arithmetic over the DDL, table by table, ``INTEGER PRIMARY

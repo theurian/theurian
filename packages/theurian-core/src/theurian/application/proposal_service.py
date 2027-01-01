@@ -114,6 +114,7 @@ from theurian.application.project_service import (
     ensure_gitignore,
 )
 from theurian.domain.enums import (
+    HISTORY_STATUSES,
     KnowledgeKind,
     KnowledgeStatus,
     Sensitivity,
@@ -132,7 +133,9 @@ from theurian.domain.identifiers import ItemId, MigrationId, ProjectId, Proposal
 from theurian.domain.knowledge import (
     AUTHORED_ANCHOR_FIELDS,
     AUTHORED_IN_THEURIAN,
+    KnowledgeRevision,
     SourceAnchor,
+    authored_anchor_strings,
 )
 from theurian.domain.migration import (
     MIGRATION_API_VERSION,
@@ -447,6 +450,11 @@ _AT_BODY_CONTENT: Final = "the content of body"
 #: (:data:`EVIDENCE_FILE`) and nothing moves it.
 _AT_EVIDENCE: Final = "the evidence record as written"
 
+#: What a declaring operation covers (ADR-0042 decision 3.7), indexed by that
+#: operation's position: ``[<n>].body``, ``.title``, ``.sourceAnchors[<m>].<field>``
+#: and ``.supersedesNotes[<m>]``, read from the replay's end state.
+_AT_COVERED: Final = "the history declared by migration.operations"
+
 #: The errnos a ``chmod`` actually cures, for the accept-path read-failure remedy.
 #: An ``EISDIR``/``ENOTDIR``/``ENAMETOOLONG``/``ELOOP`` is not a permission bit, so
 #: prescribing ``chmod`` for it over-claims the cause -- the mistake ``c7cf455``
@@ -525,6 +533,17 @@ class CandidateMigrationSet:
     #: sets side by side. The bytes are the ones ``accept`` already read through
     #: the security layer, never a second read of the same file.
     incoming: tuple[tuple[str, bytes], ...]
+    #: The item and revision each declaring operation covers, in operation order.
+    declared: tuple[tuple[ItemId, RevisionId], ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class CoveredHistory:
+    """What one declaring operation covers, as the replay leaves it (ADR-0042 decision 3.7)."""
+
+    revision: KnowledgeRevision | None
+    #: The notes on the item's ``supersedes`` relations, in either direction.
+    notes: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -536,6 +555,8 @@ class Replay:
     #: The migration ids in the order the replay applied them.
     order: tuple[MigrationId, ...]
     overwrites: tuple[Overwrite, ...]
+    #: One per ``CandidateMigrationSet.declared`` entry, in its order.
+    covered: tuple[CoveredHistory, ...] = ()
 
 
 #: Proves a :class:`CandidateMigrationSet` survives the pipeline ``migrate
@@ -1485,6 +1506,7 @@ class ProposalService:
         candidate, union = self._refuse_unless_the_union_applies(
             location, migration_file, migration_bytes, document, moves
         )
+        secret_scan = self._scan_covered_history(location, secret_scan, document, union)
         held_moves = self._refuse_an_effective_lowering(
             candidate, union.items, _kinds_of(document), location, moves
         )
@@ -1905,6 +1927,44 @@ class ProposalService:
             ),
         )
 
+    def _scan_covered_history(
+        self,
+        location: _ProposalLocation,
+        scan: SecretScanResult,
+        document: Mapping[str, object],
+        union: Replay,
+    ) -> SecretScanResult:
+        """Scan what each declaring operation covers, under ``scan``'s policy and budget.
+
+        ADR-0042 decision 3.7. After the replay, which reads that content back; what of
+        it this proposal brings was scanned before staging with the rest of the document.
+        """
+        if scan.policy is SecretScanPolicy.OFF:
+            return scan
+        indices = [index for index, _, _ in _declarations_in(document)]
+        found = _findings_in(
+            pair
+            for index, covered in zip(indices, union.covered, strict=True)
+            for pair in _covered_text(f"{_AT_COVERED}[{index}]", covered)
+        )[: MAX_FINDINGS - len(scan.findings)]
+        if scan.policy is SecretScanPolicy.BLOCK and found:
+            listed = [finding.describe() for finding in found[:_MAX_NAMES_LISTED]]
+            raise ProposalError(
+                f"This proposal declares history that appears to carry a secret: "
+                f"{_names(listed)}. Nothing has moved.",
+                remedy=(
+                    "Treat the value as exposed and rotate it. Then either remove "
+                    f"historyDisclosure from that operation in {location.relative}/, or first "
+                    "remove the value from the item -- an upsertRevision replacing a body, title "
+                    "or source anchor, whose revision this operation's expectedRevision then "
+                    "names, or a removeRelation for a supersedes note -- and run `theurian "
+                    "propose accept` again. If it is not a secret, set security.secretScan to "
+                    "warn or off in .theurian/config.yaml (block, warn, off; block is what an "
+                    "absent key selects)."
+                ),
+            )
+        return replace(scan, findings=scan.findings + found)
+
     # -- the pre-check (ADR-0027 decision 2) -------------------------------
 
     def _refuse_unless_the_union_applies(
@@ -1976,7 +2036,10 @@ class ProposalService:
             # arrive as "your proposal is broken" (#227).
             raise self._landed_set_refusal(exc) from exc
 
-        candidate = self._candidate(landed, migration_file, migration_bytes, moves)
+        candidate = replace(
+            self._candidate(landed, migration_file, migration_bytes, moves),
+            declared=tuple((item, revision) for _, item, revision in _declarations_in(document)),
+        )
         try:
             return candidate, self._rehearse(candidate)
         except SchemaUnreadableError:
@@ -2034,7 +2097,7 @@ class ProposalService:
         # median 7.22 s with this floor against 4.59 s with it patched out (3 runs each,
         # in-process, measured on the advisory branch, 2026-10-01).
         try:
-            held_replay = self._rehearse(replace(candidate, incoming=()))
+            held_replay = self._rehearse(replace(candidate, incoming=(), declared=()))
         except SchemaUnreadableError:
             raise
         except (TheurianError, OSError) as exc:
@@ -4533,6 +4596,42 @@ def _document_findings(document: Mapping[str, object]) -> tuple[ProposalSecretFi
     what the allowlist tests ask it.
     """
     return _findings_in(_authored_strings(document))
+
+
+def _declarations_in(document: Mapping[str, object]) -> tuple[tuple[int, ItemId, RevisionId], ...]:
+    """Each operation that declares history: its index, item and covered revision.
+
+    ADR-0042 decision 3.1. Read after the schema check, which requires a declaring
+    ``deprecateItem``'s ``expectedRevision``.
+    """
+    declared: list[tuple[int, ItemId, RevisionId]] = []
+    for index, operation in _mappings_in(document.get("operations"), set()):
+        if "historyDisclosure" not in operation:
+            continue
+        kind, item, metadata = (operation.get(key) for key in ("op", "itemId", "metadata"))
+        if kind == "deprecateItem":
+            revision = operation.get("expectedRevision")
+        elif kind == "upsertRevision" and isinstance(metadata, Mapping):
+            revision = operation.get("revisionId")
+            if metadata.get("status") not in HISTORY_STATUSES:
+                continue
+        else:
+            continue
+        if isinstance(item, str) and isinstance(revision, str):
+            declared.append((index, ItemId(item), RevisionId(revision)))
+    return tuple(declared)
+
+
+def _covered_text(at: str, covered: CoveredHistory) -> Iterable[tuple[str, str]]:
+    """The body, title, source anchors and ``supersedes`` notes a declaration covers."""
+    if covered.revision is not None:
+        yield f"{at}.body", covered.revision.body
+        yield f"{at}.title", covered.revision.title
+        for index, anchor in enumerate(covered.revision.source_anchors):
+            for name, value in authored_anchor_strings(anchor):
+                yield f"{at}.sourceAnchors[{index}].{name}", value
+    for index, note in enumerate(covered.notes):
+        yield f"{at}.supersedesNotes[{index}]", note
 
 
 def _findings_in(scanned: Iterable[tuple[str, str]]) -> tuple[ProposalSecretFinding, ...]:
