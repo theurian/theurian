@@ -82,9 +82,14 @@ empty report *plus* its population declaration".
   prints one line, `review_search.py:523`, a review record's kind. `KnowledgeKind`
   has 11 members and no `specification` (`domain/enums.py:61-71`; ADR-0038
   decision 1).
-- **Confidence exists on edges only.** `TraceabilityEdge.confidence` is checked
-  to lie in [0, 1] (`domain/specification.py:106`). `KnowledgeRelation` has no
-  confidence field (`domain/knowledge.py:434-442`).
+- **Of the two units a walk follows, only an edge carries a confidence.**
+  `TraceabilityEdge.confidence` is checked to lie in [0, 1]
+  (`domain/specification.py:106`); `KnowledgeRelation` has no confidence field
+  (`domain/knowledge.py:434-442`). An item's evidence carries one too:
+  `KnowledgeEvidence.confidence` (`domain/knowledge.py:487`, checked at `:491`),
+  written by `addEvidence` (`application/migration_engine.py:595`) and stored
+  (`infrastructure/sqlite/store.py:1493`). The walk reads no evidence row:
+  nothing under `mcp/` calls `list_evidence`.
 - **Trace takes no admission gate.** `AdmissionGate` is acquired at
   `mcp/tools.py:2376`, `:3018` and `:3323`, for `knowledge.search`,
   `review.findings` and `review.search`
@@ -100,7 +105,7 @@ empty report *plus* its population declaration".
   ([threat model](../security/threat-model.md) `:5143-5155`, `:5192`; #19). The
   hash covers the whole working tree (ADR-0016) and the schema version
   (ADR-0017). ADR-0037 declined to stamp it on an export for that reason
-  (`docs/roadmap.md:1037-1041`).
+  (roadmap §9 candidate 8).
 - **The data is empty.** At `17d02615`, no first-parent commit carries a `Refs:`
   line: `git rev-list --count --first-parent --grep=^Refs: 17d02615` prints 0,
   of 586. `.theurian/migrations/` holds no operation other than `createItem` and
@@ -126,7 +131,7 @@ empty report *plus* its population declaration".
   E1b holds the effects (decision 8, families 6 and 7).
 - The input is trace's six parameters, with their defaults and bounds
   ([`mcp-tools.md`](../protocol/mcp-tools.md) `:466-473`), and nothing else.
-- **Rejected, (b): extract an application-layer service first.** It refactors
+- **Rejected: extract an application-layer service first.** It refactors
   `mcp/trace.py`, which D2c also changes, for no new behaviour.
 - **Rejected: counts and items only, without trace's arrays.** Each edge's
   evidence, the citation, would take a second call, and family 7's check would
@@ -137,12 +142,15 @@ empty report *plus* its population declaration".
 - An **item** is a node the walk admitted, the start excepted. The start stays
   in `nodes`, as trace publishes it, and in no count: "zero edges returns an
   empty report" leaves no room for it, and a non-`knowledge` start is the
-  caller's own string, never gated (`mcp/trace.py:9-12`).
+  caller's own string, never gated (`mcp/trace.py:102`).
 - The **aggregate** counts items by `nodeType`, and `knowledge` items also by
   `kind`. It counts items alone, so, like `itemsByStatus`, it is taken after the
-  gate; no withheld, pre-gate or stored count is published. A type or kind with
-  no item has no entry: the zero-edge report's aggregate is empty, and no
-  response lists the vocabulary.
+  gate; no withheld, pre-gate or stored count is published. It never counts the
+  memo, which the gates fill before `_admit` can refuse on a full limit
+  (`mcp/trace.py:207`, `:227`, `:240`, `:267`), so at a truncation the memo can
+  hold a cleared row the walk did not admit. A type or kind with no item has no
+  entry: the zero-edge report's aggregate is empty, and no response lists the
+  vocabulary.
 - **`kind` is the one stored attribute impact publishes that no MCP tool
   publishes today**; every other field it adds is computed from the walk. Every
   counted row passed `_gated_endpoint` (`mcp/tools.py:1137`), the judgement
@@ -150,8 +158,10 @@ empty report *plus* its population declaration".
   false, so a kind is never a withheld row's; E1b holds this (decision 5).
 - E1c publishes node types and kinds as strings, never as a wire `enum`
   (ADR-0040 decision 8; ADR-0039 decision 9's ground), so adding E0-3a's
-  `specification` member needs no impact schema change. ADR-0039 decision 9 lists
-  the response fields that publish a `kind`; E1c amends it with impact's.
+  `specification` member needs no impact schema change. ADR-0039 decision 9, as
+  its Amendment 5 extends it, lists four response fields, each publishing a
+  `relationType` or an operation name, and no MCP response publishes a `kind`
+  today; E1c amends it (*Compliance*).
 - **Rejected: node type alone.** ADRs, conventions and, after E0-3a,
   specifications are all `knowledge` nodes, so the roadmap's *User value* — "a
   list of ADRs to reconsider, implementations to touch, and tests to run"
@@ -174,13 +184,17 @@ empty report *plus* its population declaration".
 - Today every recorded edge carries 1.0, because the one writer sets it
   (`domain/refs_trailer.py:143`), so on today's data the field distinguishes
   nothing. ADR-0040 decision 1 admits that one source; a source writing less
-  would be its rejected alternative (ii), a new decision.
+  would be an inferred source, such as its rejected alternatives (ii) and (iv),
+  and a new decision.
 - **Rejected: 1.0 for a relation hop**, as
   [`traceability.md`](../architecture/traceability.md)'s "Explicit edges get
   confidence 1.0" suggests. An `addRelation` is explicit too, but no stored row
   holds the number, so a caller could not tell a recorded 1.0 from a supplied
   one; `null` says what the record says. **Rejected: a path product, or a
   maximum over parallel hops**, numbers impact would compute, not read.
+- **Rejected: an item's `addEvidence` confidence.** The walk does not read it,
+  and reading it would be the second read decision 1 forbids. It grades belief
+  in the item's own claim, not the item's relation to the start.
 
 ### 4. The population declaration, schema-required
 
@@ -260,9 +274,10 @@ E1b holds this with two files, neither written yet:
   `relations` and 99 for the items. Trace's `relations` declares none
   (`knowledge-trace-response.schema.json:97-114`), though `_admit` bounds it
   (`mcp/trace.py:271`); this record leaves trace's schema unchanged.
-- **These are SEC-8-class limits.** SEC-8 names parser input; #278 and the
-  roadmap's *Security* row (`docs/roadmap.md:913`) extend its class to a
-  traversal. E1c records the bounds in T-6's query-side material.
+- **These are SEC-8-class limits, without SEC-8's timeout.** SEC-8 names parser
+  input; #278 and the roadmap's *Security* row (`docs/roadmap.md:913`) extend
+  its class to a traversal. E1c records the bounds in T-6's query-side material,
+  stating that impact, as trace, has no wall-clock or concurrent-occupancy bound.
 - **No `AdmissionGate`.** Impact's store reads are trace's (decision 1). ADR-0040
   decision 7 bounds their pre-gate rows by 100 times the largest stored fan-out,
   with one gate read per endpoint per request. What impact adds is a pass in
@@ -291,7 +306,7 @@ no use the roadmap names.
 | 4 | A statistic over rows the caller may not see | A count over stored edges, relations or items | None is published: the aggregate and both walked counts count admitted units | E1b: `test_impact_field_classes.py` classifies no pointer as computed before the gate |
 | 5 | An error that fires for one input and not another | A start at W against a start at an absent id; a hop to W | A `knowledge` start is refused as trace refuses it, with `knowledge.get`'s absent-id message after the SDK's prefix naming the tool: both call `_refuse_unreadable_item` (`mcp/tools.py:1351`, called at `:2519` and `:2609`). A hop withholds and never errors. A withheld row with a member this Core lacks decodes before the gate, which is ADR-0040 row 9's face, deferred to [#853](https://github.com/theurian/theurian/issues/853) | E1b: identical refusals for a start at W and at an absent id, equal to `knowledge.get`'s once the prefix is removed |
 | 6 | A resource the query consumes | Rows read and gate calls: a relation row naming W is read and dropped in A, and does not exist in B (T-17a) | Trace's bound (ADR-0040 decision 7, and its 2026-12-16 amendment, item 2). Impact adds no read | E1b: impact's rows materialised and gate calls equal trace's for the same request, in both corpora |
-| 7 | Another tool reaching the same content | `knowledge.trace`, `knowledge.get` and `knowledge.status` on the same items | Trace: impact carries trace's response unchanged. Get: impact publishes no relation field that `get` withholds and no title, body or excerpt (ADR-0040 decision 7), and `kind` only for rows `_gated_endpoint` clears. Status: the aggregate is counted as `itemsByStatus` is, and impact publishes neither of status's exempted fields, `stateHash` and `appliedMigrations` | E1b: for every start in both corpora, impact's response restricted to trace's keys equals trace's, and its added fields equal a recomputation from that response and the admitted nodes' kinds |
+| 7 | Another tool reaching the same content | `knowledge.trace`, `knowledge.get` and `knowledge.status` on the same items | Trace: impact carries trace's response unchanged. Get: impact publishes no relation field that `get` withholds and no title, body or excerpt (ADR-0040 decision 7), and `kind` only for rows `_gated_endpoint` clears. Status: the aggregate is counted as `itemsByStatus` is, and impact publishes neither of status's exempted fields, `stateHash` and `appliedMigrations` | E1b: for every start in both corpora, impact's response restricted to trace's keys equals trace's, and its added fields equal a recomputation from that response and the admitted nodes' kinds; one start truncates on a `knowledge` admission, where the memo holds a cleared row the walk did not admit (decision 2), which `test_knowledge_trace.py`'s limit fixtures never do: they truncate on `code` admissions only (`:253-256`) |
 | 8 | State, lifecycle and concurrency artefacts | A request racing an apply; a database at another schema or engine version | One `run_trace` call, so one `read_snapshot()` holds every read, the kinds included (`mcp/trace.py:100-111`), and impact reads nothing after it | E1b: `test_trace_read_snapshot.py`'s race, run against impact. E1c: impact added to `TOOL_CALLS` (`test_canonical_store_corruption.py`) |
 
 ### 9. The exit demonstration rests on recorded data
@@ -304,13 +319,14 @@ no use the roadmap names.
   outside this repository): `Refs:` trailers on commits to `main`
   ([`orchestration.md`](../contributing/orchestration.md)), and relations and
   specification items through `propose`, a pull request and `migrate apply`.
-- **A specification start is a `knowledge` node with `kind: specification`**,
-  never a `specification`-typed node. It needs E0-3a's `KnowledgeKind` member,
-  which ADR-0038 decision 1 leaves unadded, and an item landed through the
-  governed path. A `Refs:` edge's item endpoint is a `knowledge` node whatever
-  its kind (`domain/refs_trailer.py:137`). A `startType: specification` start is
-  the caller's own string; while no edge names such a node, it returns the
-  zero-edge report.
+- **Under today's one source, whose item endpoint is a `knowledge` node whatever
+  its kind (`domain/refs_trailer.py:137`; ADR-0038 Amendment 1), a specification
+  start is a `knowledge` node with `kind: specification`.** ADR-0038 decision
+  2's rule for a `SPECIFICATION`-typed node stands for the first source that
+  writes one. The start needs E0-3a's `KnowledgeKind` member, which ADR-0038
+  decision 1 leaves unadded, and an item landed through the governed path. A
+  `startType: specification` start is the caller's own string; while no edge
+  names such a node, it returns the zero-edge report.
 
 ## Consequences
 
@@ -373,13 +389,22 @@ Still owed, with the slice that will satisfy it:
 2. **E1c.**
    - The tool; its input schema, with trace's six parameters and no
      `includeSuperseded`; and its response schema, requiring the nine fields of
-     decision 4 and declaring the `maxItems` of decision 6, with node types and
-     kinds as strings and no `enum`, and descriptions that say *recorded* and
-     state that coverage is not guaranteed.
+     decision 4 and, as on trace, the SEC-15 triple (`contentClassification`,
+     `mayContainInstructions`, `executable`;
+     `knowledge-trace-response.schema.json:20-22`), declaring the `maxItems` of
+     decision 6, with node types and kinds as strings and no `enum`, and
+     descriptions that say *recorded* and state that coverage is not guaranteed.
    - The admission record in `_Walk`.
-   - The bounds in T-6's query-side material (decision 6).
-   - An ADR-0039 amendment naming impact's `kind` field among the response
-     fields its decision 9 lists.
+   - The bounds in T-6's query-side material, as decision 6 words them.
+   - An ADR-0039 amendment naming impact's `kind` fields and the `relationType`
+     and `nodeType` fields its own response schema carries in `nodes`, `edges`
+     and `relations`. It moves two pins in `test_adr_0039_wire.py`:
+     `test_no_mcp_response_publishes_a_knowledge_kind` (`:148`), which goes RED
+     once code under `mcp/` reads a `.kind` attribute other than
+     `review_search.py`'s `hit.kind`; and
+     `test_a_governed_value_is_published_only_in_the_pinned_unenumerated_response_fields`
+     (`:116`), which reads trace's response schema alone and must be extended
+     to read impact's.
    - Impact in `TOOL_CALLS` and the tool-set pins. The history predicate's
      call-site pin, which D2c owes (ADR-0042 *Negative*), does not list impact.
 3. **E1d.** Impact precision and recall on a ground-truth set built by hand over
