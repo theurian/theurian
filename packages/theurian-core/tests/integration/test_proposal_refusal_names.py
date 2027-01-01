@@ -368,6 +368,16 @@ _UNGATED_BY_CONSTRUCTION: Final[Mapping[tuple[str, str], str]] = {
     ("_plain", "_TRUNCATED"): "this module's own constant",
     ("_names", "shown"): "names already through _one_name, inside _names",
     ("_names", "remaining"): "an integer count, inside _names",
+    # The accept scan of what a declaration covers (ADR-0042 decision 3.7): finding
+    # locations built from `_AT_COVERED`, integer positions and
+    # `authored_anchor_strings`' fixed field names; the body, title, anchor value and
+    # note are the scanned text, not part of the location.
+    ("_scan_covered_history", "_AT_COVERED"): "a finding-location literal",
+    ("_scan_covered_history", "index"): "an integer position",
+    ("_scan_covered_history", "location.relative"): "built from a validated ULID",
+    ("_covered_text", "at"): "a finding location built from `_AT_COVERED` and an integer",
+    ("_covered_text", "index"): "an integer position",
+    ("_covered_text", "name"): "a field name from authored_anchor_strings' fixed tuple",
     # -- arguments to an error type that renders them itself -----------------
     # `IrregularSourceFileError` interpolates `shape` and `referrer`; the
     # `referrer` at both sites is gated, and `shape` is a literal from the fixed

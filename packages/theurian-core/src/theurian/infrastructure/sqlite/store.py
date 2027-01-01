@@ -71,6 +71,7 @@ from theurian.domain.knowledge import (
     SourceAnchor,
     served_content_hash,
 )
+from theurian.domain.migration import HistoryDeclaration
 from theurian.domain.project import Project
 from theurian.domain.specification import (
     Specification,
@@ -1434,6 +1435,25 @@ class SqliteWriter:
                 relation.relation_type.value,
                 relation.target_item_id.value,
             ),
+        )
+
+    def declare_history(self, declaration: HistoryDeclaration) -> None:
+        self._conn.execute(
+            "INSERT OR REPLACE INTO history_declarations "
+            "(project_id, item_id, revision_id, migration_id, created_at) VALUES (?, ?, ?, ?, ?)",
+            (
+                declaration.project_id.value,
+                declaration.item_id.value,
+                declaration.revision_id.value,
+                declaration.migration_id.value,
+                declaration.created_at.isoformat(),
+            ),
+        )
+
+    def end_history_declaration(self, project_id: ProjectId, item_id: ItemId) -> None:
+        self._conn.execute(
+            "DELETE FROM history_declarations WHERE project_id = ? AND item_id = ?",
+            (project_id.value, item_id.value),
         )
 
     def list_project_relations(self, project_id: ProjectId) -> tuple[KnowledgeRelation, ...]:

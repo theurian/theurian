@@ -44,14 +44,16 @@ from theurian.application.permissive_moves import PermissiveMove
 from theurian.application.project_service import ProjectPaths, resolve_state_hash
 from theurian.application.proposal_service import (
     CandidateMigrationSet,
+    CoveredHistory,
     ProposalError,
     Replay,
     _their_words,
 )
 from theurian.cli.context import schema_root
 from theurian.domain.context import RequestContext
+from theurian.domain.enums import RelationType
 from theurian.domain.errors import IrregularSourceFileError, TheurianError
-from theurian.domain.identifiers import ItemId, ProjectId
+from theurian.domain.identifiers import ItemId, ProjectId, RevisionId
 from theurian.domain.migration import (
     MIGRATION_ENGINE_VERSION,
     current_revision_in,
@@ -362,6 +364,7 @@ def rehearse_migration_set(candidate: CandidateMigrationSet, *, clock: Clock) ->
             tuple(report.permissive_moves),
             tuple(report.applied),
             tuple(report.overwrites),
+            _read_covered(database, candidate.project_id, candidate.declared),
         )
 
 
@@ -525,6 +528,26 @@ def _read_items(database: Path, project_id: ProjectId) -> ReplayedItems:
         item.item_id: ItemLabels(item.sensitivity, item.trust_level, item.namespace, item.status)
         for item in items
     }
+
+
+def _read_covered(
+    database: Path, project_id: ProjectId, declared: tuple[tuple[ItemId, RevisionId], ...]
+) -> tuple[CoveredHistory, ...]:
+    """Each declared revision and its item's ``supersedes`` notes, through the store's readers."""
+    context = RequestContext(project_id=project_id)
+    supersession = {RelationType.SUPERSEDES, RelationType.SUPERSEDED_BY}
+    with SqliteCanonicalStore(database) as store:
+        return tuple(
+            CoveredHistory(
+                store.get_revision(context, revision_id),
+                tuple(
+                    note
+                    for relation in store.list_relations_by_literal_id(context, item_id)
+                    if relation.relation_type in supersession and (note := relation.note)
+                ),
+            )
+            for item_id, revision_id in declared
+        )
 
 
 def _materialize(candidate: CandidateMigrationSet, target: Path) -> Path:

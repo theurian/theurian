@@ -26,6 +26,7 @@ from referencing.exceptions import Unresolvable
 from referencing.jsonschema import EMPTY_REGISTRY
 
 from theurian.domain.enums import (
+    HistoryDisclosure,
     KnowledgeKind,
     KnowledgeStatus,
     RelationType,
@@ -1714,10 +1715,14 @@ def _parse_operation(  # noqa: PLR0911, PLR0912 -- a flat dispatch over 14 opera
             return _parse_upsert(payload, path, project_root, migrations_dir, content_by_hash)
         case "deprecateItem":
             superseded = payload.get("supersededBy")
+            expected = payload.get("expectedRevision")
+            disclosure = payload.get("historyDisclosure")
             return DeprecateItem(
                 item_id=ItemId(payload["itemId"]),
                 reason=payload.get("reason"),
                 superseded_by=None if superseded is None else ItemId(superseded),
+                expected_revision=None if expected is None else RevisionId(expected),
+                history_disclosure=None if disclosure is None else HistoryDisclosure(disclosure),
             )
         case "restoreItem":
             return RestoreItem(item_id=ItemId(payload["itemId"]), reason=payload.get("reason"))
@@ -1915,12 +1920,14 @@ def _parse_upsert(
 
     metadata = payload["metadata"]
     expected = payload.get("expectedRevision")
+    disclosure = payload.get("historyDisclosure")
 
     return UpsertRevision(
         item_id=ItemId(payload["itemId"]),
         revision_id=RevisionId(payload["revisionId"]),
         content_file_path=content_file,
         expected_revision=None if expected is None else RevisionId(expected),
+        history_disclosure=None if disclosure is None else HistoryDisclosure(disclosure),
         content_sha256=actual,
         # The resolution this function already performed in order to read the
         # body at all -- kept for display (a body a reader can `shasum`, and the
