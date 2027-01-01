@@ -1060,7 +1060,7 @@ def test_the_known_families_are_exactly_what_family_can_return() -> None:
 
 
 def test_every_committed_migration_declares_a_revision_the_governance_rules_can_read() -> None:
-    """Soundness for every rule below: they read ``upsertRevision`` operations.
+    """Soundness for the revision rules below: they read ``upsertRevision`` operations.
 
     A migration carrying none -- a rename, a hand-written document, an operation
     spelled differently -- would be scanned and found compliant without a single
@@ -1084,7 +1084,7 @@ def test_every_committed_migration_declares_a_revision_the_governance_rules_can_
 def test_every_committed_migration_declares_exactly_the_governed_operations() -> None:
     """An appended operation moves governance behind every other rule's back.
 
-    Each rule here reads ``upsertRevision.metadata``. A migration that declares
+    Each governance rule here reads ``upsertRevision.metadata``. A migration that declares
     ``createItem``, ``upsertRevision`` **and then** ``changeSensitivity`` applies
     an item that is ``internal`` in the store while the metadata these rules read
     still says ``public`` -- so the corpus reports compliant and serves the other
