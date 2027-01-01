@@ -50,6 +50,7 @@ alternatives that were rejected and why.
 | [0040](0040-traceability-representation-and-edge-sources.md) | The traceability representation, and where Phase C's edges come from | accepted |
 | [0041](0041-the-status-transition-graph-enforced-at-apply.md) | The status-transition graph, enforced at migration apply | accepted |
 | [0042](0042-opt-in-historical-access-along-the-supersedes-chain.md) | Opt-in historical access along the supersedes chain, declared by an explicit, reviewed write | accepted |
+| [0043](0043-impact-aggregates-the-gated-trace.md) | `knowledge.impact` aggregates the gated trace and declares its population | proposed |
 
 ## Writing a new ADR
 
