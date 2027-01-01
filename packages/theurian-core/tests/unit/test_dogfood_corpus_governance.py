@@ -132,11 +132,11 @@ would make this module the thing people learn to ignore. Also out of scope: the
 relation seed's ``note``, which ``mcp/trace.py`` publishes verbatim. Nothing
 here scans free text for secrets, and the evidence rules below close the
 *structural* escapes -- an unknown key, a stray file in a proposal directory, an
-anchor naming a document no migration names -- not the prose. The SEC-11
-controls that do read it are the scanner at ``theurian propose accept`` (#198)
-and, unless its secret-scan policy is off, ``theurian index build``'s scan of
-each served body and relation note (``_secrets_in`` and ``_relation_secrets`` in
-``application/index_builder.py``).
+anchor naming a document no migration names -- not the prose. Unless the
+project's ``security.secretScan`` is ``off``, the SEC-11 controls that read it
+are the scanner at ``theurian propose accept`` (#198) and
+``theurian index build``'s scan of each served body and relation note
+(``_secrets_in`` and ``_relation_secrets`` in ``application/index_builder.py``).
 
 **Not marked ``unit``.** It runs ``git`` in a subprocess, which the ``unit``
 marker's own definition excludes. It lives here with the other structural
@@ -2102,8 +2102,8 @@ def test_every_seeded_relation_is_backed_by_a_header_line_naming_its_target() ->
     assert not faults, f"relation-seed evidence anchors that back nothing: {faults}"
     if unreadable:
         pytest.skip(
-            f"{len(unreadable)} anchor(s) could not be read, so the relations they back were "
-            f"not checked: {unreadable}"
+            f"{len(unreadable)} anchor(s) could not be read, so the check that every seeded "
+            f"relation is backed did not run: {unreadable}"
         )
     unbacked = [relation for relation in _relations() if relation not in backed]
     assert not unbacked, f"seeded relations no header-line anchor backs: {unbacked}"
