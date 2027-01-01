@@ -68,6 +68,7 @@ from theurian.domain.context import RequestContext
 from theurian.domain.enums import KnowledgeKind, KnowledgeStatus, Sensitivity, TrustLevel
 from theurian.domain.identifiers import ItemId, MigrationId, ProjectId, RevisionId
 from theurian.domain.knowledge import KnowledgeRevision, RevisionMetadata, SourceAnchor
+from theurian.domain.migration import HistoryDeclaration
 from theurian.domain.values import MARKDOWN, ValidityPeriod
 from theurian.infrastructure.sqlite import store as sqlite_store
 from theurian.infrastructure.sqlite.connection import (
@@ -424,12 +425,11 @@ REFUSED_OVER_A_NON_ISO_VALID_TO: Final = frozenset(
     }
 )
 
-#: `history_declarations`: no migration document can declare until the schema admits the field.
-UNPOPULATED_TABLES: Final[frozenset[str]] = frozenset({"history_declarations"})
+UNPOPULATED_TABLES: Final[frozenset[str]] = frozenset()
 
 #: How many columns a single ``UPDATE`` can put a string into, across the whole
 #: populated schema. Arithmetic over the DDL, table by table, ``INTEGER PRIMARY
-#: KEY`` rowids excluded: 9 + 8 + 24 + 13 + 4 + 6 + 11 + 13 + 11 + 11 + 5 + 2.
+#: KEY`` rowids excluded: 9 + 5 + 8 + 24 + 13 + 4 + 6 + 11 + 13 + 11 + 11 + 5 + 2.
 #:
 #: The first term is `schema_metadata`, five of whose columns arrived with schema
 #: version 5 (ADR-0040 decision 4); the last is `project_integrity`, added with
@@ -439,7 +439,7 @@ UNPOPULATED_TABLES: Final[frozenset[str]] = frozenset({"history_declarations"})
 #: -- let nine columns vanish from the sweep without a word, and a sweep that
 #: has quietly stopped covering a column asserts nothing about it while still
 #: reporting green.
-CORRUPTIBLE_COLUMN_COUNT: Final = 117
+CORRUPTIBLE_COLUMN_COUNT: Final = 122
 
 BODY: Final = "# Authentication policy\n\nEvery call carries a signed token.\n"
 DRAFT_BODY: Final = "# Caching draft\n\nA proposal nobody has reviewed.\n"
@@ -785,6 +785,17 @@ def _build_corpus(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Corpus:
     _run("index", "build")
 
     (database,) = (root / ".theurian/state").glob("theurian-state-*.sqlite")
+    # Written through the store, since a declaring operation would retire a corpus item.
+    with write_transaction(database, tmp_path / "write.lock") as connection:
+        SqliteWriter(connection).declare_history(
+            HistoryDeclaration(
+                ProjectId("demo"),
+                ItemId("architecture.auth-policy"),
+                RevisionId("01K1AAAREV01234567890ABCDE"),
+                MigrationId(MIGRATION_ID),
+                datetime(2026, 8, 2, tzinfo=UTC),
+            )
+        )
     pristine = tmp_path / "pristine-state.sqlite"
     shutil.copy2(database, pristine)
     return Corpus(ProjectRegistry.default(data_dir), root, database, pristine)
