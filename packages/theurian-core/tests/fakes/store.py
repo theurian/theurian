@@ -22,6 +22,7 @@ from theurian.domain.knowledge import (
     KnowledgeRelation,
     KnowledgeRevision,
 )
+from theurian.domain.migration import HistoryDeclaration
 from theurian.domain.specification import Specification
 
 
@@ -37,6 +38,7 @@ class InMemoryWriter:
         self.evidence: list[KnowledgeEvidence] = []
         self.specifications: dict[tuple[str, str], Specification] = {}
         self.history: list[tuple[MigrationId, str]] = []
+        self.declarations: dict[tuple[str, str], HistoryDeclaration] = {}
 
     def append_revision(self, revision: KnowledgeRevision) -> None:
         existing = self.revisions.get(revision.revision_id.value)
@@ -200,3 +202,9 @@ class InMemoryWriter:
 
     def applied_migrations(self, project_id: ProjectId) -> tuple[tuple[MigrationId, str], ...]:
         return tuple(self.history)
+
+    def declare_history(self, declaration: HistoryDeclaration) -> None:
+        self.declarations[(declaration.project_id.value, declaration.item_id.value)] = declaration
+
+    def end_history_declaration(self, project_id: ProjectId, item_id: ItemId) -> None:
+        self.declarations.pop((project_id.value, item_id.value), None)

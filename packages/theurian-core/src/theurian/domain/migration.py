@@ -14,6 +14,7 @@ from enum import StrEnum
 from typing import Final, override
 
 from theurian.domain.enums import (
+    HistoryDisclosure,
     KnowledgeKind,
     KnowledgeStatus,
     RelationType,
@@ -26,7 +27,7 @@ from theurian.domain.errors import (
     MigrationDependencyMissingError,
     MigrationError,
 )
-from theurian.domain.identifiers import ItemId, MigrationId, RevisionId, SpecId
+from theurian.domain.identifiers import ItemId, MigrationId, ProjectId, RevisionId, SpecId
 from theurian.domain.knowledge import SourceAnchor
 from theurian.domain.values import ContentHash, MediaType
 
@@ -150,6 +151,7 @@ class UpsertRevision(Operation):
     #: such an operation cannot participate in the identity comparison, and the
     #: loader -- the only path a gate ever sees -- always sets it.
     content_identity: tuple[int, int] | None = None
+    history_disclosure: HistoryDisclosure | None = None
 
     @override
     @property
@@ -167,6 +169,10 @@ class DeprecateItem(Operation):
     item_id: ItemId
     reason: str | None = None
     superseded_by: ItemId | None = None
+    #: Unchecked when absent. The schema requires it beside ``history_disclosure``,
+    #: so a declaration names the body it covers (ADR-0042 decision 3.2).
+    expected_revision: RevisionId | None = None
+    history_disclosure: HistoryDisclosure | None = None
 
     @override
     @property
@@ -314,6 +320,21 @@ class RemoveEvidence(Operation):
     @property
     def kind(self) -> OperationKind:
         return OperationKind.REMOVE_EVIDENCE
+
+
+@dataclass(frozen=True, slots=True)
+class HistoryDeclaration:
+    """A live consent to disclose ``revision_id`` as history (ADR-0042 decision 3).
+
+    Dated by its migration's ``createdAt``, never the applying clock, so every clone
+    records the same date.
+    """
+
+    project_id: ProjectId
+    item_id: ItemId
+    revision_id: RevisionId
+    migration_id: MigrationId
+    created_at: datetime
 
 
 @dataclass(frozen=True, slots=True)

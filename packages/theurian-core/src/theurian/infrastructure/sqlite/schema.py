@@ -63,7 +63,10 @@ from urllib.parse import quote
 #: v4 state may hold a relation cycle no guard checked, and the bump is what keeps a
 #: guarded build from opening or reusing one (decision 5, *Why the guard ships with
 #: schema v5*).
-SCHEMA_VERSION: Final = 5
+#:
+#: **6** adds the `history_declarations` table below (ADR-0042 decision 3, #273): a
+#: v5 database has no table for `migrate apply` to record a declaration in.
+SCHEMA_VERSION: Final = 6
 
 #: Applied to every connection. `foreign_keys` is per-connection in SQLite, not
 #: per-database, so forgetting it on one connection silently disables referential
@@ -347,6 +350,21 @@ CREATE TABLE knowledge_relations (
 );
 
 CREATE INDEX idx_relations_target ON knowledge_relations(project_id, target_item_id);
+
+-- An item's live consent to disclose `revision_id` as history (ADR-0042 decision
+-- 3), dated by its migration's `createdAt`. A table of its own rather than columns
+-- on `knowledge_items`, whose `SELECT *` readers would all receive it: here its
+-- readers are whatever names this table.
+CREATE TABLE history_declarations (
+    project_id   TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+    item_id      TEXT NOT NULL,
+    revision_id  TEXT NOT NULL,
+    migration_id TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    PRIMARY KEY (project_id, item_id),
+    FOREIGN KEY (project_id, revision_id)
+        REFERENCES knowledge_revisions (project_id, revision_id)
+);
 
 -- Provenance: where canonical content came from.
 CREATE TABLE source_anchors (

@@ -27,6 +27,7 @@ from theurian.application.migration_body_guards import refuse_duplicate_content_
 from theurian.application.migration_relation_guards import refuse_relation_cycles
 from theurian.application.permissive_moves import LabelWriters, Overwrite, PermissiveMove
 from theurian.domain.enums import (
+    HISTORY_STATUSES,
     TERMINAL_STATUSES,
     KnowledgeStatus,
     RelationType,
@@ -60,6 +61,7 @@ from theurian.domain.migration import (
     ChangeSensitivity,
     CreateItem,
     DeprecateItem,
+    HistoryDeclaration,
     Migration,
     MigrationSet,
     Operation,
@@ -110,6 +112,8 @@ class MigrationWriter(Protocol):
         applied_at: datetime,
     ) -> None: ...
     def applied_migrations(self, project_id: ProjectId) -> tuple[tuple[MigrationId, str], ...]: ...
+    def declare_history(self, declaration: HistoryDeclaration) -> None: ...
+    def end_history_declaration(self, project_id: ProjectId, item_id: ItemId) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -702,6 +706,7 @@ class MigrationEngine:
         if prior is not None:
             _refuse_leaving_terminal(migration, operation, prior, landed)
         writer.put_item(landed)
+        _declare_or_end_history(writer, migration, operation, landed)
         return prior, landed
 
     @staticmethod
@@ -737,9 +742,13 @@ class MigrationEngine:
         item = writer.get_item(project_id, operation.item_id)
         if item is None:
             raise MigrationError(f"Cannot change the status of unknown item {operation.item_id}")
+        expected = operation.expected_revision if isinstance(operation, DeprecateItem) else None
+        if expected is not None and expected != item.current_revision_id:
+            raise RevisionConflictError(operation.item_id, expected, item.current_revision_id)
         landed = item.with_status(status)
         _refuse_leaving_terminal(migration, operation, item, landed)
         writer.put_item(landed)
+        _declare_or_end_history(writer, migration, operation, landed)
         return item, landed
 
     @staticmethod
@@ -788,6 +797,37 @@ def _refuse_leaving_terminal(
         raise StatusTransitionError(
             migration.migration_id, prior.item_id, prior.status, landed.status, operation.kind
         )
+
+
+def _declare_or_end_history(
+    writer: MigrationWriter,
+    migration: Migration,
+    operation: UpsertRevision | DeprecateItem | RestoreItem,
+    landed: KnowledgeItem,
+) -> None:
+    """A status or revision write declares or renews the item's declaration, or ends it.
+
+    ADR-0042 decisions 3.1 and 3.3. Called after the terminal guard, so a write it
+    refuses records nothing (ADR-0041).
+    """
+    revision = landed.current_revision_id
+    if (
+        isinstance(operation, UpsertRevision | DeprecateItem)
+        and operation.history_disclosure is not None
+        and landed.status in HISTORY_STATUSES
+        and revision is not None
+    ):
+        writer.declare_history(
+            HistoryDeclaration(
+                landed.project_id,
+                landed.item_id,
+                revision,
+                migration.migration_id,
+                migration.created_at,
+            )
+        )
+    else:
+        writer.end_history_declaration(landed.project_id, landed.item_id)
 
 
 def _replace_item(item: KnowledgeItem, **changes: object) -> KnowledgeItem:

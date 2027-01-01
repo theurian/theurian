@@ -120,6 +120,12 @@ class SpecificationStatus(StrEnum):
     RETIRED = "retired"
 
 
+class HistoryDisclosure(StrEnum):
+    """An author's consent to disclose a retired item's history (ADR-0042 decision 3)."""
+
+    DISCLOSABLE = "disclosable"
+
+
 class ReviewCommentCategory(StrEnum):
     """Classification applied to a review comment before candidate generation (§21)."""
 
@@ -221,6 +227,10 @@ SURFACEABLE_STATUSES: frozenset[KnowledgeStatus] = frozenset(
 
 #: The statuses no status move leaves (ADR-0041 decision 1).
 TERMINAL_STATUSES: Final = frozenset({KnowledgeStatus.REJECTED})
+
+#: The statuses at which a write carrying ``historyDisclosure`` declares history
+#: (ADR-0042 decision 3.1).
+HISTORY_STATUSES: Final = frozenset({KnowledgeStatus.DEPRECATED, KnowledgeStatus.SUPERSEDED})
 
 
 def may_surface(status: KnowledgeStatus, *, include_unapproved: bool) -> bool:
